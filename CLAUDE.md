@@ -21,6 +21,16 @@
   Das Programm weigert sich, den Kalender-Ordner zu benutzen.
 - `mutate(fn)`: frisch lesen → ändern → schreiben, in einer Warteschlange (mehrere PCs). `fn` gibt `false` zurück = nichts schreiben. Abgleich alle 10 s über `lastModified`.
 - Rollen je PC (localStorage `qm_rolle`): `leitung` (bearbeiten, freigeben, Übersicht; optional PIN, SHA-256) und `team` (lesen, bestätigen).
+- Zusätzliche Rechte je Mitarbeiter (`people[].perm`: `''` lesen, `edit` Entwürfe, `release` bearbeiten + freigeben) mit persönlicher PIN
+  (`people[].pinHash` = SHA-256 von `person:<id>:<pin>`). Anmeldung auf Team-PCs über den Namensknopf oben (sessionStorage `qm_user`),
+  automatische Abmeldung nach 30 Minuten ohne Benutzung. Prüfen immer mit `canEdit()` / `canRelease()`; Übersicht und Einstellungen bleiben `lead()`.
+- Hauptkapitel A, B, C … (`settings.groups:[{key,title}]`), Nummern wie „A 1“, „C 10“ (`normNo`, natürliche Sortierung). Eine Word-Datei
+  „Inhaltsverzeichnis“ liefert beim Import nur die Hauptkapitel-Namen (kein Kapitel).
+- Alte Versionen: bei Freigabe/Archivierung wird die bisherige Fassung als Word-Datei in `Archiv alte Versionen/` abgelegt (`varch[]`),
+  Aufbewahrung `settings.varchYears` (Standard 5, 0 = unbegrenzt), automatische Löschung nur auf dem Leitungs-PC, manuell löschbar,
+  abschaltbar (`settings.varchOff = 1`, Einführungsphase). Klappt die Kopie nicht, wird **nichts** freigegeben.
+- Installierbar als App (manifest.json, sw.js, Cache `luisen-qm`; Knopf oben und unter Einstellungen).
+- Word-Nummerierung wird wie in Word gezählt: Gliederungslisten („1.“, „4.1.“) als Text-Nummer, einfache Listen als `<ol start>`.
 - Word lesen: eigener ZIP-Leser (`DecompressionStream('deflate-raw')`) + OOXML → HTML (`docxToHtml`). Word schreiben: eigener ZIP-Schreiber + OOXML (`buildDocx`),
   Reihenfolge der XML-Elemente nach Schema beachten (rPr: rStyle, b, i, strike, highlight, u, vertAlign; pPr: pStyle, keepNext, pBdr, spacing, ind, jc).
 - PDF: Druckfenster (verstecktes iframe, `@page` mit Seitenzahlen) → „Als PDF speichern“.
@@ -34,6 +44,10 @@ Dokument: `{ id, kind:'kap'|'sop', parent, no, title, order, status:'aktiv'|'arc
   body (gültige Fassung), v (0 = nie freigegeben), readV (ab dieser Version muss neu bestätigt werden), readReq, relAt, relBy, note, author,
   reviewDue (JJJJ-MM-TT), lastCheck:{at,by}, draft:{body,title,no,at,by}|null, hist:[{v,title,no,body,relAt,relBy,note,author}], files:[{name,path,at,size}], createdAt, updatedAt }`
 
+Seit 1.1 zusätzlich: `people[].perm`, `people[].pinHash`, `settings.groups`, `settings.varchOff`, `settings.varchYears`,
+`varch:[{id,docId,kind,no,title,v,relAt,relBy,at,by,reason,file,size}]`.
+Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
+
 Lesestatus: bestätigt, wenn `reads[doc][person].v >= readV`; älter = orange („neu lesen“).
 
 ## Tests
@@ -43,7 +57,7 @@ python3 tests/testserver.py &           # vor jedem Lauf frisch starten (Port 87
 cd tests && CHROME=/opt/pw-browsers/chromium python3 test_qm.py   # muss „ERGEBNIS: alles OK“ melden
 ```
 Geprüft u. a.: Word-Import (Überschriften, Listen, verbundene Zellen, Links, Bilder, Sonderzeichen), Entwurf/Freigabe/Versionen, Lesebestätigung,
-SOP-Aufklappfelder, Archiv, Mustergliederung, Suche, Word-Export (mit python-docx geprüft, Rundreise), PDF-Druckansicht, Amtsapotheker-Paket, Links, PIN, zwei PCs.
+SOP-Aufklappfelder, Archiv, Rechte/Anmeldung, Hauptkapitel, Archiv alter Versionen (5 Jahre, löschen, ausschalten), Nummerierung, App-Installation, Mustergliederung, Suche, Word-Export (mit python-docx geprüft, Rundreise), PDF-Druckansicht, Amtsapotheker-Paket, Links, PIN, zwei PCs.
 
 ## Ausbaustufen (geplant)
 - Stufe 2: Schulungen (mit Lesebestätigung/Quiz), Selbstinspektion (Checklisten → Maßnahmen mit Frist und Wirksamkeitskontrolle), Fehler und Beschwerden.

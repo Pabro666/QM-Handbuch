@@ -22,6 +22,7 @@ FAKE = r"""(()=>{ async function names(prefix){ return await (await fetch('/fs/?
  function dh(prefix, name){ return { kind:'directory', name,
    async getFileHandle(n, o){ if (!(o && o.create) && !(await names(prefix + n)).includes('')) { const e = new Error('nicht gefunden'); e.name = 'NotFoundError'; throw e; } return fh(prefix + n); },
    async getDirectoryHandle(n){ return dh(prefix + n + '__', n); },
+   async removeEntry(n){ const r = await fetch('/fs/' + encodeURIComponent(prefix + n), { method: 'DELETE' }); if (r.status === 404) { const e = new Error('nicht gefunden'); e.name = 'NotFoundError'; throw e; } },
    async queryPermission(){ return 'granted'; }, async requestPermission(){ return 'granted'; } }; }
  window.__fake = dh('', 'QM-Handbuch'); })();"""
 
@@ -174,6 +175,12 @@ async def main():
         await L.fill("#rNote", "Tippfehler"); await L.uncheck("#rRe"); await L.click("#dlgF >> text=✅ Jetzt freigeben"); await L.wait_for_timeout(500)
         x = next(d for d in (await raw(L))['docs'] if d['id'] == k1['id'])
         check(x['v'] == 3 and x['readV'] == 2, "Version 3 ohne erneutes Lesen (Bestätigungen bleiben gültig)")
+        r = await raw(L); va = r['varch']
+        check(len(va) == 2 and sorted(e['v'] for e in va) == [1, 2] and all(e['docId'] == k1['id'] for e in va), f"Alte Versionen 1 und 2 im Archivordner abgelegt {[(e['v'], e['reason']) for e in va]}")
+        files = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Archiv alte Versionen__'))).json())()")
+        check(sorted(files) == sorted(e['file'] for e in va), f"Word-Dateien im Ordner 'Archiv alte Versionen' {files}")
+        await L.evaluate(f"openVarch({json.dumps(va[0]['id'])})"); await L.wait_for_timeout(500)
+        n, data = await last_download(L); check_docx(data, f"Archivierte Version als Word ({n})", ['Gültig bis', 'Archiviert', 'Rezeptur'])
         # Versionen ansehen / alte Version als Entwurf
         await L.click("text=🕘 Versionen"); await L.wait_for_timeout(200)
         check(await L.locator("#dlgB tbody tr").count() == 3, "Versionen-Fenster zeigt 3 Versionen")
@@ -221,6 +228,83 @@ async def main():
         check(s['status'] == 'aktiv' and s['parent'] == k1['id'], "SOP unter anderem Kapitel wiederhergestellt")
         await L.evaluate(f"""mutate(d => {{ d.docs.find(x => x.id === {json.dumps(k2['id'])}).status = 'aktiv'; d.docs.find(x => x.id === {json.dumps(s21['id'])}).parent = {json.dumps(k2['id'])}; }})"""); await L.wait_for_timeout(400)
 
+        # ---------- Rechte für einzelne Mitarbeiter
+        cleo = next(x['id'] for x in pp if x['name'] == 'Cleo Test'); dora = next(x['id'] for x in pp if x['name'] == 'Dora Probe')
+        await L.evaluate("setView('settings')")
+        await L.evaluate(f"personDlg({json.dumps(cleo)})"); await L.select_option("#pR", "edit"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(200)
+        check('PIN fehlt' in await L.inner_text("#dlgH"), "Rechte ohne PIN nicht möglich"); await L.click("#dlgF >> text=OK")
+        await L.evaluate(f"personDlg({json.dumps(cleo)})"); await L.select_option("#pR", "edit"); await L.fill("#pPin", "1234"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(400)
+        await L.evaluate(f"personDlg({json.dumps(dora)})"); await L.select_option("#pR", "release"); await L.fill("#pPin", "5678"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(400)
+        pr = {x['name']: x for x in (await raw(L))['people']}
+        check(pr['Cleo Test'].get('perm') == 'edit' and pr['Dora Probe'].get('perm') == 'release' and len(pr['Cleo Test'].get('pinHash', '')) == 64 and '1234' not in json.dumps(pr), "Rechte und PIN (nur verschlüsselt) gespeichert")
+        check('Bearbeiten und freigeben' in await L.inner_text("#app"), "Mitarbeiterliste zeigt Rechte")
+        await sync(T); await T.evaluate("setView('hb')")
+        check(await T.inner_text("#userBtn") == '🔑 Anmelden', "Mitarbeiter-PC: Knopf 'Anmelden' erscheint")
+        await T.click("#userBtn"); await T.select_option("#lgP", cleo); await T.fill("#lgPin", "9999"); await T.click("#dlgF >> text=Anmelden"); await T.wait_for_timeout(300)
+        check('PIN falsch' in await T.inner_text("#dlgB"), "Falsche persönliche PIN abgelehnt")
+        await T.fill("#lgPin", "1234"); await T.press("#lgPin", "Enter"); await T.wait_for_timeout(400)
+        check('CT' in await T.inner_text("#userBtn"), "Cleo angemeldet (Kürzel oben)")
+        await T.evaluate(f"openDoc({json.dumps(k2['id'])})")
+        check(await T.locator("text=✏️ Bearbeiten").count() == 1 and await T.locator("text=✅ Freigeben …").count() == 0 and await T.locator("text=🗄️ Archivieren").count() == 0, "Recht 'Bearbeiten': Bearbeiten ja, Freigeben/Archivieren nein")
+        check(await T.locator(".tab[data-view=archiv]").count() == 0 and await T.locator(".toc .badge.draft").count() >= 1, "… sieht Entwürfe, aber kein Archiv")
+        await T.click("text=✏️ Bearbeiten"); await T.wait_for_timeout(300)
+        check(await T.locator("text=✅ Speichern und freigeben …").count() == 0, "… im Editor kein 'Freigeben'")
+        await T.evaluate("document.getElementById('edBody').insertAdjacentHTML('beforeend','<p>Ergänzung von Cleo</p>'); edDirty = true"); await T.click("text=💾 Entwurf speichern"); await T.wait_for_timeout(500)
+        x = next(d for d in (await raw(T))['docs'] if d['id'] == k2['id'])
+        check(x['v'] == 1 and 'Ergänzung von Cleo' in x['draft']['body'] and 'Cleo Test' in x['draft']['by'], "Cleo speichert Entwurf (mit Namen)")
+        await T.evaluate("logout()"); await T.wait_for_timeout(300)
+        check(await T.locator("text=✏️ Bearbeiten").count() == 0 and await T.inner_text("#userBtn") == '🔑 Anmelden', "Abmelden: wieder nur lesen")
+        await T.click("#userBtn"); await T.select_option("#lgP", dora); await T.fill("#lgPin", "5678"); await T.press("#lgPin", "Enter"); await T.wait_for_timeout(400)
+        await T.evaluate(f"openDoc({json.dumps(k2['id'])})")
+        check(await T.locator("text=✅ Freigeben …").count() == 1 and await T.locator(".tab[data-view=archiv]").count() == 1, "Recht 'Freigeben': Freigeben und Archiv sichtbar")
+        await T.click("text=✅ Freigeben …"); await T.fill("#rNote", "Ergänzung Cleo"); await T.click("#dlgF >> text=✅ Jetzt freigeben"); await T.wait_for_timeout(700)
+        r = await raw(T); x = next(d for d in r['docs'] if d['id'] == k2['id'])
+        check(x['v'] == 2 and x['relBy'] == 'Dora Probe (DP)' and any(e['docId'] == k2['id'] and e['v'] == 1 for e in r['varch']), f"Dora gibt frei (Version 2, alte Version im Archivordner) – {x.get('relBy')}")
+        await sync(L); await L.evaluate(f"personDlg({json.dumps(dora)})"); await L.select_option("#pR", ""); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(400)
+        await sync(T); check(await T.evaluate("me()") is None and await T.locator("text=✅ Freigeben …").count() == 0, "Recht entzogen → Dora automatisch abgemeldet")
+        await T.click("#userBtn"); await T.select_option("#lgP", cleo); await T.fill("#lgPin", "1234"); await T.press("#lgPin", "Enter"); await T.wait_for_timeout(300)
+        await T.evaluate("lastAct = Date.now() - 31 * 60 * 1000; idleCheck()"); await T.wait_for_timeout(200)
+        check(await T.evaluate("me()") is None, "Nach 30 Minuten ohne Benutzung automatisch abgemeldet")
+
+        # ---------- Hauptkapitel A, B, C … und Nummern wie „A 1“
+        await sync(L); await L.evaluate("cur=''; setView('hb')"); await L.click("text=📥 Word-Dateien einlesen")
+        await L.set_input_files("#impFiles", [os.path.join(OUT, f) for f in ['A_0_Inhaltsverzeichnis.docx', 'A_1_Vorwort_und_Organigramm.docx', 'C10_Pharmazeutische_Dienstleistungen.docx', 'C_8_Impfung_Grippe.docx']]); await L.wait_for_timeout(1200)
+        imp = await L.evaluate("impList.map(x => [x.file, x.no, x.title, x.kind])"); m = {x[0]: x[1:] for x in imp}
+        check(m['A_1_Vorwort_und_Organigramm.docx'] == ['A 1', 'Vorwort und Organigramm', 'kap'] and m['C10_Pharmazeutische_Dienstleistungen.docx'][:2] == ['C 10', 'Pharmazeutische Dienstleistungen'] and m['C_8_Impfung_Grippe.docx'][0] == 'C 8', f"Nummern mit Buchstaben erkannt {imp}")
+        check(m['A_0_Inhaltsverzeichnis.docx'][2] == 'toc' and 'Einführung' in await L.inner_text("#impOut"), "Inhaltsverzeichnis erkannt (wird nicht als Kapitel übernommen)")
+        await L.click("#impGo"); await L.wait_for_timeout(1000)
+        r = await raw(L); g = {x['key']: x['title'] for x in r['settings']['groups']}
+        check(g == {'A': 'Einführung', 'B': 'Führungsaspekte', 'D': 'Unterstützende Prozesse und Rahmenbedingungen'}, f"Hauptkapitel übernommen {g}")
+        a1 = next(d for d in r['docs'] if d['no'] == 'A 1')
+        check('Inhalt:' not in a1['body'] and 'A 1.1 Vorwort' in a1['body'] and 'Leitsprüche' in a1['body'] and 'Gemeinsam sind wir stark – Seite 2' in a1['body'] and a1['body'].count('A 1.1') == 1, "Kleines 'Inhalt:'-Verzeichnis mit Seitenzahlen entfernt, Text vollständig")
+        c8 = next(d for d in r['docs'] if d['no'] == 'C 8')['body']
+        check(all(x in c8 for x in ['<b>1.</b>&nbsp;&nbsp;<b>Gegenstand', '<b>2.</b>&nbsp;&nbsp;<b>Geltungsbereich', '<b>3.</b>&nbsp;&nbsp;<b>Impfstoffe', '<b>3.1.</b>&nbsp;&nbsp;<b>Impfstoffklassen', '<b>3.2.</b>&nbsp;&nbsp;<b>Beschaffung', '<b>4.</b>&nbsp;&nbsp;<b>Material', '<ol start="3"><li>Notfallplan']) and c8.count('<ol') == 2, f"Nummerierung wie in Word weitergezählt (1., 2., 3., 3.1., 4. / Liste fortgesetzt) {c8[:900]}")
+        nx = await L.evaluate("""(async()=>{ const blob = await buildDocx([{title:'X', html:'<ol><li>a</li></ol><p>z</p><ol start="3"><li>c</li></ol>'}], {}); const z = await unzip(await blob.arrayBuffer()); return await z.text('word/numbering.xml'); })()""")
+        check('<w:lvlOverride w:ilvl="0"><w:startOverride w:val="3"/>' in nx, "Word-Export: fortgesetzte Liste beginnt bei 3")
+        order = await L.evaluate("chapters().map(c => c.no)")
+        check(order == ['1', '2', 'A 1', 'C 8', 'C 10'], f"Reihenfolge nach Nummer {order}")
+        grp = await L.evaluate("[...document.querySelectorAll('.toc li.grp')].map(x => x.textContent)")
+        check(grp == ['Kapitel A – Einführung', 'Kapitel C'], f"Inhaltsverzeichnis gruppiert nach Hauptkapiteln {grp}")
+
+        # ---------- Archivordner: ausschalten, von Hand löschen, Aufbewahrung
+        await L.evaluate("setView('settings')"); await L.click("text=Ausschalten (Einführungsphase)"); await L.click("#dlgF >> text=Ausschalten"); await L.wait_for_timeout(400)
+        n0 = len((await raw(L))['varch'])
+        await L.evaluate(f"openDoc({json.dumps(a1['id'])})"); await L.click("text=✏️ Bearbeiten"); await L.evaluate("document.getElementById('edBody').insertAdjacentHTML('beforeend','<p>Neu</p>'); edDirty = true")
+        await L.click("text=✅ Speichern und freigeben …"); await L.wait_for_timeout(300); await L.fill("#rNote", "Einführung"); await L.click("#dlgF >> text=✅ Jetzt freigeben"); await L.wait_for_timeout(600)
+        r = await raw(L); check(n0 == 5 and len(r['varch']) == n0 and next(d for d in r['docs'] if d['id'] == a1['id'])['v'] == 2, f"Ausgeschaltet: neue Version ohne Archivkopie ({n0})")
+        await L.evaluate("cur=''; setView('hb')"); check('ausgeschaltet' in await L.inner_text("#app"), "Startseite erinnert: Ablage ausgeschaltet")
+        await L.evaluate("setVarchOn(true)"); await L.wait_for_timeout(400); check((await raw(L))['settings'].get('varchOff') is None, "Wieder eingeschaltet")
+        await L.evaluate("setView('archiv')"); rows = await L.locator(".vaSel").count(); check(rows == n0, f"Archiv-Seite listet alte Versionen ({rows})")
+        await L.locator(".vaSel").first.check(); await L.wait_for_timeout(200)
+        await L.click("text=🗑️ Ausgewählte löschen (1)"); await L.click("#dlgF >> text=Endgültig löschen"); await L.wait_for_timeout(600)
+        r = await raw(L); files = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Archiv alte Versionen__'))).json())()")
+        check(len(r['varch']) == n0 - 1 and len(files) == n0 - 1, "Ausgewählte Datei endgültig gelöscht (Eintrag und Datei)")
+        await L.evaluate("mutate(d => { d.varch[0].at = Date.now() - 6 * 366 * 24 * 3600 * 1000; })"); await L.wait_for_timeout(300)
+        await L.evaluate("varchCleanup()"); await L.wait_for_timeout(600)
+        r = await raw(L); check(len(r['varch']) == n0 - 2 and 'automatisch nach 5 Jahren' in r['log'][-1]['what'], "Nach 5 Jahren automatisch gelöscht")
+        await L.evaluate("setVarchYears('0')"); await L.wait_for_timeout(300); check((await raw(L))['settings']['varchYears'] == 0, "Aufbewahrung 'unbegrenzt' einstellbar")
+        await L.evaluate("setVarchYears('5')"); await L.wait_for_timeout(300)
+
         # ---------- Mustergliederung
         await L.evaluate("setView('hb'); cur=''; render(); musterDlg()")
         nmk = await L.locator(".muK").count(); check(nmk == 16, f"Muster: 16 Kapitel angeboten ({nmk})")
@@ -228,7 +312,7 @@ async def main():
         r = await raw(L); md = [d for d in r['docs'] if d['v'] == 0 and d.get('draft')]
         check(len([d for d in md if d['kind'] == 'kap']) == 16 and len([d for d in md if d["kind"] == "sop" and d['title'] != 'Urlaubsplanung']) == 11, f"Muster als Entwurf angelegt ({len(md)} Dokumente)")
         check(any('class="ph"' in d['draft']['body'] for d in md), "Platzhalter gelb markiert")
-        await sync(T); check(await T.evaluate("chapters().length") == 2, "Mitarbeiter sieht Muster-Entwürfe nicht")
+        await sync(T); check(await T.evaluate("chapters().length") == 5, "Mitarbeiter sieht Muster-Entwürfe nicht")
         check(await L.locator(".toc .badge.draft").count() >= 16, "Leitung sieht Entwürfe im Inhaltsverzeichnis markiert")
 
         # ---------- Suche
@@ -252,13 +336,16 @@ async def main():
         check('Grundsätze' not in check_docx(data, 'Handbuch ohne Entwürfe', [])[1], "Ganzes Handbuch enthält keine Muster-Entwürfe")
         await L.evaluate("exportAllZip()"); await L.wait_for_timeout(1500)
         n, data = await last_download(L); names = zipfile.ZipFile(io.BytesIO(data)).namelist()
-        check(len(names) == 3 and all(x.endswith('.docx') for x in names), f"Alle Kapitel einzeln als ZIP {names}")
+        check(len(names) == 6 and all(x.endswith('.docx') for x in names), f"Alle Kapitel einzeln als ZIP {names}")
         await L.evaluate("exportPackage()"); await L.wait_for_timeout(2500)
         n, data = await last_download(L); z = zipfile.ZipFile(io.BytesIO(data)); names = z.namelist()
         want = ['komplett.docx', '2 Kapitel einzeln/', 'Lesebestätigungen.docx', 'Änderungsübersicht.docx', 'Hinweis.txt']
         check(all(any(w in x for x in names) for w in want) and z.testzip() is None, f"Paket für den Amtsapotheker vollständig ({n}: {len(names)} Dateien)")
         lb = next(x for x in names if 'Lesebestätigungen' in x); check_docx(z.read(lb), "Nachweis Lesebestätigungen", ['Anna Muster', 'Einleitung'])
         ae = next(x for x in names if 'Änderungsübersicht' in x); check_docx(z.read(ae), "Änderungsübersicht", ['Absatz ergänzt', 'Tippfehler'])
+        await L.evaluate("exportPackage(true)"); await L.wait_for_timeout(2500)
+        n, data = await last_download(L); names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+        nv = len((await raw(L))['varch']); check(nv >= 1 and sum(x.startswith('4 Alte Versionen/') for x in names) == nv, f"Paket mit allen {nv} alten Versionen aus dem Archivordner")
         # PDF (Druckansicht)
         await L.evaluate(f"exportPdf({json.dumps(k1['id'])})"); await L.wait_for_timeout(800)
         pr = await L.evaluate("window.__lastPrint")
@@ -266,11 +353,12 @@ async def main():
         await L.evaluate("exportAllPdf()"); await L.wait_for_timeout(1000)
         pr = await L.evaluate("window.__lastPrint")
         check('Inhaltsverzeichnis' in pr['html'] and 'data:image/jpeg' in pr['html'], "PDF ganzes Handbuch mit Deckblatt (Logo) und Inhaltsverzeichnis")
+        check(pr['html'].count('Kapitel A – Einführung') == 2, "PDF: Hauptkapitel im Inhaltsverzeichnis und vor dem ersten Kapitel")
 
         # ---------- Übersicht Lesebestätigungen (Chef)
         await L.evaluate("setView('reads')")
         check(await L.locator(".mx table tbody tr").count() >= 1 and await L.locator(".bar").count() == 4, "Chef-Übersicht: Matrix und Fortschritt je Mitarbeiter")
-        await L.click("text=Alle"); check(await L.locator(".mx tbody tr").count() == 3, f"Filter 'Alle' zeigt alle 3 freigegebenen Dokumente")
+        await L.click("text=Alle"); check(await L.locator(".mx tbody tr").count() == 6, f"Filter 'Alle' zeigt alle 6 freigegebenen Dokumente")
         # Ausgeschiedene Mitarbeiter
         await L.evaluate(f"personDlg({json.dumps(bert)})"); await L.check("#pO"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(400)
         check(await L.locator(".bar").count() == 3, "Ausgeschiedene erscheinen nicht mehr in der Übersicht")
@@ -283,10 +371,23 @@ async def main():
         check('Bitte prüfen' in await L.inner_text("#dlgH"), "javascript:-Link abgelehnt"); await L.click("#dlgF >> text=OK")
         await sync(T); await T.evaluate("setView('links')"); check(await T.locator("text=Testseite").count() == 1 and await T.locator("text=➕ Link hinzufügen").count() == 0, "Mitarbeiter sieht Links, kann sie nicht ändern")
 
-        # ---------- Reihenfolge
+        # ---------- Nummern bestimmen die Reihenfolge
         await L.evaluate("setView('hb'); orderDlg()")
-        first = await L.evaluate("chapters()[0].title"); await L.click("#dlgB tr:nth-child(1) >> text=▼"); await L.wait_for_timeout(500)
-        check(await L.evaluate("chapters()[1].title") == first, "Kapitel nach unten verschoben"); await L.click("#dlgF >> text=Fertig")
+        first = await L.evaluate("chapters()[0]")
+        await L.fill("#dlgB tr:nth-child(1) input", "z99"); await L.press("#dlgB tr:nth-child(1) input", "Enter"); await L.wait_for_timeout(700)
+        last = await L.evaluate("chapters().slice(-1)[0]")
+        check(last['id'] == first['id'] and last['no'] == 'Z 99', f"Nummer geändert (Z 99) → Kapitel rückt ans Ende ({last['no']})")
+        await L.evaluate(f"setNo({json.dumps(first['id'])}, {json.dumps(first['no'])})"); await L.wait_for_timeout(500); await L.evaluate("closeDlg()")
+
+        # ---------- Als App installieren
+        await L.evaluate("setView('settings')")
+        check(await L.locator("#installCard").count() == 1 and 'Apps' in await L.inner_text("#installCard"), "Einstellungen: 'Als App installieren' mit Anleitung")
+        await L.evaluate("window.__prompted = 0; const e = new Event('beforeinstallprompt'); e.prompt = () => { window.__prompted++; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e)"); await L.wait_for_timeout(300)
+        check(await L.is_visible("#instBtn") and await L.locator("text=📲 Jetzt als App installieren").count() == 1, "Installations-Knopf erscheint (oben und in den Einstellungen)")
+        await L.click("text=📲 Jetzt als App installieren"); await L.wait_for_timeout(300)
+        check(await L.evaluate("window.__prompted") == 1 and not await L.is_visible("#instBtn"), "Knopf öffnet das Installationsfenster von Edge")
+        mf = await L.evaluate("(async()=> await (await fetch('manifest.json')).json())()")
+        check(mf['display'] == 'standalone' and {i['sizes'] for i in mf['icons']} == {'192x192', '512x512'} and mf['start_url'] == './', "manifest.json für die Installation vollständig")
 
         # ---------- PIN
         await L.evaluate("setView('settings')"); await L.click("text=PIN festlegen"); await L.fill("#pin1", "4711"); await L.fill("#pin2", "4711"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(500)
@@ -308,4 +409,5 @@ async def main():
         await b.close()
     print('\nERGEBNIS: ' + ('FEHLER gefunden' if check.failed else 'alles OK'))
 
-asyncio.run(main())
+if __name__ == '__main__':
+    asyncio.run(main())

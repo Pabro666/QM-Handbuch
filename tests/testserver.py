@@ -13,6 +13,11 @@ class H(http.server.SimpleHTTPRequestHandler):
             k = urllib.parse.unquote(s.path[4:]); v = store.get(k, (b'', 0))
             s.send_response(200); s.send_header('X-Mod', str(v[1])); s.send_header('Content-Type', 'application/octet-stream'); s.end_headers(); s.wfile.write(v[0]); return
         super().do_GET()
+    def do_DELETE(s):
+        k = urllib.parse.unquote(s.path[4:])
+        if k in store: del store[k]; s.send_response(200)
+        else: s.send_response(404)
+        s.end_headers()
     def do_PUT(s):
         k = urllib.parse.unquote(s.path[4:]); n = int(s.headers['Content-Length']); store[k] = (s.rfile.read(n), int(time.time() * 1000))
         s.send_response(200); s.end_headers()

@@ -92,6 +92,8 @@ if (location.protocol !== 'file:' && window.isSecureContext) document.write('<li
   .toc .tg{background:none;border:0;cursor:pointer;color:var(--muted);font-size:13px;padding:6px 2px;width:22px;flex:0 0 22px}
   .toc .crow{display:flex;align-items:flex-start}
   .toc .crow .it{flex:1}
+  .toc li.grp{font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.05em;margin:14px 8px 4px;padding-bottom:3px;border-bottom:1px solid var(--line)}
+  .toc li.grp:first-child{margin-top:4px}
   .toc .tools{display:grid;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
   .toc .tools .btn{justify-content:flex-start}
   .doc-head{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
@@ -108,7 +110,7 @@ if (location.protocol !== 'file:' && window.isSecureContext) document.write('<li
   .doc-body h4{font-size:16px;margin:14px 0 4px;color:var(--navy)}
   .doc-body p{margin:0 0 10px}
   .doc-body table{border-collapse:collapse;margin:10px 0 14px;max-width:100%}
-  .doc-body td,.doc-body th{border:1px solid #cfc8bb;padding:6px 9px;vertical-align:top;text-align:left}
+  .doc-body td,.doc-body th{border:1px solid #cfc8bb;padding:6px 9px;vertical-align:top;text-align:left;overflow-wrap:break-word;hyphens:manual}
   .doc-body th{background:#f3efe6}
   .doc-body img{max-width:100%;height:auto}
   .doc-body a{color:#1d4ed8}
@@ -191,6 +193,8 @@ if (location.protocol !== 'file:' && window.isSecureContext) document.write('<li
   <div class="hdr-right">
     <button class="hbtn" onclick="downloadMenu()" title="Kapitel, ganzes Handbuch oder Paket für den Amtsapotheker herunterladen">⬇️ Herunterladen</button>
     <a class="hbtn" id="calLink" href="https://pabro666.github.io/Kalender/" target="_blank" rel="noopener" title="Aufgaben &amp; Kalender öffnen">📅 Kalender</a>
+    <button class="hbtn" id="instBtn" style="display:none" onclick="installApp()" title="Das QM-Handbuch als eigenes Programm mit Symbol auf dem Desktop installieren">📲 Als App installieren</button>
+    <button class="hbtn" id="userBtn" style="display:none" onclick="userMenu()"></button>
     <button class="role" id="roleBtn" onclick="roleMenu()"></button>
     <span class="status" title=""><span class="dot" id="dot"></span><span id="statusTxt"></span></span>
   </div>
@@ -207,10 +211,11 @@ if (location.protocol !== 'file:' && window.isSecureContext) document.write('<li
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '1.0';
+const APP_VERSION = '1.1';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
+const ARCH_DIR = 'Archiv alte Versionen';   // Word-Kopie jeder abgelösten Version (Aufbewahrung, Standard 5 Jahre)
 const POLL_MS = 10000;
 const ROLES = { leitung: 'Leitung (Chef-Büro)', team: 'Mitarbeiter' };
 const ROLE_DESC = { leitung: 'Handbuch bearbeiten, freigeben, Übersicht über alle Lesebestätigungen', team: 'Handbuch lesen und das Lesen bestätigen' };
@@ -221,7 +226,7 @@ let dirHandle = null, demo = false, data = emptyData(), lastMod = 0;
 let role = lsGet('rolle'), connected = false, queue = Promise.resolve(), lastSaveOk = true;
 let view = 'hb', cur = '', showDraft = false, editing = null, search = '', readPerson = '', readFilter = 'offen', tocOpen = new Set(JSON.parse(lsGet('tocOpen') || '[]'));
 
-function emptyData(){ return { format: 1, app: 'luisen-qm', settings: {}, people: [], docs: [], reads: {}, links: [], log: [] }; }
+function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [] }; }
 function lsGet(k){ try { return localStorage.getItem('qm_' + k); } catch(e){ return null; } }
 function lsSet(k, v){ try { v == null ? localStorage.removeItem('qm_' + k) : localStorage.setItem('qm_' + k, v); } catch(e){} }
 function ssGet(k){ try { return sessionStorage.getItem('qm_' + k); } catch(e){ return null; } }
@@ -254,6 +259,8 @@ function normData(d){
   d.settings = d.settings && typeof d.settings === 'object' ? d.settings : {};
   for (const k of ['people', 'docs', 'links', 'log']) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.reads || typeof d.reads !== 'object') d.reads = {};
+  if (!Array.isArray(d.varch)) d.varch = [];
+  if (!Array.isArray(d.settings.groups)) d.settings.groups = [];
   d.docs.forEach(x => { x.hist ||= []; x.files ||= []; x.status ||= 'aktiv'; if (x.v == null) x.v = 0; if (x.readV == null) x.readV = x.v; });
   return d;
 }
@@ -302,7 +309,17 @@ function mutate(fn, quiet){
   return queue;
 }
 function logAdd(d, what){ d.log.push({ at: Date.now(), who: whoAmI(), pc: PC, what }); if (d.log.length > 3000) d.log.splice(0, d.log.length - 3000); }
-function whoAmI(){ return lead() ? (S().owner || 'Leitung') : 'Mitarbeiter'; }
+function whoAmI(){ const p = me(); if (p) return p.name + (p.short ? ' (' + p.short + ')' : ''); return lead() ? (S().owner || 'Leitung') : 'Mitarbeiter'; }
+/* Rechte: Leitungs-PC darf alles. Andere Mitarbeiter mit Rechten melden sich mit Namen + persönlicher PIN an (gilt für dieses Fenster). */
+function me(){
+  const s = ssGet('user'); if (!s) return null;
+  let o; try { o = JSON.parse(s); } catch(e){ return null; }
+  const p = data.people.find(q => q.id === o.id);
+  if (!p || p.off || !p.perm || !p.pinHash || p.pinHash.slice(0, 16) !== o.h) return null;   // Rechte entzogen oder PIN geändert → abgemeldet
+  return p;
+}
+function canEdit(){ return lead() || !!me(); }
+function canRelease(){ if (lead()) return true; const p = me(); return !!(p && p.perm === 'release'); }
 async function reload(force){
   if (!connected) return;
   try {
@@ -399,7 +416,7 @@ function chooseRole(){
     <div class="choice c2">${Object.entries(ROLES).map(([k, n]) => `<button onclick="setRole('${k}')"><span class="ic">${k === 'leitung' ? '🗝️' : '👥'}</span>${n}<small>${ROLE_DESC[k]}</small></button>`).join('')}</div>
     <p class="small muted" style="margin-top:18px">Ändern geht jederzeit oben rechts über den Knopf mit dem Namen des Arbeitsplatzes.</p></div>`;
 }
-function setRole(r){ if (!ROLES[r]) return; role = r; lsSet('rolle', r); ssSet('leitOk', ''); enterApp(); }
+function setRole(r){ if (!ROLES[r]) return; role = r; lsSet('rolle', r); ssSet('leitOk', ''); ssSet('user', ''); enterApp(); }
 function roleMenu(){
   dialog('Arbeitsplatz wechseln', `<p style="margin-top:0">Dieser PC ist eingestellt als: <b>${esc(ROLES[role])}</b></p>
     <div class="choice c2">${Object.entries(ROLES).map(([k, n]) => `<button onclick="closeDlg();switchRole('${k}')" ${k === role ? 'style="border-color:var(--gold)"' : ''}>${n}<small>${ROLE_DESC[k]}</small></button>`).join('')}</div>`,
@@ -415,7 +432,7 @@ async function hash(s){
 function askPin(){
   document.getElementById('hdr').style.display = 'none'; document.getElementById('ftr').style.display = 'none';
   app().innerHTML = `<div class="center card"><h2>🔒 Leitung</h2><p>Bitte PIN bzw. Passwort eingeben:</p>
-    <p><input id="pinIn" type="password" autocomplete="off" style="max-width:240px;text-align:center;font-size:22px" onkeydown="if(event.key==='Enter')checkPin()"></p>
+    <p><input id="pinIn" type="password" autocomplete="off" style="max-width:240px;text-align:center;font-size:22px" onkeydown="if(event.key==='Enter'){event.preventDefault();checkPin()}"></p>
     <div id="pinErr"></div>
     <p><button class="btn gold big" onclick="checkPin()">Öffnen</button></p>
     <p class="small"><a style="cursor:pointer;color:var(--navy);text-decoration:underline" onclick="setRole('team')">Als Mitarbeiter öffnen</a></p></div>`;
@@ -431,7 +448,8 @@ function enterApp(){
   document.getElementById('hdr').style.display = ''; document.getElementById('ftr').style.display = '';
   document.getElementById('roleBtn').textContent = ROLES[role] + ' ▾';
   render();
-  if (lead() && !activeDocs().length && !data.docs.length && !lsGet('startShown')) { lsSet('startShown', '1'); }
+  updateUserBtn(); updateInstBtn();
+  if (lead()) setTimeout(varchCleanup, 3000);
   if (!lsGet('welcome1')) { lsSet('welcome1', '1'); setTimeout(welcome, 300); }
 }
 function welcome(){
@@ -440,7 +458,7 @@ function welcome(){
     <li><b>✅ Lesebestätigung</b>: Übersicht, wer welches Kapitel gelesen hat.</li>
     <li><b>⬇️ Herunterladen</b>: einzelne Kapitel oder das ganze Handbuch als Word oder PDF – auch als Paket für den Amtsapotheker.</li>
     <li><b>🗄️ Archiv</b>: Nicht mehr benötigte Kapitel werden archiviert, nicht gelöscht.</li></ul>
-    ${S().pinHash ? '' : '<div class="hint">Tipp: Legen Sie unter ⚙️ Einstellungen eine <b>PIN</b> fest, damit nur die Leitung bearbeiten kann.</div>'}`
+    ${S().pinHash ? '' : '<div class="hint">Tipp: Legen Sie unter ⚙️ Einstellungen eine <b>PIN</b> fest, damit nur die Leitung bearbeiten kann. Einzelnen Mitarbeitern können Sie dort ebenfalls Rechte zum Bearbeiten oder Freigeben geben.</div>'}`
     : `<p style="margin-top:0">Hier lesen Sie das QM-Handbuch der Apotheke. Am Ende jedes Kapitels bestätigen Sie mit einem Klick auf Ihren Namen, dass Sie es <b>gelesen und verstanden</b> haben.</p>
     <p>Unter <b>✅ Lesebestätigung</b> sehen Sie, was Sie noch lesen sollten.</p>`,
     [['Los geht’s', 'gold', closeDlg]]);
@@ -448,8 +466,20 @@ function welcome(){
 
 /* ---------- Zugriff auf Dokumente ---------- */
 function byId(id){ return data.docs.find(x => x.id === id); }
-function sortNo(a, b){ return (a.order ?? 0) - (b.order ?? 0) || String(a.no || '').localeCompare(String(b.no || ''), 'de', { numeric: true }) || a.title.localeCompare(b.title, 'de'); }
-function visible(x){ return x.status === 'aktiv' && (lead() || x.v > 0); }
+/* Reihenfolge = Nummer (1, 2, 10 … bzw. A 1, A 2, B 1, C 10 …); Dokumente ohne Nummer kommen danach */
+function sortNo(a, b){
+  const an = String(a.no || ''), bn = String(b.no || '');
+  if (an && bn) { const c = an.localeCompare(bn, 'de', { numeric: true, sensitivity: 'base' }); if (c) return c; }
+  else if (an || bn) return an ? -1 : 1;
+  return (a.order ?? 0) - (b.order ?? 0) || a.title.localeCompare(b.title, 'de');
+}
+function normNo(s){ return String(s ?? '').trim().replace(/\s+/g, ' ').replace(/^([A-Za-z])\s?(?=\d)/, (m, l) => l.toUpperCase() + ' ').slice(0, 12); }
+/* Hauptkapitel (A, B, C …): Kapitel „A 1“, „A 2“ gehören zu Hauptkapitel A */
+function groupKey(no){ const m = String(no || '').match(/^([A-Za-z])\s?\d/); return m ? m[1].toUpperCase() : ''; }
+function groupTitle(k){ const g = (S().groups || []).find(x => x.key === k); return g ? g.title : ''; }
+function groupLabel(k){ const t = groupTitle(k); return 'Kapitel ' + k + (t ? ' – ' + t : ''); }
+function groupStarts(docs){ const m = new Map(); let last = null; for (const x of docs) { if (x.kind !== 'kap') continue; const g = groupKey(x.no); if (g && g !== last) m.set(x.id, groupLabel(g)); last = g; } return m; }
+function visible(x){ return x.status === 'aktiv' && (canEdit() || x.v > 0); }
 function chapters(){ return data.docs.filter(x => x.kind === 'kap' && visible(x)).sort(sortNo); }
 function sopsOf(id){ return data.docs.filter(x => x.kind === 'sop' && x.parent === id && visible(x)).sort(sortNo); }
 function activeDocs(){ return data.docs.filter(x => x.status === 'aktiv'); }
@@ -508,6 +538,7 @@ function sanitizeHtml(html){
       if (tag === 'IMG') { const s = safeImg(n.getAttribute('src')); if (!s) continue; e.setAttribute('src', s); const al = n.getAttribute('alt'); if (al) e.setAttribute('alt', al.slice(0, 200));
         for (const a of ['width', 'height']) { const v = parseInt(n.getAttribute(a), 10); if (v > 0 && v < 5000) e.setAttribute(a, v); } }
       if (tag === 'TD' || tag === 'TH') for (const a of ['colspan', 'rowspan']) { const v = parseInt(n.getAttribute(a), 10); if (v > 1 && v < 100) e.setAttribute(a, v); }
+      if (tag === 'OL') { const v = parseInt(n.getAttribute('start'), 10); if (v > 1 && v < 100000) e.setAttribute('start', v); const ty = n.getAttribute('type'); if (/^[aAiI]$/.test(ty || '')) e.setAttribute('type', ty); }
       if (tag === 'P' || tag === 'H2' || tag === 'H3' || tag === 'H4' || tag === 'TD' || tag === 'TH') { const m = st.match(/text-align:\s*(center|right|justify)/) || [null, n.getAttribute('align')]; if (m[1] && /^(center|right|justify)$/.test(m[1])) e.setAttribute('style', 'text-align:' + m[1]); }
       walk(n, e); dst.appendChild(e);
     }
@@ -633,23 +664,56 @@ async function docxToHtml(buf){
   const numXml = await z.text('word/numbering.xml');
   if (numXml) {
     const nx = P(numXml);
-    for (const a of desc(nx, 'abstractNum')) { const lv = {}; for (const l of kids(a, 'lvl')) lv[+wv(l, 'ilvl')] = wv(kid(l, 'numFmt')) || 'decimal'; abs[wv(a, 'abstractNumId')] = lv; }
-    for (const n of desc(nx, 'num')) nums[wv(n, 'numId')] = abs[wv(kid(n, 'abstractNumId'))] || {};
+    for (const a of desc(nx, 'abstractNum')) {
+      const lv = {};
+      for (const l of kids(a, 'lvl')) { const st = parseInt(wv(kid(l, 'start')), 10); lv[+wv(l, 'ilvl')] = { fmt: wv(kid(l, 'numFmt')) || 'decimal', text: wv(kid(l, 'lvlText')), start: isNaN(st) ? 1 : st }; }
+      abs[wv(a, 'abstractNumId')] = lv;
+    }
+    for (const n of desc(nx, 'num')) {
+      const aid = wv(kid(n, 'abstractNumId')), base = abs[aid] || {}, lv = {};
+      for (const k in base) lv[k] = Object.assign({}, base[k]);
+      let ovr = false;
+      for (const o of kids(n, 'lvlOverride')) {
+        const i = +wv(o, 'ilvl'), so = kid(o, 'startOverride'), l2 = kid(o, 'lvl');
+        if (l2) { const st = parseInt(wv(kid(l2, 'start')), 10); lv[i] = { fmt: wv(kid(l2, 'numFmt')) || 'decimal', text: wv(kid(l2, 'lvlText')), start: isNaN(st) ? 1 : st }; ovr = true; }
+        if (so && lv[i]) { const st = parseInt(wv(so), 10); if (!isNaN(st)) { lv[i].start = st; ovr = true; } }
+      }
+      // Listen ohne eigenen Neustart zählen wie in Word gemeinsam weiter (gleiche Vorlage)
+      // Gliederungsliste („1.“, „1.1.“ …): alle Ebenen bekommen die Nummer als Text, damit sie bündig untereinander stehen
+      const outline = Object.values(lv).some(l => l.fmt !== 'bullet' && ((l.text || '').match(/%[1-9]/g) || []).length > 1);
+      nums[wv(n, 'numId')] = { lv, outline, key: ovr ? 'n' + wv(n, 'numId') : 'a' + aid };
+    }
   }
+  // Zähler wie in Word: je Liste und Ebene; eine höhere Ebene setzt die tieferen zurück
+  const counters = {};
+  const romanN = n => { let r = ''; for (const [v, c] of [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]) while (n >= v) { r += c; n -= v; } return r; };
+  const letterN = n => { let r = ''; while (n > 0) { n--; r = String.fromCharCode(97 + n % 26) + r; n = Math.floor(n / 26); } return r; };
+  const fmtNum = (n, f) => f === 'lowerLetter' ? letterN(n) : f === 'upperLetter' ? letterN(n).toUpperCase() : f === 'lowerRoman' ? romanN(n) : f === 'upperRoman' ? romanN(n).toUpperCase() : f === 'decimalZero' ? String(n).padStart(2, '0') : String(n);
+  const countItem = (numId, ilvl) => {
+    const nd = nums[numId]; if (!nd) return null;
+    const c = counters[nd.key] || (counters[nd.key] = []);
+    const lvAt = i => nd.lv[i] || { fmt: 'decimal', text: '', start: 1 };
+    c[ilvl] = c[ilvl] == null ? lvAt(ilvl).start : c[ilvl] + 1;
+    c.length = ilvl + 1;                          // tiefere Ebenen beginnen neu
+    for (let i = 0; i < ilvl; i++) if (c[i] == null) c[i] = lvAt(i).start;
+    const text = (lvAt(ilvl).text || '').replace(/%([1-9])/g, (m, d) => { const i = +d - 1; return c[i] == null ? '' : fmtNum(c[i], lvAt(i).fmt); });
+    return { n: c[ilvl], text, multi: nd.outline };
+  };
   const listInfo = (ppr, sid) => {
     let np = kid(ppr, 'numPr'), numId = np ? wv(kid(np, 'numId')) : null, ilvl = np && kid(np, 'ilvl') ? +wv(kid(np, 'ilvl')) : null;
     if (numId == null) for (let k = 0, s = sty[sid]; s && k < 6; k++, s = sty[s.based]) if (s.numId) { numId = s.numId; if (ilvl == null) ilvl = s.ilvl; break; }
     if (numId == null || numId === '0') return null;
     ilvl = Math.max(0, Math.min(8, ilvl || 0));
-    const fmt = (nums[numId] || {})[ilvl] || 'bullet';
-    return { ilvl, tag: fmt === 'bullet' || fmt === 'none' ? 'ul' : 'ol' };
+    const l = ((nums[numId] || {}).lv || {})[ilvl], fmt = l ? l.fmt : 'bullet';
+    const tag = fmt === 'bullet' || fmt === 'none' ? 'ul' : 'ol';
+    return { ilvl, tag, numId, fmt, type: { lowerLetter: 'a', upperLetter: 'A', lowerRoman: 'i', upperRoman: 'I' }[fmt] || '' };
   };
   const imgCache = {};
   const image = async rid => {
     const r = rels[rid]; if (!r || r.ext) return null;
     const path = r.t.startsWith('/') ? r.t.slice(1) : 'word/' + r.t.replace(/^\.\//, '');
     const ext = (path.split('.').pop() || '').toLowerCase(), mime = IMG_MIME[ext];
-    if (!mime) { warn.add('Ein Bild im Format „' + ext.toUpperCase() + '“ kann nicht angezeigt werden (bitte in Word als PNG/JPG einfügen). Die Original-Datei bleibt gespeichert.'); return null; }
+    if (!mime) { warn.add('Ein Bild im Format „' + ext.toUpperCase() + '“ kann nicht angezeigt werden (bitte in Word als PNG/JPG einfügen). Die Original-Datei bleibt gespeichert.'); return ''; }
     if (!(path in imgCache)) { const b = await z.get(path); imgCache[path] = b ? await shrinkImage(b, mime) : null; }
     return imgCache[path];
   };
@@ -679,7 +743,7 @@ async function docxToHtml(buf){
           const src = rid ? await image(rid) : null;
           const ext = desc(c, 'extent')[0], w = ext ? Math.round(+wv(ext, 'cx') / 9525) : 0;
           if (src) segs.push({ img: src, w: w > 0 && w < 2000 ? w : 0 });
-          else if (n !== 'object') warn.add('Ein Bild oder eine Zeichnung konnte nicht übernommen werden. Die Original-Datei bleibt gespeichert.');
+          else if (n !== 'object' && src !== '') warn.add('Ein Bild oder eine Zeichnung konnte nicht übernommen werden. Die Original-Datei bleibt gespeichert.');
         }
       }
     };
@@ -729,18 +793,26 @@ async function docxToHtml(buf){
         const inner = segHtml(await inline(el)).replace(/^(\s|&nbsp;|\u00a0)+$/, '');
         const li = listInfo(ppr, sid), hl = headLevel(sid);
         const jc = wv(kid(ppr, 'jc')), al = jc === 'center' ? ' style="text-align:center"' : (jc === 'right' || jc === 'end') ? ' style="text-align:right"' : '';
-        if (li && !hl) {
+        if (li && li.tag === 'ol' && !inner) continue;           // leere Nummern zählt Word nicht mit
+        const cnt = li && li.tag === 'ol' ? countItem(li.numId, li.ilvl) : null;
+        // Gliederungs-Nummern („4.1.“) und nummerierte Überschriften: Nummer als Text übernehmen
+        const lit = cnt && (hl || cnt.multi) ? cnt.text.replace(/\s+$/, '') : '';
+        const numTxt = lit ? (/^\s*<(b|strong)>/.test(inner) ? '<b>' + esc(lit) + '</b>' : esc(lit)) + '&nbsp;&nbsp;' : '';
+        if (li && !hl && !lit) {
           if (!inner) continue;
           const top = stack[stack.length - 1];
-          if (top && top.ilvl === li.ilvl && top.tag === li.tag) html += '</li><li>' + inner;
-          else if (top && top.ilvl > li.ilvl) { closeTo(li.ilvl + 1); const t2 = stack[stack.length - 1]; if (t2 && t2.ilvl === li.ilvl) html += '</li><li>' + inner; else { html += `<${li.tag}><li>` + inner; stack.push({ tag: li.tag, ilvl: li.ilvl }); } }
-          else if (top && top.ilvl === li.ilvl) { closeTo(li.ilvl); html += `<${li.tag}><li>` + inner; stack.push({ tag: li.tag, ilvl: li.ilvl }); }
-          else { html += `<${li.tag}><li>` + inner; stack.push({ tag: li.tag, ilvl: li.ilvl }); }
+          const open = () => { const st = cnt && cnt.n !== 1 && cnt.n > 0 ? ` start="${cnt.n}"` : '', ty = li.tag === 'ol' && li.type ? ` type="${li.type}"` : ''; html += `<${li.tag}${st}${ty}><li>` + inner; stack.push({ tag: li.tag, ilvl: li.ilvl, numId: li.numId }); };
+          const same = t => t && t.ilvl === li.ilvl && t.tag === li.tag && (li.tag === 'ul' || t.numId === li.numId);
+          if (same(top)) html += '</li><li>' + inner;
+          else if (top && top.ilvl > li.ilvl) { closeTo(li.ilvl + 1); const t2 = stack[stack.length - 1]; if (same(t2)) html += '</li><li>' + inner; else { if (t2 && t2.ilvl === li.ilvl) closeTo(li.ilvl); open(); } }
+          else if (top && top.ilvl === li.ilvl) { closeTo(li.ilvl); open(); }
+          else open();
           continue;
         }
         closeAll();
         if (!inner) continue;
-        if (hl) { const h = 'h' + Math.min(4, hl + 1); html += `<${h}${al}>${inner}</${h}>`; }
+        if (hl) { const h = 'h' + Math.min(4, hl + 1); html += `<${h}${al}>${numTxt}${inner}</${h}>`; }
+        else if (lit) html += `<p${al}>${numTxt}${inner}</p>`;
         else html += `<p${al}>${inner}</p>`;
       } else if (el.localName === 'tbl') {
         closeAll(); html += await table(el);
@@ -789,8 +861,10 @@ function parseName(fname){
   if (/\b(sop|verfahrensanweisung|arbeitsanweisung|va)\b/i.test(s)) kind = 'sop';
   s = s.replace(/^(qm[- ]?h(andbuch)?|qm)\s*[-:]?\s*/i, '');
   const m = s.match(/^(?:(?:kapitel|kap\.?|sop|va)\s*)?(\d+(?:\.\d+)*)\.?\s*[-–:.)]?\s*(.*)$/i);
+  const ml = s.match(/^(?:(?:kapitel|kap\.?|sop|va)\s*)?([A-Za-z])\s?(\d+(?:\.\d+)*)\.?(?:\s+|\s*[-–:)]\s*|$)(.*)$/i);   // „A 1 Vorwort“, „C10 …“
   let no = '', title = s;
   if (m) { no = m[1].replace(/^0+(?=\d)/, ''); title = m[2] || s; }
+  else if (ml) { no = ml[1].toUpperCase() + ' ' + ml[2]; title = ml[3] || s; }
   title = title.replace(/^(sop|verfahrensanweisung|arbeitsanweisung)\s*[-–:]\s*/i, '').trim() || s;
   return { no, title, kind };
 }
@@ -849,7 +923,7 @@ async function buildDocx(sections, opt){
   const jcOf = el => { const m = (el.getAttribute('style') || '').match(/text-align:\s*(center|right|justify)/); return m ? `<w:jc w:val="${m[1] === 'justify' ? 'both' : m[1]}"/>` : ''; };
   const list = async (el, lvl, numId) => {
     let x = '';
-    if (numId == null) { numId = ++numN; numDefs.push({ id: numId, abs: el.tagName === 'OL' ? 2 : 1 }); }
+    if (numId == null) { numId = ++numN; numDefs.push({ id: numId, abs: el.tagName === 'OL' ? 2 : 1, lvl: Math.min(lvl, 8), start: el.tagName === 'OL' ? Math.max(1, parseInt(el.getAttribute('start'), 10) || 1) : 1 }); }
     for (const li of kids2(el, 'LI')) {
       x += para(await inl(li, {}), 'ListParagraph', `<w:numPr><w:ilvl w:val="${Math.min(lvl, 8)}"/><w:numId w:val="${numId}"/></w:numPr>`);
       for (const sub of li.children) if (sub.tagName === 'UL' || sub.tagName === 'OL') x += await list(sub, lvl + 1, sub.tagName === el.tagName ? numId : null);
@@ -932,7 +1006,7 @@ async function buildDocx(sections, opt){
     ? `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${['•', 'o', '▪'][i % 3]}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 + i * 360}" w:hanging="360"/></w:pPr>${i % 3 === 1 ? '<w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/></w:rPr>' : ''}</w:lvl>`
     : `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${['decimal', 'lowerLetter', 'lowerRoman'][i % 3]}"/><w:lvlText w:val="%${i + 1}${i % 3 === 0 ? '.' : ')'}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 + i * 360}" w:hanging="360"/></w:pPr></w:lvl>`).join('');
   const numberingXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>${lvls(1)}</w:abstractNum><w:abstractNum w:abstractNumId="2"><w:multiLevelType w:val="hybridMultilevel"/>${lvls(2)}</w:abstractNum>` +
-    numDefs.map(n => `<w:num w:numId="${n.id}"><w:abstractNumId w:val="${n.abs}"/>${n.abs === 2 ? Array.from({ length: 9 }, (_, i) => `<w:lvlOverride w:ilvl="${i}"><w:startOverride w:val="1"/></w:lvlOverride>`).join('') : ''}</w:num>`).join('') + '</w:numbering>';
+    numDefs.map(n => `<w:num w:numId="${n.id}"><w:abstractNumId w:val="${n.abs}"/>${n.abs === 2 ? Array.from({ length: 9 }, (_, i) => `<w:lvlOverride w:ilvl="${i}"><w:startOverride w:val="${i === n.lvl ? n.start : 1}"/></w:lvlOverride>`).join('') : ''}</w:num>`).join('') + '</w:numbering>';
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="de-DE"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
@@ -1021,11 +1095,13 @@ function printCss(){
     .cover table{margin:22mm auto 0;border-collapse:collapse;font-size:10.5pt;text-align:left} .cover td{border:1px solid #cfc8bb;padding:6px 12px} .cover td:first-child{background:#f3efe6;font-weight:600}
     .toc h2{font-size:16pt;color:#1f2a44;border-bottom:3px solid #b8975a;padding-bottom:4px} .toc ul{list-style:none;padding:0;margin:0} .toc li{padding:4px 0;border-bottom:1px dotted #cfc8bb;display:flex;gap:10px} .toc li .v{margin-left:auto;color:#6b7280;font-size:9.5pt;white-space:nowrap}
     .toc li.s{padding-left:28px;font-size:10pt} .toc{break-after:page}
-    .draftmark{color:#a15c07;font-weight:700}`;
+    .draftmark{color:#a15c07;font-weight:700}
+    .grph{font-size:11pt;color:#b8975a;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin:0 0 4px}
+    .toc li.g{font-weight:700;color:#1f2a44;border-bottom:2px solid #e3d7bf;padding-top:10px}`;
 }
 function printDocHtml(x, opt, first){
   const s = docSection(x, opt);
-  return `<section class="doc ${first ? 'first' : ''} ${x.kind === 'sop' ? 'sopdoc' : ''}"><h1 class="dt">${s.no ? `<span class="no">${esc(s.no)}</span>` : ''}${x.kind === 'sop' ? 'SOP: ' : ''}${esc(s.title)}</h1>
+  return `<section class="doc ${first ? 'first' : ''} ${x.kind === 'sop' ? 'sopdoc' : ''}">${opt && opt.grp ? `<div class="grph">${esc(opt.grp)}</div>` : ''}<h1 class="dt">${s.no ? `<span class="no">${esc(s.no)}</span>` : ''}${x.kind === 'sop' ? 'SOP: ' : ''}${esc(s.title)}</h1>
     <table class="meta">${s.meta.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
     <div class="body">${sanitizeHtml(s.html) || '<p><i>(kein Inhalt)</i></p>'}</div></section>`;
 }
@@ -1062,26 +1138,27 @@ function exportPdf(id, opt){
 /* Ganzes Handbuch (alle freigegebenen Kapitel mit ihren SOPs) */
 function hbDocs(){ return orderedDocs(x => x.status === 'aktiv' && x.v > 0); }
 function coverHtml(){
-  const docs = hbDocs(), last = Math.max(0, ...docs.map(x => x.relAt || 0));
+  const docs = hbDocs(), last = Math.max(0, ...docs.map(x => x.relAt || 0)), gs = groupStarts(docs);
   return `<section class="cover"><img src="${LOGO}" alt=""><h1>${esc(hbTitle())}</h1><div class="s">${esc(apoName())}</div>
     <table><tr><td>Stand</td><td>${last ? fmtTs(last) : '–'}</td></tr><tr><td>Kapitel / SOPs</td><td>${docs.filter(x => x.kind === 'kap').length} / ${docs.filter(x => x.kind === 'sop').length}</td></tr>
     ${S().owner ? `<tr><td>Apothekenleitung</td><td>${esc(S().owner)}</td></tr>` : ''}${S().qmb ? `<tr><td>QM-Beauftragte/r</td><td>${esc(S().qmb)}</td></tr>` : ''}
     <tr><td>Ausgedruckt am</td><td>${fmtTsT(Date.now())}</td></tr></table></section>
-    <section class="toc"><h2>Inhaltsverzeichnis</h2><ul>${docs.map(x => `<li class="${x.kind === 'sop' ? 's' : ''}"><span>${x.kind === 'sop' ? 'SOP: ' : ''}${esc(docLabel(x))}</span><span class="v">Version ${x.v} · ${fmtTs(x.relAt)}</span></li>`).join('')}</ul></section>`;
+    <section class="toc"><h2>Inhaltsverzeichnis</h2><ul>${docs.map(x => `${gs.has(x.id) ? `<li class="g">${esc(gs.get(x.id))}</li>` : ''}<li class="${x.kind === 'sop' ? 's' : ''}"><span>${x.kind === 'sop' ? 'SOP: ' : ''}${esc(docLabel(x))}</span><span class="v">Version ${x.v} · ${fmtTs(x.relAt)}</span></li>`).join('')}</ul></section>`;
 }
 function exportAllPdf(){
   const docs = hbDocs(); if (!docs.length) return alertBox('Noch nichts freigegeben', 'Im Handbuch ist noch kein Kapitel freigegeben. Entwürfe werden nicht ausgedruckt.');
-  pdfHint(() => doPrint(fileSafe(hbTitle() + ' ' + apoName() + ' ' + today()), coverHtml() + docs.map((x, i) => printDocHtml(x, {}, i === 0)).join('')));
+  pdfHint(() => doPrint(fileSafe(hbTitle() + ' ' + apoName() + ' ' + today()), coverHtml() + (gs => docs.map((x, i) => printDocHtml(x, { grp: gs.get(x.id) }, i === 0)).join(''))(groupStarts(docs))));
 }
+function hbSections(docs){ const gs = groupStarts(docs); return docs.flatMap(x => [...(gs.has(x.id) ? [{ title: gs.get(x.id), meta: [], html: '' }] : []), docSection(x)]); }
 function wordCover(){
   const docs = hbDocs(), last = Math.max(0, ...docs.map(x => x.relAt || 0));
   return { title: hbTitle(), meta: [['Apotheke', apoName()], ['Stand', last ? fmtTs(last) : '–'], ...(S().owner ? [['Apothekenleitung', S().owner]] : []), ...(S().qmb ? [['QM-Beauftragte/r', S().qmb]] : []), ['Erstellt am', fmtTsT(Date.now())]],
-    html: '<h2>Inhaltsverzeichnis</h2>' + htmlTable(['Nr.', 'Titel', 'Art', 'Version', 'Freigegeben'], docs.map(x => [x.no || '', x.title, KIND[x.kind], String(x.v), fmtTs(x.relAt) + (x.relBy ? ' (' + x.relBy + ')' : '')])) };
+    html: '<h2>Inhaltsverzeichnis</h2>' + htmlTable(['Nr.', 'Titel', 'Art', 'Version', 'Freigegeben'], (gs => docs.flatMap(x => [...(gs.has(x.id) ? [['', gs.get(x.id), '', '', '']] : []), [x.no || '', x.title, KIND[x.kind], String(x.v), fmtTs(x.relAt) + (x.relBy ? ' (' + x.relBy + ')' : '')]]))(groupStarts(docs))) };
 }
 async function exportAllWord(){
   const docs = hbDocs(); if (!docs.length) return alertBox('Noch nichts freigegeben', 'Im Handbuch ist noch kein Kapitel freigegeben.');
   flash('Word-Datei wird erstellt …');
-  const blob = await buildDocx([wordCover(), ...docs.map(x => docSection(x))], { title: hbTitle() });
+  const blob = await buildDocx([wordCover(), ...hbSections(docs)], { title: hbTitle() });
   saveBlob(blob, fileSafe(hbTitle() + ' – ' + apoName() + ' – ' + today()) + '.docx');
   flash('✓ Das ganze Handbuch wird als eine Word-Datei heruntergeladen.');
 }
@@ -1122,10 +1199,10 @@ function changesSection(){
     html: '<h2>Freigaben und Änderungen</h2>' + htmlTable(['Kapitel / SOP', 'Art', 'Version', 'Freigegeben am', 'von', 'Änderung / Grund'], rows.map(r => r.slice(1))) +
       '<h2>Archivierte Kapitel und SOPs</h2>' + (arch.length ? htmlTable(['Titel', 'Art', 'Archiviert am', 'von', 'Grund'], arch) : '<p>Keine.</p>') };
 }
-async function exportPackage(){
+async function exportPackage(withOld){
   if (!hbDocs().length) return alertBox('Noch nichts freigegeben', 'Im Handbuch ist noch kein Kapitel freigegeben.');
   flash('Paket wird erstellt …');
-  const all = await buildDocx([wordCover(), ...hbDocs().map(x => docSection(x))], { title: hbTitle() });
+  const all = await buildDocx([wordCover(), ...hbSections(hbDocs())], { title: hbTitle() });
   const reads = await buildDocx([readsSection()], { title: 'Lesebestätigungen' });
   const ch = await buildDocx([changesSection()], { title: 'Änderungsübersicht' });
   const ent = [
@@ -1133,8 +1210,12 @@ async function exportPackage(){
     ...(await chaptersZipEntries('2 Kapitel einzeln/')),
     { name: '3 Nachweise/Lesebestätigungen.docx', data: new Uint8Array(await reads.arrayBuffer()) },
     { name: '3 Nachweise/Änderungsübersicht.docx', data: new Uint8Array(await ch.arrayBuffer()) },
-    { name: 'Hinweis.txt', data: 'QM-Handbuch der ' + apoName() + '\r\nErstellt am ' + fmtTsT(Date.now()) + '\r\n\r\n1  Das ganze Handbuch in einer Word-Datei (mit Deckblatt und Inhaltsverzeichnis)\r\n2  Jedes Kapitel und jede SOP einzeln\r\n3  Nachweise: Lesebestätigungen der Mitarbeiter und Änderungsübersicht (Versionen, Freigaben, Archiv)\r\n' }
+    { name: 'Hinweis.txt', data: 'QM-Handbuch der ' + apoName() + '\r\nErstellt am ' + fmtTsT(Date.now()) + '\r\n\r\n1  Das ganze Handbuch in einer Word-Datei (mit Deckblatt und Inhaltsverzeichnis)\r\n2  Jedes Kapitel und jede SOP einzeln\r\n3  Nachweise: Lesebestätigungen der Mitarbeiter und Änderungsübersicht (Versionen, Freigaben, Archiv)\r\n' + (withOld ? '4  Frühere, abgelöste Versionen (Kopien aus dem Archivordner)\r\n' : '') }
   ];
+  if (withOld && !demo) {
+    let dir = null; try { dir = await dirHandle.getDirectoryHandle(ARCH_DIR); } catch(e){}
+    if (dir) for (const e of data.varch) { try { const f = await (await dir.getFileHandle(e.file)).getFile(); ent.push({ name: '4 Alte Versionen/' + e.file, data: new Uint8Array(await f.arrayBuffer()) }); } catch(err){ console.warn(err); } }
+  }
   saveBlob(makeZip(ent), fileSafe('QM-Paket für den Amtsapotheker – ' + apoName() + ' – ' + today()) + '.zip');
   flash('✓ Das Paket für den Amtsapotheker wird heruntergeladen (ZIP).');
 }
@@ -1148,7 +1229,8 @@ function downloadMenu(){
     <div class="row"><button class="btn" onclick="closeDlg();exportAllWord()">📄 Als eine Word-Datei</button><button class="btn" onclick="closeDlg();exportAllPdf()">🖨️ Als PDF / Drucken</button><button class="btn ghost" onclick="closeDlg();exportAllZip()">🗂️ Alle Kapitel einzeln (ZIP)</button></div>
     <h3>Für den Amtsapotheker</h3>
     <p class="small muted" style="margin-top:0">Ein ZIP-Paket mit dem ganzen Handbuch, jedem Kapitel einzeln, dem Nachweis der Lesebestätigungen und der Änderungsübersicht (Versionen, Freigaben, Archiv).</p>
-    <button class="btn gold" onclick="closeDlg();exportPackage()">📦 Paket für den Amtsapotheker</button>`,
+    ${data.varch.length ? `<label class="chk" style="margin-bottom:10px"><input type="checkbox" id="pkOld"> Frühere Versionen aus dem Archivordner mitliefern (${data.varch.length} ${data.varch.length === 1 ? 'Datei' : 'Dateien'})</label>` : ''}
+    <button class="btn gold" onclick="const o=!!(document.getElementById('pkOld')||{}).checked;closeDlg();exportPackage(o)">📦 Paket für den Amtsapotheker</button>`,
     [['Schließen', 'ghost', closeDlg]]);
 }
 
@@ -1157,7 +1239,7 @@ function downloadMenu(){
    ============================================================ */
 let impList = [];
 function importDlg(parentId){
-  if (!lead()) return;
+  if (!canEdit()) return;
   impList = [];
   dialog('📥 Word-Dateien einlesen', `<p style="margin-top:0">Wählen Sie eine oder mehrere <b>Word-Dateien (.docx)</b> – z. B. alle Kapitel Ihres bisherigen QM-Handbuchs auf einmal (im Auswahlfenster mit <b>Strg + A</b> alle markieren).</p>
     <p><input type="file" id="impFiles" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple onchange="impRead(this.files, ${jsq(parentId || '')})"></p>
@@ -1169,17 +1251,18 @@ async function impRead(files, parentId){
   for (const f of [...files]) {
     const it = { file: f.name, size: f.size, ok: false, warn: [], err: '', ...parseName(f.name) };
     if (parentId) it.kind = 'sop';
-    if (/\.doc$/i.test(f.name)) it.err = 'Das ist eine alte Word-Datei (.doc). Bitte in Word öffnen → <b>Datei → Speichern unter</b> → Dateityp „<b>Word-Dokument (*.docx)</b>“ und dann diese Datei einlesen.';
+    if (/\.doc$/i.test(f.name)) it.err = 'Das ist eine alte Word-Datei (.doc), die das Programm nicht lesen kann. So geht es: Datei in Word öffnen → <b>Datei → Speichern unter</b> → bei „Dateityp“ <b>„Word-Dokument (*.docx)“</b> wählen → <b>Speichern</b>. Danach die neue .docx-Datei einlesen.';
     else if (f.size > 40 * 1024 * 1024) it.err = 'Die Datei ist sehr groß (über 40 MB).';
     else {
-      try { const buf = await f.arrayBuffer(); const r = await docxToHtml(buf); it.html = r.html; it.warn = r.warnings; it.bytes = new Uint8Array(buf); it.ok = true;
+      try { const buf = await f.arrayBuffer(); const r = await docxToHtml(buf); it.html = stripMiniToc(r.html); it.warn = r.warnings; it.bytes = new Uint8Array(buf); it.ok = true;
+        if (/^(inhalt|inhaltsverzeichnis)$/i.test(it.title.trim()) || /inhaltsverzeichnis/i.test(it.title)) { const gs = parseTocGroups(it.html); if (gs.length) { it.kind = 'toc'; it.groups = gs; } }
         if (!htmlText(it.html).trim() && !/<img/.test(it.html)) it.warn.push('Die Datei scheint leer zu sein.');
         // Erste Überschrift = Titel? Dann nicht doppelt anzeigen
         const d = document.createElement('div'); d.innerHTML = it.html; const fh = d.firstElementChild;
         if (fh && /^H[234]$/.test(fh.tagName)) { const t = fh.textContent.trim(); const norm = s => s.toLowerCase().replace(/[^a-zäöüß0-9]+/g, ''); if (t && (norm(t).includes(norm(it.title)) || norm(it.title).includes(norm(t)))) { if (!it.no) { const m = t.match(/^(\d+(?:\.\d+)*)\.?\s+(.*)$/); if (m) { it.no = m[1]; } } fh.remove(); it.html = d.innerHTML; } }
       } catch(e){ it.err = esc(e.message || String(e)); }
     }
-    it.parent = parentId || '';
+    it.no = normNo(it.no); it.parent = parentId || '';
     impList.push(it);
   }
   impList.sort((a, b) => String(a.no).localeCompare(String(b.no), 'de', { numeric: true }) || a.file.localeCompare(b.file, 'de'));
@@ -1198,21 +1281,21 @@ function impRender(){
   const ok = impList.filter(x => x.ok).length;
   document.getElementById('impOut').innerHTML = `<table class="lst"><thead><tr><th>Datei</th><th style="width:80px">Nr.</th><th>Titel</th><th style="width:190px">Art</th></tr></thead><tbody>
     ${impList.map((it, i) => `<tr class="imp-row"><td class="small">${esc(it.file)}${it.err ? `<div class="warn small">${it.err}</div>` : ''}${it.warn.map(w => `<div class="hint small" style="margin:4px 0">${esc(w)}</div>`).join('')}</td>
-      ${it.ok ? `<td><input value="${esc(it.no)}" maxlength="12" onchange="impList[${i}].no=this.value.trim()"></td><td><input value="${esc(it.title)}" maxlength="150" onchange="impList[${i}].title=this.value.trim()||impList[${i}].title"></td>
+      ${it.ok && it.kind === 'toc' ? `<td colspan="2" class="small"><b>Inhaltsverzeichnis</b> – wird nicht als Kapitel übernommen. Die Namen der Hauptkapitel werden übernommen:<br>${it.groups.map(g => esc(g.key + ' ' + g.title)).join(' · ')}</td><td><select onchange="impKind(${i}, this.value)"><option value="toc" selected>Nur Hauptkapitel-Namen</option><option value="kap">Doch als Kapitel einlesen</option></select></td>` : it.ok ? `<td><input value="${esc(it.no)}" maxlength="12" onchange="impList[${i}].no=normNo(this.value)"></td><td><input value="${esc(it.title)}" maxlength="150" onchange="impList[${i}].title=this.value.trim()||impList[${i}].title"></td>
       <td><select onchange="impKind(${i}, this.value)"><option value="kap" ${it.kind === 'kap' ? 'selected' : ''}>Kapitel</option>${caps.map(c => `<option value="sop:${esc(c.id)}" ${it.kind === 'sop' && it.parent === c.id ? 'selected' : ''}>SOP zu ${esc(docLabel(c)).slice(0, 40)}</option>`).join('')}${impList.filter(y => y.ok && y.kind === 'kap' && y !== it).map(y => `<option value="sopi:${impList.indexOf(y)}" ${it.kind === 'sop' && it.parentImp === impList.indexOf(y) ? 'selected' : ''}>SOP zu ${esc((y.no ? y.no + ' ' : '') + y.title).slice(0, 40)} (neu)</option>`).join('')}</select>
         ${it.kind === 'sop' && !it.parent && it.parentImp == null ? '<div class="small" style="color:var(--red)">Bitte Kapitel wählen</div>' : ''}</td>` : '<td colspan="3"></td>'}</tr>`).join('')}</tbody></table>
     ${ok ? `<div class="card" style="margin:14px 0 0;background:#faf8f3">
-      <label class="chk"><input type="checkbox" id="impRel" checked> <span><b>Als gültige Version übernehmen</b> (freigegeben, Version 1) – das bisherige Handbuch gilt ja bereits.<br><span class="small muted">Ohne Haken werden die Kapitel als <b>Entwurf</b> angelegt; Mitarbeiter sehen sie erst nach Ihrer Freigabe.</span></span></label>
+      <label class="chk" ${canRelease() ? '' : 'style="display:none"'}><input type="checkbox" id="impRel" ${canRelease() ? 'checked' : ''}> <span><b>Als gültige Version übernehmen</b> (freigegeben, Version 1) – das bisherige Handbuch gilt ja bereits.<br><span class="small muted">Ohne Haken werden die Kapitel als <b>Entwurf</b> angelegt; Mitarbeiter sehen sie erst nach Ihrer Freigabe.</span></span></label>
       <div class="grid g2" style="margin-top:10px"><div><label>Freigegeben von</label><input id="impBy" value="${esc(relByDefault())}" placeholder="z. B. Name der Apothekenleitung"></div>
       <div><label>Nächste Überprüfung</label><input id="impDue" type="date" value="${addMonths(today(), reviewMonths())}"></div></div>
       <p class="small muted" style="margin-bottom:0">Die Original-Word-Dateien werden zusätzlich im Ordner „Originale“ gespeichert. Es geht nichts verloren.</p></div>` : ''}`;
   document.getElementById('dlgF').innerHTML = `<button class="btn ghost" onclick="closeDlg()">Abbrechen</button>${ok ? `<button class="btn gold" id="impGo" onclick="impDo()">${ok} ${ok === 1 ? 'Datei' : 'Dateien'} einlesen</button>` : ''}`;
 }
-function impKind(i, v){ const it = impList[i]; delete it.parentImp; if (v === 'kap') { it.kind = 'kap'; it.parent = ''; } else if (v.startsWith('sopi:')) { it.kind = 'sop'; it.parent = ''; it.parentImp = +v.slice(5); } else { it.kind = 'sop'; it.parent = v.slice(4); } impRender(); }
+function impKind(i, v){ const it = impList[i]; delete it.parentImp; if (v === 'toc') { it.kind = 'toc'; it.parent = ''; } else if (v === 'kap') { it.kind = 'kap'; it.parent = ''; } else if (v.startsWith('sopi:')) { it.kind = 'sop'; it.parent = ''; it.parentImp = +v.slice(5); } else { it.kind = 'sop'; it.parent = v.slice(4); } impRender(); }
 async function impDo(){
-  const items = impList.filter(x => x.ok);
+  const toc = impList.filter(x => x.ok && x.kind === 'toc'), items = impList.filter(x => x.ok && x.kind !== 'toc');
   if (items.some(it => it.kind === 'sop' && !it.parent && (it.parentImp == null || !impList[it.parentImp] || impList[it.parentImp].kind !== 'kap'))) return alertBox('Kapitel fehlt', 'Bitte wählen Sie bei jeder SOP aus, zu welchem Kapitel sie gehört.');
-  const rel = document.getElementById('impRel').checked, by = document.getElementById('impBy').value.trim(), due = document.getElementById('impDue').value;
+  const rel = canRelease() && document.getElementById('impRel').checked, by = document.getElementById('impBy').value.trim(), due = document.getElementById('impDue').value;
   if (by) lsSet('lastBy', by);
   if (rel && !by) return alertBox('Wer gibt frei?', 'Bitte tragen Sie bei „Freigegeben von“ einen Namen ein (z. B. die Apothekenleitung).');
   document.getElementById('impGo').disabled = true; document.getElementById('impGo').textContent = 'Wird eingelesen …';
@@ -1229,11 +1312,12 @@ async function impDo(){
       else x.draft = { body: it.html, title: it.title, no: it.no, at: now, by: whoAmI() };
       d.docs.push(x); firstId ||= x.id;
     }
-    logAdd(d, items.length + ' Word-Datei(en) eingelesen' + (rel ? ' und freigegeben' : ' (als Entwurf)'));
+    if (items.length) logAdd(d, items.length + ' Word-Datei(en) eingelesen' + (rel ? ' und freigegeben' : ' (als Entwurf)'));
+    if (toc.length) { const gl = d.settings.groups; toc.forEach(t => t.groups.forEach(g => { const e = gl.find(x => x.key === g.key); if (e) e.title = g.title; else gl.push({ key: g.key, title: g.title }); })); gl.sort((a, b) => a.key.localeCompare(b.key)); logAdd(d, 'Hauptkapitel aus dem Inhaltsverzeichnis übernommen'); }
   });
   if (!lastSaveOk) return;
   closeDlg(); cur = firstId; view = 'hb'; render();
-  flash('✓ ' + items.length + (items.length === 1 ? ' Datei' : ' Dateien') + ' eingelesen');
+  flash('✓ ' + items.length + (items.length === 1 ? ' Datei' : ' Dateien') + ' eingelesen' + (toc.length ? ' – Hauptkapitel aus dem Inhaltsverzeichnis übernommen' : ''));
 }
 /* Inhalt eines bestehenden Kapitels aus einer Word-Datei übernehmen (im Editor) */
 async function edFromWord(input){
@@ -1241,7 +1325,7 @@ async function edFromWord(input){
   if (/\.doc$/i.test(f.name)) return alertBox('Alte Word-Datei', 'Bitte die Datei in Word als „Word-Dokument (*.docx)“ speichern und dann einlesen.');
   try {
     const buf = await f.arrayBuffer(); const r = await docxToHtml(buf);
-    document.getElementById('edBody').innerHTML = r.html; edDirty = true;
+    document.getElementById('edBody').innerHTML = sanitizeHtml(stripMiniToc(r.html)); edDirty = true;
     editing.newFile = { name: f.name, bytes: new Uint8Array(buf), size: f.size };
     flash('✓ Inhalt aus „' + f.name + '“ übernommen – bitte prüfen und speichern');
     if (r.warnings.length) alertBox('Bitte prüfen', r.warnings.map(esc).join('<br>'));
@@ -1254,13 +1338,98 @@ async function openOriginal(id, i){
   catch(e){ alertBox('Original nicht gefunden', 'Die Datei „' + esc(f.name) + '“ wurde im Ordner „Originale“ nicht gefunden.'); }
 }
 
+/* Kleines „Inhalt:“-Verzeichnis mit Seitenzahlen am Anfang einer Word-Datei entfernen (Seitenzahlen gibt es im Programm nicht) */
+function stripMiniToc(html){
+  const d = document.createElement('div'); d.innerHTML = html;
+  let el = d.firstElementChild;
+  while (el && !el.textContent.trim() && !el.querySelector('img,table')) el = el.nextElementSibling;
+  if (!el || !/^inhalt(sverzeichnis)?\s*:?$/i.test(el.textContent.trim())) return html;
+  const rm = [el]; let n = el.nextElementSibling, entries = 0;
+  while (n && n.tagName === 'P' && !n.querySelector('img,table')) {
+    const t = n.textContent.replace(/\s+$/, '');
+    if (!t.trim()) { rm.push(n); n = n.nextElementSibling; continue; }
+    if (!/\S[\u00a0\t]+\d{1,3}$/.test(t) || t.length > 160) break;   // Eintrag = Text, Tabulator, Seitenzahl
+    rm.push(n); entries++; n = n.nextElementSibling;
+  }
+  if (!entries) return html;
+  rm.forEach(x => x.remove());
+  return d.innerHTML;
+}
+/* Namen der Hauptkapitel aus einem Inhaltsverzeichnis lesen: „Kapitel A   Einführung“ */
+function parseTocGroups(html){
+  const d = document.createElement('div'); d.innerHTML = html;
+  const out = []; let cur = null;
+  for (const el of d.querySelectorAll('p,h2,h3,h4,li,td')) {
+    if (el.querySelector('p,li')) continue;
+    const raw = el.textContent.replace(/\u00a0/g, ' '), t = raw.trim(); if (!t) continue;
+    const m = t.match(/^(?:Kapitel|Teil|Abschnitt)\s+([A-Za-z])(?=[\s:.\-–]|$)[\s:.\-–]*(.*)$/i);
+    if (m) { cur = { key: m[1].toUpperCase(), title: m[2].trim().slice(0, 80) }; if (!out.some(g => g.key === cur.key)) out.push(cur); continue; }
+    if (cur && /^\s/.test(raw) && !/^[A-Za-z]\s?\d/.test(t)) { cur.title = (cur.title + ' ' + t).trim().slice(0, 80); continue; }
+    cur = null;
+  }
+  return out.filter(g => g.title);
+}
+/* ============================================================
+   ARCHIVORDNER „Archiv alte Versionen“: Word-Kopie jeder abgelösten Version
+   ============================================================ */
+function varchOn(){ return S().varchOff !== 1; }
+function varchYears(){ const n = parseInt(S().varchYears, 10); return Number.isFinite(n) && n >= 0 ? n : 5; }
+async function uniqueName(dir, base, ext){
+  for (let i = 1; i < 100; i++) { const n = base + (i > 1 ? ' (' + i + ')' : '') + ext; try { await dir.getFileHandle(n); } catch(e){ if (e.name === 'NotFoundError' || e.name === 'TypeError') return n; throw e; } }
+  return base + ' ' + Date.now() + ext;
+}
+async function writeVersionFile(x, reason){
+  const now = Date.now(), s = docSection(x);
+  s.meta.push(['Gültig bis', fmtTsT(now)], ['Archiviert', reason + ' – ' + whoAmI()]);
+  const blob = await buildDocx([s], { title: docLabel(x), footer: apoName() + ' · ' + hbTitle() + ' · ' + docName(x) + ' · Version ' + x.v + ' (nicht mehr gültig)' });
+  const dir = await dirHandle.getDirectoryHandle(ARCH_DIR, { create: true });
+  const file = await uniqueName(dir, fileSafe(today() + ' ' + (x.kind === 'sop' ? 'SOP ' : 'Kapitel ') + docLabel(x) + ' - Version ' + x.v), '.docx');
+  await writeFile(dir, file, blob);
+  return { id: uid('a'), docId: x.id, kind: x.kind, no: x.no || '', title: x.title, v: x.v, relAt: x.relAt || 0, relBy: x.relBy || '', at: now, by: whoAmI(), reason, file, size: blob.size };
+}
+/* Vor jeder Ablösung aufrufen. Ergebnis: Liste der Einträge, [] wenn nichts zu tun, false = Fehler (dann NICHT weitermachen) */
+async function archiveOld(ids, reason){
+  if (!varchOn() || demo) return [];
+  const out = [];
+  try { for (const id of ids) { const x = byId(id); if (x && x.v > 0) out.push(await writeVersionFile(x, reason)); } return out; }
+  catch(e){
+    console.error(e);
+    alertBox('Archivkopie nicht möglich', 'Die bisherige Version konnte nicht im Ordner „' + esc(ARCH_DIR) + '“ gesichert werden. Deshalb wurde <b>nichts geändert</b>. Ist das Laufwerk X: erreichbar?<br><br><small>' + esc(e.message || e) + '</small>');
+    return false;
+  }
+}
+async function deleteVarch(ids, why){
+  if (demo) return;
+  let dir = null; try { dir = await dirHandle.getDirectoryHandle(ARCH_DIR); } catch(e){}
+  const gone = [];
+  for (const e of data.varch.filter(v => ids.includes(v.id))) {
+    try { if (dir) await dir.removeEntry(e.file); gone.push(e.id); }
+    catch(err){ if (err.name === 'NotFoundError') gone.push(e.id); else console.warn(err); }
+  }
+  if (gone.length) await mutate(d => { const n0 = d.varch.length; d.varch = d.varch.filter(v => !gone.includes(v.id)); if (d.varch.length === n0) return false; logAdd(d, gone.length + ' frühere Version(en) aus dem Archivordner gelöscht (' + why + ')'); });
+  return gone.length;
+}
+async function varchCleanup(){
+  if (!lead() || demo || !connected) return;
+  const yrs = varchYears(); if (!yrs) return;
+  const lim = new Date(); lim.setFullYear(lim.getFullYear() - yrs);
+  const old = data.varch.filter(e => e.at < lim.getTime()).map(e => e.id);
+  if (old.length) await deleteVarch(old, 'automatisch nach ' + yrs + ' Jahren Aufbewahrung');
+}
+async function openVarch(id){
+  const e = data.varch.find(v => v.id === id); if (!e) return;
+  try { const dir = await dirHandle.getDirectoryHandle(ARCH_DIR); const f = await (await dir.getFileHandle(e.file)).getFile(); saveBlob(new Blob([await f.arrayBuffer()], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), e.file); }
+  catch(err){ alertBox('Datei nicht gefunden', 'Die Datei „' + esc(e.file) + '“ wurde im Ordner „' + esc(ARCH_DIR) + '“ nicht gefunden.'); }
+}
+
 /* ============================================================
    ANZEIGE
    ============================================================ */
-const VIEWS = [['hb', '📘 Handbuch'], ['reads', '✅ Lesebestätigung'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 1], ['settings', '⚙️ Einstellungen']];
+const VIEWS = [['hb', '📘 Handbuch'], ['reads', '✅ Lesebestätigung'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['settings', '⚙️ Einstellungen']];
 function updateTabs(){
+  updateUserBtn();
   const n = openReadCount();
-  document.getElementById('tabs').innerHTML = VIEWS.filter(v => !v[2] || lead()).map(([k, t]) =>
+  document.getElementById('tabs').innerHTML = VIEWS.filter(v => !v[2] || (v[2] === 'rel' ? canRelease() : lead())).map(([k, t]) =>
     `<button class="tab ${view === k ? 'active' : ''}" data-view="${k}" onclick="setView('${k}')">${t}${k === 'reads' && n ? ` <span class="count" title="noch offene Lesebestätigungen (alle Mitarbeiter zusammen)">${n}</span>` : ''}${k === 'archiv' && data.docs.some(x => x.status === 'archiv') ? ` <span class="count">${data.docs.filter(x => x.status === 'archiv').length}</span>` : ''}</button>`).join('');
 }
 function setView(v){
@@ -1276,7 +1445,7 @@ function render(){
   const act = document.activeElement && app().contains(document.activeElement) ? document.activeElement.id : '';
   const opened = [...app().querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id);
   const sy = window.scrollY, tocEl = document.querySelector('.toc'), tocY = tocEl ? tocEl.scrollTop : 0;
-  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && lead()) renderArchiv(); else if (view === 'settings') renderSettings(); else { view = 'hb'; renderHb(); }
+  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else { view = 'hb'; renderHb(); }
   Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && app().contains(el)) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } });
   opened.forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
   if (act) { const el = document.getElementById(act); if (el) { el.focus(); if (el.setSelectionRange && el.type !== 'date') try { el.setSelectionRange(el.value.length, el.value.length); } catch(e){} } }
@@ -1288,7 +1457,7 @@ function render(){
 function openDoc(id){ if (editing && !confirmLeave()) return; editing = null; cur = id; showDraft = false; search = ''; const x = byId(id); if (x && x.kind === 'sop' && x.parent) { tocOpen.add(x.parent); lsSet('tocOpen', JSON.stringify([...tocOpen])); } view = 'hb'; render(); window.scrollTo(0, 0); }
 function tocToggle(id){ tocOpen.has(id) ? tocOpen.delete(id) : tocOpen.add(id); lsSet('tocOpen', JSON.stringify([...tocOpen])); render(); }
 function tocItem(x){
-  const dr = lead() && (x.draft || !x.v), rs = lead() ? reviewState(x) : '';
+  const dr = canEdit() && (x.draft || !x.v), rs = canEdit() ? reviewState(x) : '';
   return `<button class="it ${cur === x.id ? 'active' : ''}" data-doc="${esc(x.id)}" onclick="openDoc(${jsq(x.id)})"><span class="no">${esc(x.no || '')}</span><span class="t">${esc(x.title)}${dr ? ` <span class="badge draft">${x.v ? 'Entwurf' : 'neu'}</span>` : ''}${rs === 'over' ? ' <span class="badge red" title="Überprüfung überfällig">⏰</span>' : ''}</span></button>`;
 }
 function renderHb(){
@@ -1298,11 +1467,11 @@ function renderHb(){
   const caps = chapters();
   const toc = `<aside class="card toc">
     <input class="search" id="q" placeholder="🔍 Im Handbuch suchen …" value="${esc(search)}" oninput="search=this.value;renderHbMain()" autocomplete="off">
-    <ul>${caps.map(c => { const sops = sopsOf(c.id); return `<li><div class="crow">${sops.length ? `<button class="tg" title="SOPs anzeigen" onclick="tocToggle(${jsq(c.id)})">${tocOpen.has(c.id) ? '▾' : '▸'}</button>` : '<span class="tg"></span>'}${tocItem(c)}</div>
-      ${sops.length && tocOpen.has(c.id) ? `<ul class="sopl">${sops.map(s => `<li>${tocItem(s)}</li>`).join('')}</ul>` : ''}</li>`; }).join('')}
+    <ul>${(gs => caps.map(c => { const sops = sopsOf(c.id); return `${gs.has(c.id) ? `<li class="grp">${esc(gs.get(c.id))}</li>` : ''}<li><div class="crow">${sops.length ? `<button class="tg" title="SOPs anzeigen" onclick="tocToggle(${jsq(c.id)})">${tocOpen.has(c.id) ? '▾' : '▸'}</button>` : '<span class="tg"></span>'}${tocItem(c)}</div>
+      ${sops.length && tocOpen.has(c.id) ? `<ul class="sopl">${sops.map(s => `<li>${tocItem(s)}</li>`).join('')}</ul>` : ''}</li>`; }).join(''))(groupStarts(caps))}
     ${orphanSops().map(s => `<li><div class="crow"><span class="tg"></span>${tocItem(s)}</div></li>`).join('')}</ul>
     ${!caps.length ? '<p class="empty small">Noch keine Kapitel.</p>' : ''}
-    ${lead() ? `<div class="tools"><button class="btn ghost small" onclick="newDocDlg('kap')">➕ Neues Kapitel</button><button class="btn ghost small" onclick="importDlg()">📥 Word-Dateien einlesen</button><button class="btn ghost small" onclick="orderDlg()">↕️ Reihenfolge &amp; Nummern</button></div>` : ''}
+    ${canEdit() ? `<div class="tools"><button class="btn ghost small" onclick="newDocDlg('kap')">➕ Neues Kapitel</button><button class="btn ghost small" onclick="importDlg()">📥 Word-Dateien einlesen</button>${canRelease() ? '<button class="btn ghost small" onclick="orderDlg()">🔢 Nummern ändern</button>' : ''}</div>` : ''}
   </aside>`;
   app().innerHTML = `<div class="hb">${toc}<section id="hbMain"></section></div>`;
   renderHbMain();
@@ -1318,7 +1487,7 @@ function searchHtml(){
   const q = search.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
   const hits = [];
   for (const x of orderedDocs(visible)) {
-    const body = lead() && x.draft ? x.draft.body : x.body, t = htmlText(body), all = (docLabel(x) + ' ' + t).toLowerCase();
+    const body = canEdit() && x.draft ? x.draft.body : x.body, t = htmlText(body), all = (docLabel(x) + ' ' + t).toLowerCase();
     if (!words.every(w => all.includes(w))) continue;
     const i = t.toLowerCase().indexOf(words[0]); const snip = i >= 0 ? (i > 60 ? '… ' : '') + t.slice(Math.max(0, i - 60), i + 140) + ' …' : t.slice(0, 160);
     let s = esc(snip); words.forEach(w => { s = s.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/&/g, '&amp;') + ')', 'gi'), '<mark>$1</mark>'); });
@@ -1330,20 +1499,22 @@ function searchHtml(){
 function startHtml(){
   const docs = orderedDocs(visible), rel = docs.filter(x => x.v > 0), last = Math.max(0, ...rel.map(x => x.relAt || 0));
   if (!data.docs.filter(x => x.status === 'aktiv').length) {
-    return lead() ? `<div class="card"><h2>Willkommen – wie möchten Sie beginnen?</h2>
+    return canEdit() ? `<div class="card"><h2>Willkommen – wie möchten Sie beginnen?</h2>
       <div class="choice c3"><button onclick="importDlg()"><span class="ic">📥</span>Ihre Word-Dateien einlesen<small>Empfohlen: Ihr bisheriges QM-Handbuch (z. B. 20 Kapitel) auf einmal übernehmen.</small></button>
       <button onclick="musterDlg()"><span class="ic">📋</span>Mustergliederung laden<small>Fertige Gliederung mit Mustertexten und SOP-Vorlagen als Entwurf zum Anpassen.</small></button>
       <button onclick="newDocDlg('kap')"><span class="ic">➕</span>Leer beginnen<small>Kapitel für Kapitel selbst anlegen.</small></button></div>
       <p class="small muted" style="margin-top:16px">Sie können das jederzeit kombinieren: erst Ihre Word-Dateien einlesen und danach fehlende Kapitel aus der Mustergliederung ergänzen.</p></div>`
       : `<div class="card center"><h2>Das Handbuch ist noch leer</h2><p>Die Leitung richtet es gerade ein.</p></div>`;
   }
-  const due = lead() ? rel.filter(x => reviewState(x)).sort((a, b) => a.reviewDue.localeCompare(b.reviewDue)) : [];
-  const drafts = lead() ? docs.filter(x => x.draft || !x.v) : [];
+  const due = canEdit() ? rel.filter(x => reviewState(x)).sort((a, b) => a.reviewDue.localeCompare(b.reviewDue)) : [];
+  const drafts = canEdit() ? docs.filter(x => x.draft || !x.v) : [];
   const recent = [...rel].sort((a, b) => (b.relAt || 0) - (a.relAt || 0)).slice(0, 6);
   return `<div class="card" style="display:flex;gap:22px;align-items:center;flex-wrap:wrap"><img src="${LOGO}" alt="" style="width:120px;height:auto">
       <div style="flex:1;min-width:240px"><h2 style="font-size:24px;margin-bottom:4px">${esc(hbTitle())}</h2><div class="muted">${esc(apoName())}</div>
       <div class="meta" style="margin-top:10px"><span><b>${rel.filter(x => x.kind === 'kap').length}</b> Kapitel</span><span><b>${rel.filter(x => x.kind === 'sop').length}</b> SOPs</span>${last ? `<span>Stand: <b>${fmtTs(last)}</b></span>` : ''}${S().qmb ? `<span>QM-Beauftragte/r: <b>${esc(S().qmb)}</b></span>` : ''}</div></div>
       <div class="row"><button class="btn gold" onclick="downloadMenu()">⬇️ Herunterladen</button></div></div>
+    ${lead() && !activePeople().length ? `<div class="card"><h2>👥 Mitarbeiter eintragen</h2><p style="margin-top:0">Für die Lesebestätigung braucht das Programm die Namen der Mitarbeiter. Am einfachsten übernehmen Sie Namen und Kürzel aus dem Kalender – weitere Mitarbeiter können Sie jederzeit ergänzen.</p><div class="row"><button class="btn gold" onclick="peopleFromCal()">📅 Aus dem Kalender übernehmen</button><button class="btn ghost" onclick="setView('settings')">Von Hand eintragen</button></div></div>` : ''}
+    ${lead() && !varchOn() ? `<div class="hint">🗂️ Das Ablegen alter Versionen im Archivordner ist zurzeit <b>ausgeschaltet</b> (Einführungsphase). Bitte nach der Einführung wieder einschalten: ⚙️ Einstellungen → „Alte Versionen aufbewahren“.</div>` : ''}
     ${due.length ? `<div class="card"><h2>⏰ Überprüfung fällig</h2><table class="lst"><tbody>${due.map(x => `<tr><td><a href="#" onclick="openDoc(${jsq(x.id)});return false">${esc(docName(x))}</a></td><td class="nw">${reviewState(x) === 'over' ? '<span class="badge red">überfällig seit ' + fmtDate(x.reviewDue) + '</span>' : '<span class="badge draft">fällig am ' + fmtDate(x.reviewDue) + '</span>'}</td></tr>`).join('')}</tbody></table>
       <p class="small muted" style="margin-bottom:0">Kapitel lesen, ggf. anpassen und neu freigeben. Ist nichts zu ändern: im Kapitel auf „✔️ Geprüft – unverändert gültig“ klicken.</p></div>` : ''}
     ${drafts.length ? `<div class="card"><h2>✏️ Entwürfe (noch nicht freigegeben)</h2><table class="lst"><tbody>${drafts.map(x => `<tr><td><a href="#" onclick="openDoc(${jsq(x.id)});return false">${esc(docName(x))}</a></td><td class="small muted nw">${x.draft ? 'geändert ' + fmtTs(x.draft.at) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -1360,32 +1531,32 @@ function metaHtml(x){
 function docHtml(x){
   const par = x.kind === 'sop' ? byId(x.parent) : null;
   const arch = x.status === 'archiv';
-  const draftView = lead() && x.draft && (showDraft || !x.v);
+  const draftView = canEdit() && x.draft && (showDraft || !x.v);
   const body = draftView ? x.draft.body : x.body;
   const sops = x.kind === 'kap' && !arch ? sopsOf(x.id) : [];
-  const L = lead();
+  const L = canEdit(), R = canRelease();
   return `<div class="card">
     ${par ? `<div class="crumb">📘 <a onclick="openDoc(${jsq(par.id)})">${esc(docLabel(par))}</a> › SOP</div>` : ''}
-    ${arch ? `<div class="warn">🗄️ <b>Archiviert</b> am ${fmtTs(x.archivedAt)}${x.archivedBy ? ' von ' + esc(x.archivedBy) : ''}${x.archiveNote ? ' – „' + esc(x.archiveNote) + '“' : ''}. Gilt nicht mehr. ${L ? `<button class="btn small gold" onclick="restoreDoc(${jsq(x.id)})">Wiederherstellen</button>` : ''}</div>` : ''}
+    ${arch ? `<div class="warn">🗄️ <b>Archiviert</b> am ${fmtTs(x.archivedAt)}${x.archivedBy ? ' von ' + esc(x.archivedBy) : ''}${x.archiveNote ? ' – „' + esc(x.archiveNote) + '“' : ''}. Gilt nicht mehr. ${R ? `<button class="btn small gold" onclick="restoreDoc(${jsq(x.id)})">Wiederherstellen</button>` : ''}</div>` : ''}
     <div class="doc-head"><h2>${x.no ? `<span class="no">${esc(draftView && x.draft.no != null ? x.draft.no : x.no)}</span>` : ''}${x.kind === 'sop' ? 'SOP: ' : ''}${esc(draftView && x.draft.title ? x.draft.title : x.title)}</h2></div>
     ${metaHtml(x)}
     ${L && x.draft && x.v ? `<div class="hint">✏️ Es gibt einen <b>Entwurf</b> mit Änderungen (${fmtTsT(x.draft.at)}). Mitarbeiter sehen weiterhin Version ${x.v}.
       <button class="btn small ${showDraft ? 'ghost' : 'gold'}" onclick="showDraft=!showDraft;render()">${showDraft ? 'Gültige Version ansehen' : 'Entwurf ansehen'}</button></div>` : ''}
     ${L && !x.v && !arch ? `<div class="hint">Dieses ${KIND[x.kind]} ist <b>noch nicht freigegeben</b>. Mitarbeiter sehen es erst nach der Freigabe.</div>` : ''}
     <div class="acts">
-      ${L && !arch ? `<button class="btn gold" onclick="editDoc(${jsq(x.id)})">✏️ Bearbeiten</button>${x.draft || !x.v ? `<button class="btn green" onclick="releaseDlg(${jsq(x.id)})">✅ Freigeben …</button>` : ''}` : ''}
+      ${L && !arch ? `<button class="btn gold" onclick="editDoc(${jsq(x.id)})">✏️ Bearbeiten</button>${R && (x.draft || !x.v) ? `<button class="btn green" onclick="releaseDlg(${jsq(x.id)})">✅ Freigeben …</button>` : ''}` : ''}
       <button class="btn ghost" onclick="exportWord(${jsq(x.id)}${draftView ? ',{draft:true}' : ''})">📄 Word</button>
       <button class="btn ghost" onclick="exportPdf(${jsq(x.id)}${draftView ? ',{draft:true}' : ''})">🖨️ PDF / Drucken</button>
       ${x.hist.length || x.v ? `<button class="btn ghost" onclick="versionsDlg(${jsq(x.id)})">🕘 Versionen (${x.hist.length + (x.v ? 1 : 0)})</button>` : ''}
       ${L && x.files.length ? `<button class="btn ghost" onclick="filesDlg(${jsq(x.id)})">📎 Original-Datei</button>` : ''}
-      ${L && !arch && x.v && reviewState(x) ? `<button class="btn ghost" onclick="checkedDlg(${jsq(x.id)})">✔️ Geprüft – unverändert gültig</button>` : ''}
-      ${L && !arch ? `<button class="btn danger" onclick="archiveDlg(${jsq(x.id)})">🗄️ Archivieren</button>` : ''}
+      ${R && !arch && x.v && reviewState(x) ? `<button class="btn ghost" onclick="checkedDlg(${jsq(x.id)})">✔️ Geprüft – unverändert gültig</button>` : ''}
+      ${R && !arch ? `<button class="btn danger" onclick="archiveDlg(${jsq(x.id)})">🗄️ Archivieren</button>` : ''}
     </div>
     <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
     <div class="doc-body">${body ? sanitizeHtml(body) : '<p class="empty">Noch kein Inhalt.' + (L && !arch ? ' Klicken Sie auf „✏️ Bearbeiten“.' : '') + '</p>'}</div>
     ${x.kind === 'kap' && !arch ? `<div class="sops"><h3>📑 SOPs zu diesem Kapitel ${L ? `<button class="btn ghost small" onclick="newDocDlg('sop', ${jsq(x.id)})">➕ SOP hinzufügen</button><button class="btn ghost small" onclick="importDlg(${jsq(x.id)})">📥 SOP aus Word</button>` : ''}</h3>
       ${sops.length ? sops.map(s => `<details class="sop" id="sopd_${esc(s.id)}"><summary>📑 ${esc(docLabel(s))}<span class="s-r">${L && (s.draft || !s.v) ? '<span class="badge draft">Entwurf</span>' : ''}<span class="small muted">${s.v ? 'V' + s.v + ' · ' + fmtTs(s.relAt) : ''}</span><button class="btn ghost small" onclick="event.preventDefault();openDoc(${jsq(s.id)})">Öffnen ›</button></span></summary>
-        <div class="sb doc-body">${(lead() && s.draft && !s.v ? s.draft.body : s.body) ? sanitizeHtml(lead() && s.draft && !s.v ? s.draft.body : s.body) : '<p class="empty">Noch kein Inhalt.</p>'}</div></details>`).join('') : '<p class="empty small">Keine SOPs.</p>'}</div>` : ''}
+        <div class="sb doc-body">${(canEdit() && s.draft && !s.v ? s.draft.body : s.body) ? sanitizeHtml(canEdit() && s.draft && !s.v ? s.draft.body : s.body) : '<p class="empty">Noch kein Inhalt.</p>'}</div></details>`).join('') : '<p class="empty small">Keine SOPs.</p>'}</div>` : ''}
     ${needsRead(x) && !arch ? readBoxHtml(x) : ''}
   </div>`;
 }
@@ -1415,15 +1586,16 @@ function confirmRead(docId, pid){
 
 /* ---------- Neu, Bearbeiten, Freigeben ---------- */
 function newDocDlg(kind, parent){
-  if (!lead()) return;
+  if (!canEdit()) return;
   const caps = chapters();
   if (kind === 'sop' && !caps.length) return alertBox('Erst ein Kapitel anlegen', 'Eine SOP gehört immer zu einem Kapitel. Bitte legen Sie zuerst ein Kapitel an.');
-  const nextNo = kind === 'kap' ? String((Math.max(0, ...data.docs.filter(x => x.kind === 'kap' && x.status === 'aktiv').map(x => parseInt(x.no, 10) || 0)) + 1)) : '';
-  dialog(kind === 'sop' ? '➕ Neue SOP' : '➕ Neues Kapitel', `<div class="grid g4"><div><label>Nr.</label><input id="nNo" value="${esc(nextNo)}" maxlength="12"></div><div><label>Titel *</label><input id="nTitle" maxlength="150" placeholder="${kind === 'sop' ? 'z. B. Umgang mit Rückrufen' : 'z. B. Personal und Schulung'}"></div></div>
+  const kn = data.docs.filter(x => x.kind === 'kap' && x.status === 'aktiv').map(x => String(x.no || ''));
+  const nextNo = kind === 'kap' && !kn.some(n => groupKey(n)) ? String(Math.max(0, ...kn.map(n => parseInt(n, 10) || 0)) + 1) : '';
+  dialog(kind === 'sop' ? '➕ Neue SOP' : '➕ Neues Kapitel', `<div class="grid g4"><div><label>Nr.</label><input id="nNo" value="${esc(nextNo)}" maxlength="12" placeholder="${kind === 'sop' ? 'z. B. C 8.1' : 'z. B. C 12'}"></div><div><label>Titel *</label><input id="nTitle" maxlength="150" placeholder="${kind === 'sop' ? 'z. B. Umgang mit Rückrufen' : 'z. B. Personal und Schulung'}"></div></div>
     ${kind === 'sop' ? `<div style="margin-top:10px"><label>Gehört zu Kapitel</label><select id="nPar">${caps.map(c => `<option value="${esc(c.id)}" ${c.id === parent ? 'selected' : ''}>${esc(docLabel(c))}</option>`).join('')}</select></div>` : ''}
     ${kind === 'sop' ? `<div style="margin-top:10px"><label>Vorlage</label><select id="nTpl"><option value="sop">SOP-Gliederung (Zweck, Geltungsbereich, Zuständigkeit, Ablauf, Dokumentation)</option><option value="">Leer</option></select></div>` : ''}`,
     [['Abbrechen', 'ghost', closeDlg], ['Anlegen und bearbeiten', 'gold', () => {
-      const title = document.getElementById('nTitle').value.trim(), no = document.getElementById('nNo').value.trim();
+      const title = document.getElementById('nTitle').value.trim(), no = normNo(document.getElementById('nNo').value);
       if (!title) return document.getElementById('nTitle').focus();
       const par = kind === 'sop' ? document.getElementById('nPar').value : '', tpl = kind === 'sop' && document.getElementById('nTpl').value === 'sop' ? SOP_TPL : '';
       const id = uid(kind === 'sop' ? 's' : 'k'), now = Date.now();
@@ -1434,10 +1606,10 @@ function newDocDlg(kind, parent){
   setTimeout(() => document.getElementById('nTitle')?.focus(), 50);
 }
 let edDirty = false;
-function relByDefault(){ return S().owner || lsGet('lastBy') || ''; }
+function relByDefault(){ return me() ? whoAmI() : (S().owner || lsGet('lastBy') || ''); }
 function confirmLeave(){ if (!edDirty) return true; return window.confirm('Ihre Änderungen sind noch nicht gespeichert. Trotzdem verlassen?'); }
 function editDoc(id){
-  const x = byId(id); if (!x || !lead()) return;
+  const x = byId(id); if (!x || !canEdit()) return;
   editing = { id }; edDirty = false; view = 'hb'; cur = id; updateTabs();
   const src = x.draft || { body: x.body, title: x.title, no: x.no };
   const caps = chapters().filter(c => c.id !== x.id);
@@ -1457,7 +1629,7 @@ function editDoc(id){
       <input type="file" id="edImg" accept="image/png,image/jpeg,image/gif" style="display:none" onchange="edImage(this)"><input type="file" id="edWord" accept=".docx" style="display:none" onchange="edFromWord(this)">
     </div>
     <div class="editor doc-body" id="edBody" contenteditable="true" spellcheck="true" lang="de"></div>
-    <div class="row" style="margin-top:14px"><button class="btn gold" onclick="edSave(false)">💾 Entwurf speichern</button><button class="btn green" onclick="edSave(true)">✅ Speichern und freigeben …</button><button class="btn ghost" onclick="edCancel()">Abbrechen</button>
+    <div class="row" style="margin-top:14px"><button class="btn gold" onclick="edSave(false)">💾 Entwurf speichern</button>${canRelease() ? '<button class="btn green" onclick="edSave(true)">✅ Speichern und freigeben …</button>' : ''}<button class="btn ghost" onclick="edCancel()">Abbrechen</button>
       <span class="small muted" style="margin-left:auto">Ein <b>Entwurf</b> ist nur für die Leitung sichtbar. Mitarbeiter sehen weiterhin die freigegebene Version.</span></div></div>`;
   const ed = document.getElementById('edBody');
   ed.innerHTML = sanitizeHtml(src.body || '');
@@ -1512,11 +1684,12 @@ async function edImage(input){
   const ed = document.getElementById('edBody'); ed.focus(); document.execCommand('insertHTML', false, `<img src="${src}" alt="">`); edDirty = true;
 }
 function edValues(){
-  return { body: sanitizeHtml(document.getElementById('edBody').innerHTML), title: document.getElementById('edTitle').value.trim(), no: document.getElementById('edNo').value.trim(),
+  return { body: sanitizeHtml(document.getElementById('edBody').innerHTML), title: document.getElementById('edTitle').value.trim(), no: normNo(document.getElementById('edNo').value),
     parent: document.getElementById('edPar') ? document.getElementById('edPar').value : null, readReq: document.getElementById('edRead').checked, author: document.getElementById('edAuthor').value.trim() };
 }
 async function edSave(andRelease){
   const id = editing.id, v = edValues();
+  if (!canEdit()) return alertBox('Nicht mehr angemeldet', 'Sie sind nicht mehr angemeldet. Bitte oben über „🔑 Anmelden“ neu anmelden – Ihre Eingaben bleiben so lange hier stehen.');
   if (!v.title) return alertBox('Titel fehlt', 'Bitte geben Sie einen Titel ein.');
   let orig = '';
   if (editing.newFile) { try { orig = await saveOriginal(editing.newFile.name, editing.newFile.bytes); } catch(e){} }
@@ -1534,21 +1707,25 @@ async function edSave(andRelease){
 }
 function edCancel(){ if (!confirmLeave()) return; edDirty = false; editing = null; render(); }
 function releaseDlg(id){
-  const x = byId(id); if (!x || !lead()) return;
+  const x = byId(id); if (!x || !canRelease()) return;
   const first = !x.v;
   if (!x.draft && x.v) return alertBox('Nichts zu tun', 'Es gibt keine Änderungen, die freigegeben werden müssten.');
   const due = addMonths(today(), reviewMonths());
-  dialog('✅ ' + KIND[x.kind] + ' freigeben', `<p style="margin-top:0"><b>${esc(docLabel({ ...x, ...(x.draft || {}) }))}</b> wird als <b>Version ${x.v + 1}</b> gültig. ${first ? '' : 'Die bisherige Version ' + x.v + ' bleibt im Verlauf erhalten.'}</p>
+  dialog('✅ ' + KIND[x.kind] + ' freigeben', `<p style="margin-top:0"><b>${esc(docLabel({ ...x, ...(x.draft || {}) }))}</b> wird als <b>Version ${x.v + 1}</b> gültig. ${first ? '' : 'Die bisherige Version ' + x.v + ' bleibt im Verlauf erhalten' + (varchOn() && !demo ? ' und wird zusätzlich als Word-Datei im Ordner „' + esc(ARCH_DIR) + '“ abgelegt.' : '.')}</p>
     <div class="grid g2"><div><label>Freigegeben von *</label><input id="rBy" value="${esc(relByDefault())}" placeholder="Name"></div><div><label>Nächste Überprüfung</label><input id="rDue" type="date" value="${esc(x.reviewDue && x.reviewDue > today() && !first ? x.reviewDue : due)}"></div></div>
     <label style="margin-top:10px">Was wurde geändert? ${first ? '' : '*'}</label><input id="rNote" value="${first ? 'Erstfreigabe' : ''}" maxlength="300" placeholder="z. B. Ablauf bei Rückrufen ergänzt">
     ${!first && x.readReq !== false ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="rRe" checked> <span><b>Alle Mitarbeiter müssen die neue Version lesen und bestätigen</b><br><span class="small muted">Ohne Haken (z. B. nur Tippfehler korrigiert) bleiben die bisherigen Bestätigungen gültig.</span></span></label>` : ''}`,
-    [['Abbrechen', 'ghost', closeDlg], ['✅ Jetzt freigeben', 'green', () => {
+    [['Abbrechen', 'ghost', closeDlg], ['✅ Jetzt freigeben', 'green', async () => {
       const by = document.getElementById('rBy').value.trim(), note = document.getElementById('rNote').value.trim(), dueV = document.getElementById('rDue').value, re = document.getElementById('rRe') ? document.getElementById('rRe').checked : true;
       if (!by) return document.getElementById('rBy').focus();
       if (!note && !first) return document.getElementById('rNote').focus();
-      lsSet('lastBy', by); closeDlg();
+      lsSet('lastBy', by);
+      const btn = document.querySelector('#dlgF .btn.green'); if (btn) { btn.disabled = true; btn.textContent = 'Wird freigegeben …'; }
+      const ent = first ? [] : await archiveOld([id], 'abgelöst durch Version ' + (x.v + 1)); if (ent === false) return;
+      closeDlg();
       mutate(d => {
         const y = d.docs.find(z => z.id === id); if (!y) return false;
+        d.varch.push(...ent);
         const dr = y.draft || { body: y.body, title: y.title, no: y.no };
         if (y.v) y.hist.push({ v: y.v, title: y.title, no: y.no, body: y.body, relAt: y.relAt, relBy: y.relBy, note: y.note, author: y.author });
         y.v = (y.v || 0) + 1; y.body = dr.body; y.title = dr.title || y.title; if (dr.no != null) y.no = dr.no;
@@ -1559,7 +1736,7 @@ function releaseDlg(id){
     }]]);
 }
 function checkedDlg(id){
-  const x = byId(id);
+  const x = byId(id); if (!x || !canRelease()) return;
   dialog('✔️ Geprüft – unverändert gültig', `<p style="margin-top:0">„${esc(docLabel(x))}“ wurde überprüft und gilt <b>unverändert</b> weiter (Version ${x.v}). Das wird mit Datum festgehalten.</p>
     <div class="grid g2"><div><label>Geprüft von *</label><input id="cBy" value="${esc(relByDefault())}"></div><div><label>Nächste Überprüfung</label><input id="cDue" type="date" value="${addMonths(today(), reviewMonths())}"></div></div>`,
     [['Abbrechen', 'ghost', closeDlg], ['Bestätigen', 'gold', () => {
@@ -1572,7 +1749,7 @@ function versionsDlg(id){
   const all = [...x.hist.map((h, i) => ({ ...h, i })), ...(x.v ? [{ v: x.v, title: x.title, no: x.no, body: x.body, relAt: x.relAt, relBy: x.relBy, note: x.note, author: x.author, current: 1 }] : [])].sort((a, b) => b.v - a.v);
   dialog('🕘 Versionen: ' + docLabel(x), `<table class="lst"><thead><tr><th>Version</th><th>Freigegeben</th><th>Änderung</th><th></th></tr></thead><tbody>
     ${all.map(h => `<tr><td><b>${h.v}</b>${h.current ? ' <span class="badge green">gültig</span>' : ''}</td><td class="nw">${fmtTs(h.relAt)}<div class="small muted">${esc(h.relBy || '')}</div></td><td class="small">${esc(h.note || '')}</td>
-      <td class="nw"><button class="btn ghost small" onclick="verView(${jsq(id)}, ${h.v})">Ansehen</button><button class="btn ghost small" onclick="verWord(${jsq(id)}, ${h.v})">📄</button>${lead() && !h.current && x.status === 'aktiv' ? `<button class="btn ghost small" title="Diese alte Version als Entwurf zurückholen" onclick="verRestore(${jsq(id)}, ${h.v})">↩️</button>` : ''}</td></tr>`).join('')}</tbody></table>
+      <td class="nw"><button class="btn ghost small" onclick="verView(${jsq(id)}, ${h.v})">Ansehen</button><button class="btn ghost small" onclick="verWord(${jsq(id)}, ${h.v})">📄</button>${canEdit() && !h.current && x.status === 'aktiv' ? `<button class="btn ghost small" title="Diese alte Version als Entwurf zurückholen" onclick="verRestore(${jsq(id)}, ${h.v})">↩️</button>` : ''}</td></tr>`).join('')}</tbody></table>
     ${x.draft ? `<p class="small muted">Dazu kommt ein Entwurf vom ${fmtTsT(x.draft.at)}.</p>` : ''}`, [['Schließen', 'ghost', closeDlg]], true);
 }
 function verOf(x, v){ return v === x.v ? x : x.hist.find(h => h.v === v); }
@@ -1583,7 +1760,7 @@ function verView(id, v){
 }
 function verWord(id, v){ const x = byId(id), h = verOf(x, v); if (h) exportWord(id, h === x ? {} : { ver: h }); }
 function verRestore(id, v){
-  const x = byId(id), h = verOf(x, v); if (!h) return;
+  const x = byId(id), h = verOf(x, v); if (!h || !canEdit()) return;
   dialog('Alte Version zurückholen?', `<p style="margin-top:0">Der Inhalt von <b>Version ${v}</b> wird als <b>Entwurf</b> übernommen${x.draft ? ' (der bisherige Entwurf wird ersetzt)' : ''}. Gültig wird er erst nach Ihrer Freigabe – dann als neue Version ${x.v + 1}.</p>`,
     [['Abbrechen', 'ghost', closeDlg], ['Als Entwurf übernehmen', 'gold', () => { closeDlg(); mutate(d => { const y = d.docs.find(z => z.id === id); if (!y) return false; y.draft = { body: h.body, title: h.title, no: h.no, at: Date.now(), by: whoAmI() }; }).then(() => { showDraft = true; render(); flash('✓ Version ' + v + ' als Entwurf übernommen'); }); }]]);
 }
@@ -1592,30 +1769,30 @@ function filesDlg(id){
   dialog('📎 Original-Dateien', `<p style="margin-top:0" class="small muted">Diese Word-Dateien wurden für „${esc(docLabel(x))}“ eingelesen. Sie liegen im Ordner „Originale“.</p>
     <table class="lst"><tbody>${x.files.map((f, i) => `<tr><td>${esc(f.name)}</td><td class="small muted nw">${fmtTs(f.at)}</td><td><button class="btn ghost small" onclick="openOriginal(${jsq(id)}, ${i})">⬇️ Herunterladen</button></td></tr>`).join('')}</tbody></table>`, [['Schließen', 'ghost', closeDlg]]);
 }
-/* ---------- Reihenfolge & Nummern ---------- */
+/* ---------- Nummern (bestimmen die Reihenfolge) ---------- */
 function orderDlg(){
+  if (!canRelease()) return;
   const caps = data.docs.filter(x => x.kind === 'kap' && x.status === 'aktiv').sort(sortNo);
-  dialog('↕️ Reihenfolge & Nummern', `<p style="margin-top:0" class="small muted">Mit ▲▼ verschieben, Nummer direkt ändern. Änderungen werden sofort gespeichert.</p>
-    <table class="lst"><tbody>${caps.map((c, i) => `<tr><td style="width:90px"><input value="${esc(c.no || '')}" maxlength="12" data-nokeep="1" onchange="setNo(${jsq(c.id)}, this.value)"></td><td>${esc(c.title)}<div class="small muted">${sopsOfAll(c.id).map(s => esc(docLabel(s))).join(' · ')}</div></td>
-      <td class="nw"><button class="btn ghost small" ${i ? '' : 'disabled'} onclick="moveDoc(${jsq(c.id)}, -1)">▲</button><button class="btn ghost small" ${i < caps.length - 1 ? '' : 'disabled'} onclick="moveDoc(${jsq(c.id)}, 1)">▼</button></td></tr>`).join('')}</tbody></table>`,
-    [['Nummern automatisch 1, 2, 3 …', 'ghost', () => mutate(d => { d.docs.filter(x => x.kind === 'kap' && x.status === 'aktiv').sort(sortNo).forEach((x, i) => { x.no = String(i + 1); }); logAdd(d, 'Kapitel neu nummeriert'); }).then(orderDlg)], ['Fertig', 'gold', closeDlg]], true);
+  dialog('🔢 Nummern ändern', `<p style="margin-top:0" class="small muted">Die Reihenfolge im Handbuch richtet sich nach der <b>Nummer</b> (1, 2, 3 … oder A 1, A 2, B 1 …). Nummer ändern und mit der Taste <b>Enter</b> bestätigen – wird sofort gespeichert.</p>
+    <table class="lst"><tbody>${caps.map(c => `<tr><td style="width:100px"><input value="${esc(c.no || '')}" maxlength="12" data-nokeep="1" onchange="setNo(${jsq(c.id)}, this.value)"></td><td>${esc(c.title)}<div class="small muted">${sopsOfAll(c.id).map(s => esc(docLabel(s))).join(' · ')}</div></td></tr>`).join('')}</tbody></table>`,
+    [['Fertig', 'gold', closeDlg]], true);
 }
 function sopsOfAll(id){ return data.docs.filter(x => x.kind === 'sop' && x.parent === id && x.status === 'aktiv').sort(sortNo); }
-function setNo(id, v){ mutate(d => { const x = d.docs.find(y => y.id === id); if (!x) return false; x.no = v.trim(); if (x.draft) x.draft.no = x.no; }).then(() => flash('✓ Gespeichert')); }
-function moveDoc(id, dir){
-  mutate(d => { const list = d.docs.filter(x => x.kind === 'kap' && x.status === 'aktiv').sort(sortNo); list.forEach((x, i) => x.order = i + 1); const i = list.findIndex(x => x.id === id), j = i + dir; if (i < 0 || j < 0 || j >= list.length) return false; [list[i].order, list[j].order] = [list[j].order, list[i].order]; }).then(orderDlg);
-}
+function setNo(id, v){ mutate(d => { const x = d.docs.find(y => y.id === id); if (!x) return false; x.no = normNo(v); if (x.draft) x.draft.no = x.no; }).then(() => { flash('✓ Gespeichert'); if (document.getElementById('dlg').open && document.getElementById('dlgH').textContent.includes('Nummern')) orderDlg(); }); }
 
 /* ---------- 🗄️ Archiv ---------- */
 function archiveDlg(id){
-  const x = byId(id); if (!x) return;
+  const x = byId(id); if (!x || !canRelease()) return;
   const sops = x.kind === 'kap' ? sopsOfAll(x.id) : [];
   dialog('🗄️ Archivieren', `<p style="margin-top:0">„<b>${esc(docLabel(x))}</b>“ wird aus dem aktuellen Handbuch genommen und ins <b>Archiv</b> gelegt. Es wird <b>nicht gelöscht</b> – Sie können es jederzeit wiederherstellen. Alle Versionen und Lesebestätigungen bleiben erhalten.</p>
     ${sops.length ? `<div class="hint">Die ${sops.length} SOP(s) dieses Kapitels werden mit archiviert: ${sops.map(s => esc(docLabel(s))).join(', ')}</div>` : ''}
     <label>Grund (optional)</label><input id="aNote" maxlength="200" placeholder="z. B. Leistung wird nicht mehr angeboten">`,
-    [['Abbrechen', 'ghost', closeDlg], ['🗄️ Archivieren', 'danger', () => {
-      const note = document.getElementById('aNote').value.trim(); closeDlg();
+    [['Abbrechen', 'ghost', closeDlg], ['🗄️ Archivieren', 'danger', async () => {
+      const note = document.getElementById('aNote').value.trim();
+      const ent = await archiveOld([id, ...sops.map(s => s.id)], 'Kapitel archiviert' + (note ? ' (' + note + ')' : '')); if (ent === false) return;
+      closeDlg();
       mutate(d => { const now = Date.now(); const y = d.docs.find(z => z.id === id); if (!y) return false;
+        d.varch.push(...ent);
         Object.assign(y, { status: 'archiv', archivedAt: now, archivedBy: whoAmI(), archiveNote: note });
         if (y.kind === 'kap') d.docs.filter(s => s.kind === 'sop' && s.parent === id && s.status === 'aktiv').forEach(s => Object.assign(s, { status: 'archiv', archivedAt: now, archivedBy: whoAmI(), archiveNote: note || 'mit Kapitel archiviert', archivedWith: id }));
         logAdd(d, KIND[y.kind] + ' archiviert: ' + docLabel(y) + (note ? ' (' + note + ')' : '')); })
@@ -1623,7 +1800,7 @@ function archiveDlg(id){
     }]]);
 }
 function restoreDoc(id){
-  const x = byId(id); if (!x) return;
+  const x = byId(id); if (!x || !canRelease()) return;
   const par = x.kind === 'sop' ? byId(x.parent) : null;
   const caps = data.docs.filter(c => c.kind === 'kap' && c.status === 'aktiv').sort(sortNo);
   const needPar = x.kind === 'sop' && !(par && par.status === 'aktiv');
@@ -1644,12 +1821,41 @@ function restoreDoc(id){
         .then(() => { if (lastSaveOk) { cur = id; view = 'hb'; render(); flash('✓ Wiederhergestellt'); } });
     }]]);
 }
+let varchSel = new Set();
+function varchCard(){
+  const yrs = varchYears(), list = [...data.varch].sort((a, b) => b.at - a.at), L = lead();
+  varchSel = new Set([...varchSel].filter(id => list.some(e => e.id === id)));
+  const delAt = e => { if (!yrs) return 'nie'; const d = new Date(e.at); d.setFullYear(d.getFullYear() + yrs); return fmtTs(d.getTime()); };
+  return `<div class="card" id="varchCard"><h2>🗂️ Alte Versionen (Ordner „${esc(ARCH_DIR)}“)</h2>
+    <p class="small muted" style="margin-top:0">Wird ein Kapitel geändert und neu freigegeben (oder archiviert), legt das Programm die <b>bisherige Fassung als Word-Datei</b> in diesem Ordner ab. Aufbewahrung: <b>${yrs ? yrs + ' Jahre' : 'unbegrenzt'}</b>${yrs ? ', danach werden die Dateien automatisch gelöscht' : ''}.</p>
+    <div class="row" style="margin-bottom:10px">${varchOn() ? '<span class="badge green">eingeschaltet</span>' : '<span class="badge red">ausgeschaltet (Einführungsphase)</span>'}${L ? `<button class="btn ghost small" onclick="setVarchOn(${varchOn() ? 'false' : 'true'})">${varchOn() ? 'Ausschalten' : 'Einschalten'}</button><button class="btn ghost small" onclick="setView('settings')">Einstellungen</button>` : ''}</div>
+    ${list.length ? `<table class="lst"><thead><tr>${L ? `<th style="width:30px"><input type="checkbox" data-nokeep="1" title="Alle auswählen" onchange="varchAll(this.checked)" ${varchSel.size === list.length ? 'checked' : ''}></th>` : ''}<th>Kapitel / SOP</th><th>Version</th><th>Gültig bis</th><th>Grund</th><th>Löschen ab</th><th></th></tr></thead><tbody>
+      ${list.map(e => `<tr>${L ? `<td><input type="checkbox" data-nokeep="1" class="vaSel" ${varchSel.has(e.id) ? 'checked' : ''} onchange="varchPick(${jsq(e.id)}, this.checked)"></td>` : ''}<td><b>${esc((e.kind === 'sop' ? 'SOP ' : '') + (e.no ? e.no + ' ' : '') + e.title)}</b><div class="small muted">${esc(e.file)}</div></td><td>V${e.v}</td><td class="nw">${fmtTs(e.at)}</td><td class="small">${esc(e.reason || '')}</td><td class="nw small">${delAt(e)}</td>
+        <td class="nw"><button class="btn ghost small" title="Herunterladen" onclick="openVarch(${jsq(e.id)})">⬇️</button>${L ? `<button class="btn danger small" title="Löschen" onclick="varchDel([${jsq(e.id)}])">🗑️</button>` : ''}</td></tr>`).join('')}</tbody></table>
+      ${L ? `<div class="row" style="margin-top:10px"><button class="btn danger small" ${varchSel.size ? '' : 'disabled'} onclick="varchDel([...varchSel])">🗑️ Ausgewählte löschen (${varchSel.size})</button></div>` : ''}`
+    : '<p class="empty">Noch keine alten Versionen abgelegt.</p>'}</div>`;
+}
+function varchPick(id, on){ on ? varchSel.add(id) : varchSel.delete(id); render(); }
+function varchAll(on){ varchSel = new Set(on ? data.varch.map(e => e.id) : []); render(); }
+function varchDel(ids){
+  if (!lead() || !ids.length) return;
+  dialog('🗑️ Alte Versionen löschen?', `<p style="margin-top:0"><b>${ids.length} ${ids.length === 1 ? 'Datei' : 'Dateien'}</b> werden endgültig aus dem Ordner „${esc(ARCH_DIR)}“ gelöscht.</p><div class="hint">Frühere Versionen müssen in der Regel aufbewahrt werden. Bitte nur löschen, wenn sie sicher nicht mehr gebraucht werden (z. B. viele Zwischenstände aus der Einführungsphase). Die Versionen im Programm (🕘 Versionen) bleiben erhalten.</div>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Endgültig löschen', 'danger', async () => { closeDlg(); const n = await deleteVarch(ids, 'von Hand'); varchSel.clear(); render(); if (n) flash('✓ ' + n + (n === 1 ? ' Datei' : ' Dateien') + ' gelöscht'); }]]);
+}
+function setVarchOn(on){
+  if (!lead()) return;
+  if (!on) return dialog('Alte Versionen nicht mehr ablegen?', `<p style="margin-top:0">Solange ausgeschaltet, wird bei Änderungen <b>keine</b> Word-Kopie der bisherigen Fassung im Ordner „${esc(ARCH_DIR)}“ abgelegt. Das ist für die Einführungsphase gedacht, in der viele Änderungen gemacht werden.</p><div class="hint">Bitte danach unbedingt wieder einschalten – frühere Versionen müssen für den Amtsapotheker aufbewahrt werden. Die Startseite erinnert Sie daran.</div>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Ausschalten', 'danger', () => { closeDlg(); mutate(d => { d.settings.varchOff = 1; logAdd(d, 'Ablage alter Versionen im Archivordner ausgeschaltet'); }).then(() => flash('Ablage alter Versionen ist ausgeschaltet')); }]]);
+  mutate(d => { delete d.settings.varchOff; logAdd(d, 'Ablage alter Versionen im Archivordner eingeschaltet'); }).then(() => flash('✓ Ablage alter Versionen ist eingeschaltet'));
+}
+function setVarchYears(v){ mutate(d => { d.settings.varchYears = parseInt(v, 10) || 0; logAdd(d, 'Aufbewahrung alter Versionen: ' + (parseInt(v, 10) ? v + ' Jahre' : 'unbegrenzt')); }).then(() => { flash('✓ Gespeichert'); varchCleanup(); }); }
 function renderArchiv(){
   const arch = data.docs.filter(x => x.status === 'archiv').sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0));
   const log = [...data.log].reverse().slice(0, 200);
   app().innerHTML = `<div class="card"><h2>🗄️ Archiv</h2><p class="muted" style="margin-top:0">Hier liegen Kapitel und SOPs, die im aktuellen Handbuch nicht mehr gebraucht werden. Nichts geht verloren: Alles lässt sich ansehen, herunterladen und wiederherstellen.</p>
     ${arch.length ? `<table class="lst"><thead><tr><th>Titel</th><th>Art</th><th>Archiviert</th><th>Grund</th><th></th></tr></thead><tbody>${arch.map(x => `<tr><td><b>${esc(docLabel(x))}</b>${x.kind === 'sop' && byId(x.parent) ? `<div class="small muted">zu ${esc(docLabel(byId(x.parent)))}</div>` : ''}</td><td>${KIND[x.kind]}</td><td class="nw">${fmtTs(x.archivedAt)}<div class="small muted">${esc(x.archivedBy || '')}</div></td><td class="small">${esc(x.archiveNote || '')}</td>
       <td class="nw"><button class="btn ghost small" onclick="openDoc(${jsq(x.id)})">Ansehen</button><button class="btn ghost small" onclick="exportWord(${jsq(x.id)})">📄</button><button class="btn gold small" onclick="restoreDoc(${jsq(x.id)})">Wiederherstellen</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">Das Archiv ist leer.</p>'}</div>
+    ${varchCard()}
     <div class="card"><h2>📋 Änderungsprotokoll</h2><p class="small muted" style="margin-top:0">Wer hat wann was freigegeben, archiviert oder eingelesen (die letzten 200 Einträge). Vollständig im Paket für den Amtsapotheker.</p>
     ${log.length ? `<table class="lst"><tbody>${log.map(l => `<tr><td class="nw small">${fmtTsT(l.at)}</td><td>${esc(l.what)}</td><td class="small muted">${esc(l.who || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Noch keine Einträge.</p>'}</div>`;
 }
@@ -1681,10 +1887,10 @@ function renderReads(){
 /* ---------- 🔗 Links ---------- */
 function renderLinks(){
   const groups = [...new Set(data.links.map(l => l.group || 'Allgemein'))];
-  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">🔗 Wichtige Links</h2>${lead() ? '<button class="btn gold" onclick="linkDlg()">➕ Link hinzufügen</button>' : ''}</div>
+  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">🔗 Wichtige Links</h2>${canEdit() ? '<button class="btn gold" onclick="linkDlg()">➕ Link hinzufügen</button>' : ''}</div>
     <p class="small muted">Ein Klick öffnet die Seite in einem neuen Fenster.</p></div>
     ${groups.length ? groups.map(g => `<div class="card lgrp"><h3 style="margin-top:0">${esc(g)}</h3>${data.links.filter(l => (l.group || 'Allgemein') === g).map(l => `<div class="lnk"><div class="lt"><a href="${esc(safeUrl(l.url) || '#')}" target="_blank" rel="noopener">${esc(l.title)}</a>${l.note ? `<div class="small">${esc(l.note)}</div>` : ''}<div class="u">${esc(l.url)}</div></div>
-      ${lead() ? `<div class="nw"><button class="btn ghost small" onclick="linkDlg(${jsq(l.id)})">✏️</button><button class="btn danger small" onclick="linkDel(${jsq(l.id)})">🗑️</button></div>` : ''}</div>`).join('')}</div>`).join('') : '<div class="card"><p class="empty">Noch keine Links.</p></div>'}`;
+      ${canEdit() ? `<div class="nw"><button class="btn ghost small" onclick="linkDlg(${jsq(l.id)})">✏️</button><button class="btn danger small" onclick="linkDel(${jsq(l.id)})">🗑️</button></div>` : ''}</div>`).join('')}</div>`).join('') : '<div class="card"><p class="empty">Noch keine Links.</p></div>'}`;
 }
 function linkDlg(id){
   const l = id ? data.links.find(x => x.id === id) : { title: '', url: '', group: '', note: '' }; if (!l) return;
@@ -1711,33 +1917,130 @@ function renderSettings(){
       <div><label>Name der Apotheke</label><input id="sApo" value="${esc(S().apoName || '')}" placeholder="Luisen-Apotheke" onchange="setS('apoName', this.value)"></div>
       <div><label>Titel des Handbuchs</label><input id="sTitle" value="${esc(S().hbTitle || '')}" placeholder="Qualitätsmanagement-Handbuch" onchange="setS('hbTitle', this.value)"></div>
       <div><label>Apothekenleitung (wird bei Freigaben vorgeschlagen)</label><input id="sOwner" value="${esc(S().owner || '')}" onchange="setS('owner', this.value)"></div>
-      <div><label>QM-Beauftragte/r</label><input id="sQmb" value="${esc(S().qmb || '')}" onchange="setS('qmb', this.value)"></div>
+      <div><label>QM-Beauftragte/r (Name oder Kürzel)</label><input id="sQmb" value="${esc(S().qmb || '')}" list="pplList" placeholder="z. B. Kürzel" onchange="setS('qmb', this.value)"><datalist id="pplList">${activePeople().map(p => `<option value="${esc(p.short ? p.name + ' (' + p.short + ')' : p.name)}">`).join('')}</datalist></div>
       <div><label>Überprüfung aller Kapitel alle … Monate</label><select id="sRev" onchange="setS('reviewMonths', this.value)">${[6, 12, 24, 36].map(m => `<option value="${m}" ${reviewMonths() === m ? 'selected' : ''}>${m} Monate</option>`).join('')}</select></div></div></div>
   <div class="card"><div class="row"><h2 style="margin:0;flex:1">👥 Mitarbeiter</h2><button class="btn ghost small" onclick="peopleFromCal()">📅 Aus dem Kalender übernehmen</button><button class="btn gold small" onclick="personDlg()">➕ Mitarbeiter</button></div>
-    <p class="small muted">Diese Namen erscheinen bei der Lesebestätigung. Wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die bisherigen Bestätigungen bleiben als Nachweis erhalten.</p>
-    ${data.people.length ? `<table class="lst"><thead><tr><th>Name</th><th>Kürzel</th><th>Status</th><th>Gelesen</th><th></th></tr></thead><tbody>${[...data.people].sort((a, b) => (a.off ? 1 : 0) - (b.off ? 1 : 0) || a.name.localeCompare(b.name, 'de')).map(p => { const open = p.off ? 0 : openReadsOf(p.id).length;
-      return `<tr ${p.off ? 'style="opacity:.55"' : ''}><td><b>${esc(p.name)}</b></td><td>${esc(p.short || '')}</td><td>${p.off ? 'ausgeschieden' : 'aktiv'}</td><td>${p.off ? '' : open ? `<span class="badge red">${open} offen</span>` : '<span class="badge green">alles</span>'}</td><td class="nw"><button class="btn ghost small" onclick="personDlg(${jsq(p.id)})">✏️ Ändern</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="empty">Noch keine Mitarbeiter.</p>'}</div>
+    <p class="small muted">Diese Namen erscheinen bei der Lesebestätigung. Neue Mitarbeiter können Sie jederzeit ergänzen; wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die bisherigen Bestätigungen bleiben als Nachweis erhalten. Unter „✏️ Ändern“ können Sie einzelnen Mitarbeitern <b>Rechte</b> geben (Bearbeiten oder Bearbeiten und Freigeben). Sie melden sich dann an jedem PC mit ihrer persönlichen PIN über „🔑 Anmelden“ oben an.</p>
+    ${data.people.length ? `<table class="lst"><thead><tr><th>Name</th><th>Kürzel</th><th>Status</th><th>Rechte</th><th>Gelesen</th><th></th></tr></thead><tbody>${[...data.people].sort((a, b) => (a.off ? 1 : 0) - (b.off ? 1 : 0) || a.name.localeCompare(b.name, 'de')).map(p => { const open = p.off ? 0 : openReadsOf(p.id).length;
+      return `<tr ${p.off ? 'style="opacity:.55"' : ''}><td><b>${esc(p.name)}</b></td><td>${esc(p.short || '')}</td><td>${p.off ? 'ausgeschieden' : 'aktiv'}</td><td class="small">${p.perm && !p.off ? '🔑 ' + esc(PERM[p.perm] || '') : '<span class="muted">lesen</span>'}</td><td>${p.off ? '' : open ? `<span class="badge red">${open} offen</span>` : '<span class="badge green">alles</span>'}</td><td class="nw"><button class="btn ghost small" onclick="personDlg(${jsq(p.id)})">✏️ Ändern</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="empty">Noch keine Mitarbeiter.</p>'}</div>
   <div class="card"><h2>🔒 PIN für die Leitung</h2><p class="small muted" style="margin-top:0">Mit PIN kann nur die Leitung bearbeiten und freigeben. Die PIN ist ein Komfortschutz – keine echte Sicherheit.</p>
     <div class="row">${S().pinHash ? '<span class="badge green">PIN ist gesetzt</span><button class="btn ghost small" onclick="pinDlg()">PIN ändern</button><button class="btn danger small" onclick="pinOff()">PIN entfernen</button>' : '<span class="badge grey">keine PIN</span><button class="btn gold small" onclick="pinDlg()">PIN festlegen</button>'}</div></div>
+  <div class="card"><h2>📚 Hauptkapitel (A, B, C …)</h2><p class="small muted" style="margin-top:0">Kapitel mit Nummern wie „A 1“, „B 2“ oder „C 10“ werden im Inhaltsverzeichnis unter ihrem Hauptkapitel zusammengefasst. Wenn Sie Ihre Datei „Inhaltsverzeichnis“ einlesen, werden die Namen automatisch übernommen.</p>
+    <table class="lst"><tbody>${(S().groups || []).map(g => `<tr><td style="width:110px"><b>Kapitel ${esc(g.key)}</b></td><td><input value="${esc(g.title)}" maxlength="80" data-nokeep="1" onchange="setGroup(${jsq(g.key)}, this.value)"></td><td class="nw" style="width:60px"><button class="btn danger small" title="Entfernen" onclick="delGroup(${jsq(g.key)})">🗑️</button></td></tr>`).join('')}
+      <tr><td><input id="gK" maxlength="1" placeholder="z. B. F" style="width:80px"></td><td><input id="gT" maxlength="80" placeholder="Name des Hauptkapitels"></td><td><button class="btn gold small" onclick="addGroup()">➕</button></td></tr></tbody></table></div>
+  <div class="card"><h2>🗂️ Alte Versionen aufbewahren</h2><p class="small muted" style="margin-top:0">Bei jeder Änderung eines Kapitels (neue Freigabe oder Archivierung) wird die bisherige Fassung als Word-Datei im Unterordner „${esc(ARCH_DIR)}“ abgelegt – als Nachweis für den Amtsapotheker. Die Dateien sehen, laden und löschen Sie unter 🗄️ Archiv.</p>
+    <div class="grid g2"><div><label>Ablage alter Versionen</label><div class="row">${varchOn() ? '<span class="badge green">eingeschaltet</span><button class="btn ghost small" onclick="setVarchOn(false)">Ausschalten (Einführungsphase)</button>' : '<span class="badge red">ausgeschaltet</span><button class="btn gold small" onclick="setVarchOn(true)">Einschalten</button>'}</div></div>
+    <div><label>Aufbewahrungsdauer</label><select id="sVy" onchange="setVarchYears(this.value)">${[[5, '5 Jahre (empfohlen)'], [10, '10 Jahre'], [0, 'unbegrenzt (nie automatisch löschen)']].map(([v, t]) => `<option value="${v}" ${varchYears() === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+    <p class="small muted" style="margin-bottom:0">Zurzeit ${data.varch.length} ${data.varch.length === 1 ? 'Datei' : 'Dateien'} im Archivordner.</p></div>
   <div class="card"><h2>💾 Sicherung</h2><p class="small muted" style="margin-top:0">Alles wird bei jeder Änderung sofort gespeichert. Zusätzlich liegt jeden Tag eine Kopie im Unterordner „Sicherungen“.</p>
     <div class="row"><button class="btn ghost" onclick="backupNow()">💾 Jetzt eine Sicherungskopie anlegen</button><button class="btn ghost" onclick="exportJson()">⬇️ Alle Daten herunterladen</button><button class="btn danger" onclick="restoreDlg()">↩️ Sicherung wiederherstellen …</button></div></div>` : ''}
   <div class="card"><h2>🖥️ Dieser PC</h2>
     <p style="margin-top:0">Eingestellt als: <b>${esc(ROLES[role])}</b> <button class="btn ghost small" onclick="roleMenu()">Ändern</button></p>
     <p>Ordner: <b>${demo ? 'Probemodus' : esc(dirHandle && dirHandle.name || '')}</b> ${demo ? '' : '<button class="btn ghost small" onclick="pickFolder()">Anderen Ordner wählen</button>'}</p>
     <p>Programmversion: <b>${APP_VERSION}</b> · Updates kommen automatisch. <button class="btn ghost small" onclick="checkUpdate(true)">Nach Update suchen</button></p>
-    <p class="small muted">Als App installieren (eigenes Fenster, Symbol auf dem Desktop): in Edge oben rechts auf die drei Punkte „…“ → <b>Apps</b> → <b>„QM-Handbuch installieren“</b>.</p></div>`;
+    </div>
+  ${installCard()}
+  ${!L ? loginCard() : ''}`;
+}
+function installCard(){
+  const inst = isInstalled(), file = location.protocol === 'file:';
+  return `<div class="card" id="installCard"><h2>📲 Als App installieren</h2>
+    ${inst ? '<div class="okbox" style="margin-top:0">✓ Das QM-Handbuch läuft an diesem PC als <b>App</b> – mit eigenem Fenster und eigenem Symbol.</div>'
+    : file ? `<p style="margin-top:0">Dies ist die Notfall-Kopie. Installieren geht nur über den normalen Link: <a href="https://pabro666.github.io/QM-Handbuch/" target="_blank" rel="noopener">pabro666.github.io/QM-Handbuch</a> – dort unter ⚙️ Einstellungen auf „Als App installieren“ klicken.</p>`
+    : `<p style="margin-top:0">Als App bekommt das QM-Handbuch ein <b>eigenes Fenster</b> und ein <b>Symbol auf dem Desktop und im Startmenü</b> – wie ein normales Programm. Es wird nichts auf dem Server installiert; die App ist nur eine Verknüpfung in Edge an diesem PC.</p>
+      ${installEvt ? `<p><button class="btn gold big" onclick="installApp()">📲 Jetzt als App installieren</button></p><p class="small muted">Es öffnet sich ein kleines Fenster von Edge → dort auf <b>„Installieren“</b> klicken. Fertig.</p>` : ''}
+      <details ${installEvt ? '' : 'open'}><summary class="small" style="cursor:pointer"><b>${installEvt ? 'Klappt der Knopf nicht? So geht es von Hand:' : 'So installieren Sie die App:'}</b></summary>
+      <ol class="steps"><li>In Edge oben rechts auf die <b>drei Punkte „…“</b> klicken.</li><li><b>„Apps“</b> → <b>„Diese Website als App installieren“</b> (bzw. „QM-Handbuch installieren“) wählen.</li><li>Auf <b>„Installieren“</b> klicken.</li><li>Edge fragt evtl., ob die App an die <b>Taskleiste angeheftet</b> und eine <b>Desktop-Verknüpfung</b> erstellt werden soll → beides anhaken → <b>„Zulassen“</b>.</li></ol>
+      <p class="small muted">Danach öffnen Sie das QM-Handbuch über das neue Symbol. Beim ersten Start bitte einmal den Ordner <b>X:\\QM-Handbuch</b> bestätigen.</p></details>`}</div>`;
+}
+function loginCard(){
+  const p = me(), ppl = rightsPeople();
+  if (!p && !ppl.length) return '';
+  return `<div class="card"><h2>🔑 Anmelden zum Bearbeiten</h2>${p ? `<p style="margin-top:0">Angemeldet als <b>${esc(p.name)}</b> – ${esc(PERM[p.perm])}.</p><div class="row"><button class="btn ghost" onclick="myPinDlg()">Meine PIN ändern</button><button class="btn danger" onclick="logout()">Abmelden</button></div>`
+    : `<p style="margin-top:0">Mitarbeiter mit Rechten melden sich hier oder oben über <b>„🔑 Anmelden“</b> mit ihrer persönlichen PIN an.</p><button class="btn gold" onclick="loginDlg()">🔑 Anmelden</button>`}</div>`;
+}
+/* ---------- Rechte für Mitarbeiter: Anmelden mit persönlicher PIN ---------- */
+const PERM = { '': 'Nur lesen und bestätigen', edit: 'Bearbeiten (Entwürfe anlegen und ändern)', release: 'Bearbeiten und freigeben' };
+let lastAct = Date.now();
+function rightsPeople(){ return activePeople().filter(p => p.perm && p.pinHash); }
+function personPinHash(id, pin){ return hash('person:' + id + ':' + pin); }
+function updateUserBtn(){
+  const b = document.getElementById('userBtn'); if (!b) return;
+  const p = me();
+  if (p) { b.style.display = ''; b.textContent = '🔑 ' + (p.short || p.name) + ' ▾'; b.title = 'Angemeldet: ' + p.name + ' – ' + PERM[p.perm]; }
+  else if (!lead() && rightsPeople().length) { b.style.display = ''; b.textContent = '🔑 Anmelden'; b.title = 'Mit Namen und persönlicher PIN anmelden, um das Handbuch zu bearbeiten'; }
+  else b.style.display = 'none';
+}
+function userMenu(){
+  const p = me(); if (!p) return loginDlg();
+  dialog('🔑 Angemeldet', `<p style="margin-top:0">Angemeldet als <b>${esc(p.name)}</b> – ${esc(PERM[p.perm])}.</p><p class="small muted">Nach 30 Minuten ohne Benutzung werden Sie automatisch abgemeldet.</p>`,
+    [['Meine PIN ändern', 'ghost', myPinDlg], ['Abmelden', 'danger', () => { closeDlg(); logout(); }], ['Schließen', 'gold', closeDlg]]);
+}
+function loginDlg(){
+  const ppl = rightsPeople(); if (!ppl.length) return alertBox('Keine Rechte vergeben', 'Die Leitung kann unter ⚙️ Einstellungen → Mitarbeiter einzelnen Personen Rechte zum Bearbeiten geben.');
+  dialog('🔑 Anmelden', `<p style="margin-top:0">Anmelden, um das Handbuch zu bearbeiten. Nach 30 Minuten ohne Benutzung werden Sie automatisch abgemeldet.</p>
+    <div class="grid g2"><div><label>Name</label><select id="lgP">${ppl.map(p => `<option value="${esc(p.id)}">${esc(p.name)}${p.short ? ' (' + esc(p.short) + ')' : ''}</option>`).join('')}</select></div>
+    <div><label>Persönliche PIN</label><input id="lgPin" type="password" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();loginGo()}"></div></div><div id="lgErr"></div>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Anmelden', 'gold', loginGo]]);
+  setTimeout(() => document.getElementById('lgPin')?.focus(), 50);
+}
+async function loginGo(){
+  const p = personById(document.getElementById('lgP').value), v = document.getElementById('lgPin').value;
+  if (!p || !p.pinHash || !p.perm || await personPinHash(p.id, v) !== p.pinHash) { document.getElementById('lgErr').innerHTML = '<div class="warn">PIN falsch.</div>'; document.getElementById('lgPin').select(); return; }
+  ssSet('user', JSON.stringify({ id: p.id, h: p.pinHash.slice(0, 16) })); lastAct = Date.now();
+  closeDlg(); updateUserBtn(); render(); flash('✓ Angemeldet als ' + p.name + ' – ' + PERM[p.perm]);
+}
+function logout(auto){
+  if (!auto && editing && !confirmLeave()) return;
+  editing = null; edDirty = false; ssSet('user', ''); updateUserBtn(); render();
+  flash(auto ? 'Sie wurden nach 30 Minuten ohne Benutzung abgemeldet.' : 'Abgemeldet.');
+}
+function myPinDlg(){
+  const p = me(); if (!p) return;
+  dialog('Meine PIN ändern', `<label>Bisherige PIN</label><input id="mp0" type="password" autocomplete="off"><label style="margin-top:10px">Neue PIN (mindestens 4 Zeichen)</label><input id="mp1" type="password" autocomplete="new-password"><label style="margin-top:10px">Neue PIN noch einmal</label><input id="mp2" type="password" autocomplete="new-password"><div id="mpErr"></div>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', async () => {
+      const a = document.getElementById('mp0').value, b = document.getElementById('mp1').value, c = document.getElementById('mp2').value, err = t => document.getElementById('mpErr').innerHTML = '<div class="warn">' + t + '</div>';
+      if (await personPinHash(p.id, a) !== p.pinHash) return err('Die bisherige PIN stimmt nicht.');
+      if (b.length < 4) return err('Die neue PIN ist zu kurz (mindestens 4 Zeichen).'); if (b !== c) return err('Die beiden neuen PINs sind verschieden.');
+      const h = await personPinHash(p.id, b); closeDlg();
+      await mutate(d => { const x = d.people.find(y => y.id === p.id); if (!x) return false; x.pinHash = h; logAdd(d, 'Persönliche PIN geändert: ' + x.name); });
+      if (lastSaveOk) { ssSet('user', JSON.stringify({ id: p.id, h: h.slice(0, 16) })); updateUserBtn(); flash('✓ PIN geändert'); }
+    }]]);
+}
+/* ---------- Hauptkapitel ---------- */
+function setGroup(k, t){ mutate(d => { const g = d.settings.groups.find(x => x.key === k); if (!g) return false; g.title = String(t).trim().slice(0, 80); }).then(() => flash('✓ Gespeichert')); }
+function delGroup(k){ mutate(d => { d.settings.groups = d.settings.groups.filter(x => x.key !== k); }); }
+function addGroup(){
+  const k = document.getElementById('gK').value.trim().toUpperCase(), t = document.getElementById('gT').value.trim();
+  if (!/^[A-Z]$/.test(k) || !t) return alertBox('Bitte prüfen', 'Bitte einen Buchstaben (z. B. F) und einen Namen eingeben.');
+  if ((S().groups || []).some(g => g.key === k)) return alertBox('Schon vorhanden', 'Hauptkapitel ' + k + ' gibt es schon – den Namen können Sie direkt in der Liste ändern.');
+  mutate(d => { d.settings.groups.push({ key: k, title: t.slice(0, 80) }); d.settings.groups.sort((a, b) => a.key.localeCompare(b.key)); }).then(() => { document.getElementById('gK').value = ''; document.getElementById('gT').value = ''; flash('✓ Hauptkapitel ' + k + ' angelegt'); });
 }
 function setS(k, v){ mutate(d => { const t = String(v).trim(); if (t) d.settings[k] = t; else delete d.settings[k]; }).then(() => flash('✓ Gespeichert')); }
 function personDlg(id){
   const p = id ? personById(id) : { name: '', short: '', off: false }; if (!p) return;
   dialog(id ? '✏️ Mitarbeiter ändern' : '➕ Mitarbeiter', `<div class="grid" style="grid-template-columns:1fr 120px"><div><label>Name *</label><input id="pN" value="${esc(p.name)}" maxlength="60"></div><div><label>Kürzel</label><input id="pS" value="${esc(p.short || '')}" maxlength="6"></div></div>
+    <div style="margin-top:12px"><label>Rechte im QM-Handbuch</label><select id="pR" onchange="document.getElementById('pPinBox').style.display=this.value?'':'none'">${Object.entries(PERM).map(([k, t]) => `<option value="${k}" ${(p.perm || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div id="pPinBox" style="margin-top:10px;${p.perm ? '' : 'display:none'}"><label>Persönliche PIN ${p.pinHash ? '(leer lassen = bleibt unverändert)' : '(mindestens 4 Zeichen) *'}</label><input id="pPin" type="password" autocomplete="new-password">
+      <p class="small muted" style="margin:6px 0 0">Mit Namen und dieser PIN meldet sich die Person an jedem PC oben über <b>„🔑 Anmelden“</b> an. Die PIN kann sie danach selbst ändern.</p></div>
     ${id ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="pO" ${p.off ? 'checked' : ''}> Ausgeschieden (erscheint nicht mehr bei der Lesebestätigung, Nachweise bleiben)</label>` : ''}`,
-    [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', () => {
+    [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', async () => {
       const n = document.getElementById('pN').value.trim(), s = document.getElementById('pS').value.trim().toUpperCase(), off = id ? document.getElementById('pO').checked : false;
+      const perm = document.getElementById('pR').value, pin = document.getElementById('pPin').value;
       if (!n) return document.getElementById('pN').focus();
       if (data.people.some(x => x.id !== id && x.name.toLowerCase() === n.toLowerCase())) return alertBox('Name doppelt', 'Diesen Namen gibt es schon.');
+      if (perm && !pin && !p.pinHash) return alertBox('PIN fehlt', 'Wer Rechte bekommt, braucht eine persönliche PIN (mindestens 4 Zeichen).');
+      if (perm && pin && pin.length < 4) return alertBox('PIN zu kurz', 'Die PIN muss mindestens 4 Zeichen haben.');
+      const pid = id || uid('p'), ph = perm && pin ? await personPinHash(pid, pin) : null;
       closeDlg();
-      mutate(d => { if (id) { const x = d.people.find(y => y.id === id); if (!x) return false; Object.assign(x, { name: n, short: s, off }); } else d.people.push({ id: uid('p'), name: n, short: s, off: false }); }).then(() => flash('✓ Gespeichert'));
+      mutate(d => {
+        let x = id ? d.people.find(y => y.id === id) : null; if (id && !x) return false;
+        if (!x) { x = { id: pid, name: n, short: s, off: false }; d.people.push(x); }
+        const before = x.perm || '';
+        Object.assign(x, { name: n, short: s, off });
+        if (perm) { x.perm = perm; if (ph) x.pinHash = ph; } else { delete x.perm; delete x.pinHash; }
+        if (before !== perm) logAdd(d, 'Rechte für ' + n + ': ' + PERM[perm]);
+      }).then(() => flash('✓ Gespeichert'));
     }]]);
   setTimeout(() => document.getElementById('pN')?.focus(), 50);
 }
@@ -2094,7 +2397,7 @@ async function checkUpdate(manual){
 async function doUpdate(){
   if (editing && !confirmLeave()) return;
   edDirty = false;
-  try { if (navigator.serviceWorker) { const r = await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch(e){}
+  try { if (navigator.serviceWorker) { const r = await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } if (window.caches) await caches.delete('luisen-qm'); /* nur den eigenen Speicher – der Kalender liegt auf derselben Adresse */ } catch(e){}
   location.reload();
 }
 
@@ -2110,6 +2413,24 @@ document.getElementById('dlg').addEventListener('cancel', () => { dlgFns = []; }
 /* Höhe der Kopfleiste (ein- oder zweizeilig) für Inhaltsverzeichnis und Editor-Leiste */
 { const h = document.getElementById('hdr'), setH = () => document.documentElement.style.setProperty('--hh', (h.offsetHeight || 66) + 'px'); if (window.ResizeObserver) new ResizeObserver(setH).observe(h); window.addEventListener('resize', setH); }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+/* ---------- Als App installieren (Edge) ---------- */
+let installEvt = null;
+function isInstalled(){ return !!(window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)); }
+function updateInstBtn(){ const b = document.getElementById('instBtn'); if (b) b.style.display = installEvt && !isInstalled() ? '' : 'none'; }
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; updateInstBtn(); if (view === 'settings' && !editing) render(); });
+window.addEventListener('appinstalled', () => { installEvt = null; updateInstBtn(); flash('✓ Installiert! Das QM-Handbuch hat jetzt ein eigenes Symbol auf dem Desktop und im Startmenü.'); if (view === 'settings' && !editing) render(); });
+async function installApp(){
+  if (!installEvt) { if (editing && !confirmLeave()) return; editing = null; edDirty = false; view = 'settings'; render(); setTimeout(() => document.getElementById('installCard')?.scrollIntoView({ behavior: 'smooth' }), 100); return; }
+  const ev = installEvt; installEvt = null;
+  try { ev.prompt(); await ev.userChoice; } catch(e){ console.warn(e); }
+  updateInstBtn(); if (view === 'settings' && !editing) render();
+}
+/* ---------- Abmelden nach 30 Minuten ohne Benutzung ---------- */
+['pointerdown', 'keydown', 'wheel'].forEach(t => document.addEventListener(t, () => { lastAct = Date.now(); }, { passive: true, capture: true }));
+function idleCheck(){ if (me() && !editing && Date.now() - lastAct > 30 * 60 * 1000) logout(true); }
+setInterval(idleCheck, 30000);
+/* Alte Versionen nach Ablauf der Aufbewahrung löschen (nur am Leitungs-PC, einmal am Tag reicht) */
+setInterval(() => varchCleanup(), 6 * 60 * 60 * 1000);
 start();
 </script>
 </body>
