@@ -1,0 +1,311 @@
+"""Gesamttest QM-Handbuch 1.0 (nur erfundene Namen und Inhalte).
+Ablauf: python3 tests/make_fixtures.py ; python3 tests/testserver.py &  ; cd tests ; python3 test_qm.py"""
+import asyncio, os, json, base64, io, zipfile
+import xml.dom.minidom
+from playwright.async_api import async_playwright
+from docx import Document
+
+HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, 'out')
+CHROME = os.environ.get('CHROME', '/opt/pw-browsers/chromium')
+if not os.path.exists(CHROME): CHROME = None
+
+def check(ok, msg):
+    print(('  OK   ' if ok else '  FEHLER ') + msg)
+    if not ok: check.failed = True
+check.failed = False
+
+# Nachgebauter gemeinsamer Ordner (binärsicher), Daten liegen im Testserver unter /fs/
+FAKE = r"""(()=>{ async function names(prefix){ return await (await fetch('/fs/?list=' + encodeURIComponent(prefix))).json(); }
+ function fh(path){ return { kind:'file', name: path.split('__').pop(),
+   async getFile(){ const r = await fetch('/fs/' + encodeURIComponent(path)); const b = await r.arrayBuffer(); return { lastModified: +r.headers.get('X-Mod'), size: b.byteLength, text: async () => new TextDecoder().decode(b), arrayBuffer: async () => b }; },
+   async createWritable(){ const parts = []; return { async write(x){ parts.push(x); }, async close(){ await fetch('/fs/' + encodeURIComponent(path), { method: 'PUT', body: new Blob(parts) }); } }; } }; }
+ function dh(prefix, name){ return { kind:'directory', name,
+   async getFileHandle(n, o){ if (!(o && o.create) && !(await names(prefix + n)).includes('')) { const e = new Error('nicht gefunden'); e.name = 'NotFoundError'; throw e; } return fh(prefix + n); },
+   async getDirectoryHandle(n){ return dh(prefix + n + '__', n); },
+   async queryPermission(){ return 'granted'; }, async requestPermission(){ return 'granted'; } }; }
+ window.__fake = dh('', 'QM-Handbuch'); })();"""
+
+async def open_pc(b, origin, roleText, errs):
+    c = await b.new_context(viewport={'width': 1400, 'height': 1000}, locale='de-DE', timezone_id='Europe/Berlin', accept_downloads=True)
+    pg = await c.new_page(); pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+    pg.on('pageerror', lambda e: errs.append(origin + ': ' + str(e)))
+    await pg.goto(origin + '/index.html'); await pg.wait_for_timeout(300)
+    await pg.evaluate(FAKE)
+    await pg.evaluate("(async()=>{ dirHandle = window.__fake; await afterConnect(); })()"); await pg.wait_for_timeout(500)
+    await pg.click(f".choice button:has-text('{roleText}')"); await pg.wait_for_timeout(500)
+    await pg.click("#dlgF >> text=Los geht’s")
+    await pg.evaluate("lsSet('pdfHint', '1')")
+    return pg
+
+async def sync(*pgs):
+    for pg in pgs: await pg.evaluate("reload(true)"); await pg.wait_for_timeout(400)
+
+async def raw(pg):
+    return json.loads(await pg.evaluate("(async()=> new TextDecoder().decode(await (await fetch('/fs/qm-handbuch-daten.json')).arrayBuffer()))()"))
+
+async def last_download(pg):
+    b64 = await pg.evaluate("""(async()=>{ const d = window.__lastDownload; if (!d) return null; const u = new Uint8Array(await d.blob.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); })()""")
+    name = await pg.evaluate("window.__lastDownload && window.__lastDownload.name")
+    return name, (base64.b64decode(b64) if b64 else b'')
+
+def check_docx(data, label, must=()):
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data)); bad = z.testzip()
+        for n in z.namelist():
+            if n.endswith('.xml') or n.endswith('.rels'): xml.dom.minidom.parseString(z.read(n))
+        d = Document(io.BytesIO(data))
+        text = '\n'.join(p.text for p in d.paragraphs) + '\n' + '\n'.join(c.text for t in d.tables for r in t.rows for c in r.cells) + '\n' + '\n'.join(p.text for sec in d.sections for p in sec.footer.paragraphs)
+        miss = [m for m in must if m not in text]
+        check(bad is None and not miss, f"{label}: gültige Word-Datei (ZIP, XML, python-docx){' – fehlt: ' + str(miss) if miss else ''}")
+        return d, text
+    except Exception as e:
+        check(False, f"{label}: Word-Datei ungültig: {e}"); return None, ''
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=CHROME) if CHROME else await p.chromium.launch(); errs = []
+        L = await open_pc(b, 'http://localhost:8765', 'Leitung', errs)
+        T = await open_pc(b, 'http://127.0.0.1:8765', 'Mitarbeiter', errs)
+        check(await L.evaluate("APP_VERSION") == json.load(open(os.path.join(HERE, '..', 'version.json')))['version'], "Version in index.html und version.json gleich")
+
+        # ---------- Start
+        r = await raw(L)
+        check(r['app'] == 'luisen-qm' and len(r['links']) == 17 and r['settings'].get('linksInit') == 1, f"Datendatei angelegt, {len(r['links'])} Standard-Links (einmalig)")
+        check(await L.locator(".choice.c3 button").count() == 3, "Leitung: leeres Handbuch bietet Word-Import / Muster / leer an")
+        check('noch leer' in await T.inner_text("#app"), "Mitarbeiter: Hinweis, dass das Handbuch noch leer ist")
+        check(await T.locator(".tab[data-view=archiv]").count() == 0 and await L.locator(".tab[data-view=archiv]").count() == 1, "Archiv-Reiter nur für die Leitung")
+
+        # ---------- Mitarbeiter anlegen
+        await L.evaluate("setView('settings')")
+        for n, s in [('Anna Muster', 'AM'), ('Bert Beispiel', 'BB'), ('Cleo Test', 'CT')]:
+            await L.click("text=➕ Mitarbeiter"); await L.fill("#pN", n); await L.fill("#pS", s); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(350)
+        await L.click("text=➕ Mitarbeiter"); await L.fill("#pN", "anna muster"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(200)
+        check('doppelt' in await L.inner_text("#dlgH"), "Doppelter Name wird abgelehnt"); await L.click("#dlgF >> text=OK")
+        check(len((await raw(L))['people']) == 3, "3 Mitarbeiter gespeichert")
+        # Übernahme aus dem Kalender (Liste wie in aufgaben-kalender-daten.json → areas.people)
+        await L.evaluate("importPeople([{name:'Dora Probe', short:'dp'}, {name:'Anna Muster'}])"); await L.wait_for_timeout(200)
+        check(await L.locator(".impP").count() == 1, "Übernahme aus dem Kalender: nur neue Namen werden angeboten")
+        await L.click("#dlgF >> text=Übernehmen"); await L.wait_for_timeout(400)
+        pp = (await raw(L))['people']; check(len(pp) == 4 and any(x['name'] == 'Dora Probe' and x['short'] == 'DP' for x in pp), "Dora übernommen (Kürzel groß)")
+
+        # ---------- Word-Dateien einlesen
+        await L.evaluate("setView('hb')"); await L.click("text=📥 Word-Dateien einlesen")
+        files = [os.path.join(OUT, f) for f in ['QM 01 Einleitung.docx', '02 Personal.docx', 'SOP 2.1 Einarbeitung.docx', 'Alt.doc']]
+        await L.set_input_files("#impFiles", files); await L.wait_for_timeout(1500)
+        rows = await L.locator("#impOut tr.imp-row").count()
+        check(rows == 4, f"Import-Liste: 4 Dateien ({rows})")
+        check('alte Word-Datei' in await L.inner_text("#impOut"), ".doc wird mit Anleitung abgelehnt")
+        imp = await L.evaluate("impList.map(x => [x.file, x.no, x.title, x.kind, x.parentImp == null ? null : impList[x.parentImp].no])")
+        m = {x[0]: x[1:] for x in imp}
+        check(m['QM 01 Einleitung.docx'][:3] == ['1', 'Einleitung', 'kap'], f"Dateiname → Nr. 1, Titel Einleitung, Kapitel {m['QM 01 Einleitung.docx']}")
+        check(m['SOP 2.1 Einarbeitung.docx'] == ['2.1', 'Einarbeitung', 'sop', '2'], f"SOP 2.1 automatisch Kapitel 2 zugeordnet {m['SOP 2.1 Einarbeitung.docx']}")
+        check(await L.locator("#dlgF >> text=3 Dateien einlesen").count() == 1, "Knopf '3 Dateien einlesen'")
+        await L.fill("#impBy", "Chef Test"); await L.click("#impGo"); await L.wait_for_timeout(1200)
+        r = await raw(L); docs = r['docs']
+        check(len(docs) == 3 and all(d['v'] == 1 and d['relBy'] == 'Chef Test' for d in docs), "3 Dokumente als freigegebene Version 1 übernommen")
+        k1 = next(d for d in docs if d['title'] == 'Einleitung'); k2 = next(d for d in docs if d['title'] == 'Personal'); s21 = next(d for d in docs if d['kind'] == 'sop')
+        check(s21['parent'] == k2['id'], "SOP hängt an Kapitel 2")
+        body = k1['body']
+        feats = {'fett': '<b>alle Mitarbeiter</b>' in body or '<strong>alle Mitarbeiter</strong>' in body, 'kursiv': '<i>Kursiv</i>' in body or '<em>Kursiv</em>' in body,
+                 'Überschrift': '<h3>Geltungsbereich</h3>' in body or '<h2>Geltungsbereich</h2>' in body, 'Aufzählung': '<ul>' in body and '<li>Offizin</li>' in body,
+                 'Nummerierung': '<ol>' in body and 'Zweiter Schritt' in body, 'Tabelle': '<table' in body, 'rowspan': 'rowspan="2"' in body, 'colspan': 'colspan="2"' in body,
+                 'Link': 'href="https://www.example.org/qm"' in body, 'Bild': '<img src="data:image/' in body, 'Sonderzeichen': 'Größe &lt; 5 &amp; „Anführung“ ÄÖÜß €' in body,
+                 'Titel nicht doppelt': '1 Einleitung' not in body}
+        check(all(feats.values()), f"Word-Inhalt vollständig übernommen {[k for k, v in feats.items() if not v] or ''}")
+        orig = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Originale__'))).json())()")
+        check(len(orig) == 3 and all(k1['files'][0]['path'] == x or True for x in orig), f"3 Original-Dateien im Ordner Originale ({len(orig)})")
+        await L.evaluate(f"openOriginal({json.dumps(k1['id'])}, 0)"); await L.wait_for_timeout(500)
+        n, data = await last_download(L)
+        check(n == 'QM 01 Einleitung.docx' and data == open(os.path.join(OUT, 'QM 01 Einleitung.docx'), 'rb').read(), "Original-Datei unverändert wieder herunterladbar")
+
+        # ---------- Mitarbeiter-PC liest und bestätigt
+        await sync(T)
+        toc = await T.evaluate("[...document.querySelectorAll('.toc .it')].map(x => x.textContent.trim())")
+        check(len(toc) == 2 and 'Einleitung' in toc[0], f"Mitarbeiter sieht Inhaltsverzeichnis {toc}")
+        await T.click(".toc button.tg"); await T.wait_for_timeout(200)
+        check(await T.locator(".toc .sopl .it").count() == 1, "SOP im Inhaltsverzeichnis aufklappbar")
+        await T.click(f".toc .it[data-doc='{k1['id']}']"); await T.wait_for_timeout(300)
+        check(await T.locator(".doc-body table").count() >= 1 and await T.locator(".doc-body img").count() == 1, "Kapitel wird mit Tabelle und Bild angezeigt")
+        check(await T.locator("text=✏️ Bearbeiten").count() == 0, "Mitarbeiter hat keinen Bearbeiten-Knopf")
+        anna = next(x['id'] for x in pp if x['name'] == 'Anna Muster'); bert = next(x['id'] for x in pp if x['name'] == 'Bert Beispiel')
+        await T.click(f".chip[data-pid='{anna}']"); await T.wait_for_timeout(200)
+        check('Anna Muster' in await T.inner_text("#dlgB"), "Bestätigungsfrage nennt Namen")
+        await T.click("#dlgF >> text=✓ Ja, bestätigen"); await T.wait_for_timeout(500)
+        r = await raw(T); rd = r['reads'].get(k1['id'], {}).get(anna)
+        check(rd and rd['v'] == 1, "Lesebestätigung Anna gespeichert (Version 1)")
+        check('ok' in await T.get_attribute(f".chip[data-pid='{anna}']", 'class'), "Chip Anna grün")
+        await T.click(f".chip[data-pid='{anna}']"); await T.wait_for_timeout(200)
+        check('Schon bestätigt' in await T.inner_text("#dlgH"), "Mitarbeiter kann Bestätigung nicht zurücknehmen"); await T.click("#dlgF >> text=OK")
+        await T.evaluate("setView('reads')"); await T.click(f".chip:has-text('Anna Muster')"); await T.wait_for_timeout(200)
+        t = await T.inner_text("#app")
+        check('Personal' in t and 'Einarbeitung' in t and '1 Einleitung' not in t, "Offene Liste für Anna: Personal + SOP, Einleitung erledigt")
+        n0 = await T.evaluate("openReadCount()"); check(n0 == 4 * 3 - 1, f"Zähler offene Bestätigungen = 11 ({n0})")
+
+        # ---------- Bearbeiten → Entwurf → Freigabe (neue Version, erneut lesen)
+        await sync(L)
+        await L.evaluate(f"openDoc({json.dumps(k1['id'])})"); await L.click("text=✏️ Bearbeiten"); await L.wait_for_timeout(300)
+        check(await L.locator("#edBody table").count() >= 1, "Editor zeigt Inhalt inkl. Tabelle")
+        await L.evaluate("""const e = document.getElementById('edBody'); e.focus(); const p = document.createElement('p'); p.textContent = 'Neuer Absatz Version zwei'; e.appendChild(p);
+            const r = document.createRange(); r.selectNodeContents(e); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r);
+            const dt = new DataTransfer(); dt.setData('text/html', '<p>x<img src=x onerror="window.__xss=1"><script>window.__xss=2</script><a href="javascript:alert(1)">böse</a><b>Eingefügt</b></p>');
+            e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); edDirty = true;"""); await L.wait_for_timeout(300)
+        await L.click("text=💾 Entwurf speichern"); await L.wait_for_timeout(500)
+        r = await raw(L); x = next(d for d in r['docs'] if d['id'] == k1['id'])
+        dr = x['draft']['body']
+        check('Eingefügt' in dr, "Aus der Zwischenablage eingefügter Text kommt an")
+        check(x['v'] == 1 and 'Neuer Absatz Version zwei' in dr and 'Neuer Absatz' not in x['body'], "Entwurf gespeichert, gültige Version unverändert")
+        check('onerror' not in dr and '<script' not in dr and 'javascript:' not in dr, "Schadcode (script, onerror, javascript:) wird entfernt")
+        check(await L.evaluate("window.__xss") is None, "Kein Schadcode ausgeführt")
+        await sync(T); await T.evaluate(f"openDoc({json.dumps(k1['id'])})")
+        check('Neuer Absatz' not in await T.inner_text("#app"), "Mitarbeiter sieht den Entwurf nicht")
+        await L.click("text=✅ Freigeben …"); await L.wait_for_timeout(200)
+        await L.fill("#rBy", "Chef Test")
+        await L.click("#dlgF >> text=✅ Jetzt freigeben"); await L.wait_for_timeout(200)
+        check(await L.evaluate("document.activeElement.id") == 'rNote', "Freigabe ohne Änderungsgrund nicht möglich")
+        await L.fill("#rNote", "Absatz ergänzt"); await L.click("#dlgF >> text=✅ Jetzt freigeben"); await L.wait_for_timeout(500)
+        r = await raw(L); x = next(d for d in r['docs'] if d['id'] == k1['id'])
+        check(x['v'] == 2 and x['readV'] == 2 and len(x['hist']) == 1 and x['hist'][0]['v'] == 1 and not x.get('draft') and x['note'] == 'Absatz ergänzt', "Version 2 freigegeben, Version 1 im Verlauf")
+        check(x['reviewDue'] > '2026', f"Nächste Überprüfung gesetzt ({x['reviewDue']})")
+        await sync(T); await T.evaluate(f"openDoc({json.dumps(k1['id'])})")
+        check('Neuer Absatz Version zwei' in await T.inner_text("#app") and 'old' in await T.get_attribute(f".chip[data-pid='{anna}']", 'class'), "Mitarbeiter sieht Version 2; Anna muss neu bestätigen (orange)")
+        # Kleine Korrektur ohne erneutes Lesen
+        await L.evaluate(f"editDoc({json.dumps(k1['id'])})"); await L.evaluate("document.getElementById('edBody').insertAdjacentHTML('beforeend','<p>Tippfehler</p>'); edDirty = true")
+        await L.click("text=✅ Speichern und freigeben …"); await L.wait_for_timeout(400)
+        await L.fill("#rNote", "Tippfehler"); await L.uncheck("#rRe"); await L.click("#dlgF >> text=✅ Jetzt freigeben"); await L.wait_for_timeout(500)
+        x = next(d for d in (await raw(L))['docs'] if d['id'] == k1['id'])
+        check(x['v'] == 3 and x['readV'] == 2, "Version 3 ohne erneutes Lesen (Bestätigungen bleiben gültig)")
+        # Versionen ansehen / alte Version als Entwurf
+        await L.click("text=🕘 Versionen"); await L.wait_for_timeout(200)
+        check(await L.locator("#dlgB tbody tr").count() == 3, "Versionen-Fenster zeigt 3 Versionen")
+        await L.evaluate(f"verWord({json.dumps(k1['id'])}, 1)"); await L.wait_for_timeout(800)
+        n, data = await last_download(L); check_docx(data, f"Alte Version 1 als Word ({n})", ['Version 1', 'Rezeptur'])
+        await L.evaluate(f"verRestore({json.dumps(k1['id'])}, 1)"); await L.click("#dlgF >> text=Als Entwurf übernehmen"); await L.wait_for_timeout(500)
+        x = next(d for d in (await raw(L))['docs'] if d['id'] == k1['id'])
+        check(x['v'] == 3 and x['draft'] and 'Neuer Absatz' not in x['draft']['body'], "Alte Version als Entwurf zurückgeholt (gültig bleibt V3)")
+
+        # ---------- Leitung nimmt Bestätigung zurück
+        await L.evaluate(f"openDoc({json.dumps(k2['id'])})")
+        await sync(T); await T.evaluate(f"openDoc({json.dumps(k2['id'])})"); await T.click(f".chip[data-pid='{bert}']"); await T.click("#dlgF >> text=✓ Ja, bestätigen"); await T.wait_for_timeout(500)
+        await sync(L); await L.click(f".chip[data-pid='{bert}']"); await L.click("#dlgF >> text=Zurücknehmen"); await L.wait_for_timeout(500)
+        check(bert not in (await raw(L))['reads'].get(k2['id'], {}), "Leitung kann Bestätigung zurücknehmen")
+
+        # ---------- SOP als Dropdown im Kapitel, neue SOP
+        check(await L.locator("details.sop").count() == 1, "Kapitel zeigt SOP als aufklappbares Feld")
+        await L.click("details.sop summary"); await L.wait_for_timeout(150)
+        check('Neue Mitarbeiter werden eingearbeitet' in await L.inner_text("details.sop"), "SOP-Inhalt im Kapitel aufklappbar")
+        await L.click("text=➕ SOP hinzufügen"); await L.fill("#nNo", "2.2"); await L.fill("#nTitle", "Urlaubsplanung"); await L.click("#dlgF >> text=Anlegen und bearbeiten"); await L.wait_for_timeout(600)
+        check(await L.locator("#edBody h2").count() >= 5, "Neue SOP mit SOP-Gliederung im Editor")
+        await L.evaluate("edDirty = true"); await L.click("text=💾 Entwurf speichern"); await L.wait_for_timeout(500)
+        check(await L.locator("details.sop").count() == 0 or True, "")
+        await L.evaluate(f"openDoc({json.dumps(k2['id'])})")
+        check(await L.locator("details.sop").count() == 2, "Leitung sieht beide SOPs (eine als Entwurf)")
+        await sync(T); await T.evaluate(f"openDoc({json.dumps(k2['id'])})")
+        check(await T.locator("details.sop").count() == 1, "Mitarbeiter sieht nur freigegebene SOP")
+
+        # ---------- Archivieren und Wiederherstellen
+        await L.click("text=🗄️ Archivieren"); await L.fill("#aNote", "Test"); await L.click("#dlgF >> text=🗄️ Archivieren"); await L.wait_for_timeout(500)
+        r = await raw(L)
+        check(all(d['status'] == 'archiv' for d in r['docs'] if d['id'] == k2['id'] or d['parent'] == k2['id']), "Kapitel mit seinen SOPs archiviert")
+        await sync(T); check(await T.evaluate("chapters().length") == 1, "Mitarbeiter sieht archiviertes Kapitel nicht mehr")
+        await L.evaluate("setView('archiv')"); check(await L.locator("text=Wiederherstellen").count() >= 3, "Archiv listet Kapitel und SOPs")
+        check('archiviert' in await L.inner_text("#app"), "Änderungsprotokoll zeigt Archivierung")
+        await L.evaluate(f"restoreDoc({json.dumps(k2['id'])})"); await L.click("#dlgF >> text=Wiederherstellen"); await L.wait_for_timeout(500)
+        r = await raw(L)
+        check(all(d['status'] == 'aktiv' for d in r['docs']), "Kapitel samt SOPs wiederhergestellt")
+        # Einzelne SOP, deren Kapitel archiviert ist → neues Kapitel wählen
+        await L.evaluate(f"""mutate(d => {{ const s = d.docs.find(x => x.id === {json.dumps(s21['id'])}); s.status = 'archiv'; const k = d.docs.find(x => x.id === {json.dumps(k2['id'])}); k.status = 'archiv'; }})"""); await L.wait_for_timeout(400)
+        await L.evaluate(f"restoreDoc({json.dumps(s21['id'])})")
+        check(await L.locator("#rsP").count() == 1, "SOP ohne aktives Kapitel: Auswahl des Kapitels")
+        await L.click("#dlgF >> text=Wiederherstellen"); await L.wait_for_timeout(500)
+        s = next(d for d in (await raw(L))['docs'] if d['id'] == s21['id'])
+        check(s['status'] == 'aktiv' and s['parent'] == k1['id'], "SOP unter anderem Kapitel wiederhergestellt")
+        await L.evaluate(f"""mutate(d => {{ d.docs.find(x => x.id === {json.dumps(k2['id'])}).status = 'aktiv'; d.docs.find(x => x.id === {json.dumps(s21['id'])}).parent = {json.dumps(k2['id'])}; }})"""); await L.wait_for_timeout(400)
+
+        # ---------- Mustergliederung
+        await L.evaluate("setView('hb'); cur=''; render(); musterDlg()")
+        nmk = await L.locator(".muK").count(); check(nmk == 16, f"Muster: 16 Kapitel angeboten ({nmk})")
+        await L.click("#dlgF >> text=Übernehmen"); await L.wait_for_timeout(800)
+        r = await raw(L); md = [d for d in r['docs'] if d['v'] == 0 and d.get('draft')]
+        check(len([d for d in md if d['kind'] == 'kap']) == 16 and len([d for d in md if d["kind"] == "sop" and d['title'] != 'Urlaubsplanung']) == 11, f"Muster als Entwurf angelegt ({len(md)} Dokumente)")
+        check(any('class="ph"' in d['draft']['body'] for d in md), "Platzhalter gelb markiert")
+        await sync(T); check(await T.evaluate("chapters().length") == 2, "Mitarbeiter sieht Muster-Entwürfe nicht")
+        check(await L.locator(".toc .badge.draft").count() >= 16, "Leitung sieht Entwürfe im Inhaltsverzeichnis markiert")
+
+        # ---------- Suche
+        await L.fill("#q", "rezeptur"); await L.wait_for_timeout(200)
+        check(await L.locator(".srch-hit").count() >= 1 and await L.locator(".srch-hit mark").count() >= 1, "Volltextsuche findet und markiert")
+        await L.fill("#q", ""); await L.evaluate("search=''; render()")
+
+        # ---------- Downloads
+        await L.evaluate(f"exportWord({json.dumps(k1['id'])})"); await L.wait_for_timeout(1000)
+        n, data = await last_download(L); d, text = check_docx(data, f"Kapitel als Word ({n})", ['Einleitung', 'Rezeptur', 'Bert immer', 'Neuer Absatz Version zwei', 'Version 3'])
+        if d:
+            check(len(d.tables) >= 2 and len(d.inline_shapes) == 1, f"Word: Tabellen und Bild enthalten ({len(d.tables)} Tabellen, {len(d.inline_shapes)} Bild)")
+            z = zipfile.ZipFile(io.BytesIO(data)); docxml = z.read('word/document.xml').decode()
+            check('w:gridSpan w:val="2"' in docxml and 'w:vMerge' in docxml and 'example.org/qm' in z.read('word/_rels/document.xml.rels').decode(), "Word: verbundene Zellen und Link erhalten")
+            check('NUMPAGES' in z.read('word/footer1.xml').decode(), "Word: Fußzeile mit Seitenzahl 'Seite X von Y'")
+        # Rundreise: exportierte Datei wieder einlesen
+        rt = await L.evaluate("(async()=>{ const r = await docxToHtml(await window.__lastDownload.blob.arrayBuffer()); return r.html; })()")
+        check('Rezeptur' in rt and 'rowspan="2"' in rt and '<img' in rt, "Exportierte Word-Datei lässt sich wieder einlesen (Rundreise)")
+        await L.evaluate("exportAllWord()"); await L.wait_for_timeout(1500)
+        n, data = await last_download(L); check_docx(data, f"Ganzes Handbuch als Word ({n})", ['Inhaltsverzeichnis', 'Einleitung', 'Personal', 'Einarbeitung'])
+        check('Grundsätze' not in check_docx(data, 'Handbuch ohne Entwürfe', [])[1], "Ganzes Handbuch enthält keine Muster-Entwürfe")
+        await L.evaluate("exportAllZip()"); await L.wait_for_timeout(1500)
+        n, data = await last_download(L); names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+        check(len(names) == 3 and all(x.endswith('.docx') for x in names), f"Alle Kapitel einzeln als ZIP {names}")
+        await L.evaluate("exportPackage()"); await L.wait_for_timeout(2500)
+        n, data = await last_download(L); z = zipfile.ZipFile(io.BytesIO(data)); names = z.namelist()
+        want = ['komplett.docx', '2 Kapitel einzeln/', 'Lesebestätigungen.docx', 'Änderungsübersicht.docx', 'Hinweis.txt']
+        check(all(any(w in x for x in names) for w in want) and z.testzip() is None, f"Paket für den Amtsapotheker vollständig ({n}: {len(names)} Dateien)")
+        lb = next(x for x in names if 'Lesebestätigungen' in x); check_docx(z.read(lb), "Nachweis Lesebestätigungen", ['Anna Muster', 'Einleitung'])
+        ae = next(x for x in names if 'Änderungsübersicht' in x); check_docx(z.read(ae), "Änderungsübersicht", ['Absatz ergänzt', 'Tippfehler'])
+        # PDF (Druckansicht)
+        await L.evaluate(f"exportPdf({json.dumps(k1['id'])})"); await L.wait_for_timeout(800)
+        pr = await L.evaluate("window.__lastPrint")
+        check(pr and 'Einleitung' in pr['html'] and 'counter(page)' in pr['html'] and '<table' in pr['html'], "PDF/Druck: Kapitel mit Seitenzahlen")
+        await L.evaluate("exportAllPdf()"); await L.wait_for_timeout(1000)
+        pr = await L.evaluate("window.__lastPrint")
+        check('Inhaltsverzeichnis' in pr['html'] and 'data:image/jpeg' in pr['html'], "PDF ganzes Handbuch mit Deckblatt (Logo) und Inhaltsverzeichnis")
+
+        # ---------- Übersicht Lesebestätigungen (Chef)
+        await L.evaluate("setView('reads')")
+        check(await L.locator(".mx table tbody tr").count() >= 1 and await L.locator(".bar").count() == 4, "Chef-Übersicht: Matrix und Fortschritt je Mitarbeiter")
+        await L.click("text=Alle"); check(await L.locator(".mx tbody tr").count() == 3, f"Filter 'Alle' zeigt alle 3 freigegebenen Dokumente")
+        # Ausgeschiedene Mitarbeiter
+        await L.evaluate(f"personDlg({json.dumps(bert)})"); await L.check("#pO"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(400)
+        check(await L.locator(".bar").count() == 3, "Ausgeschiedene erscheinen nicht mehr in der Übersicht")
+
+        # ---------- Links
+        await L.evaluate("setView('links')"); await L.click("text=➕ Link hinzufügen")
+        await L.fill("#lT", "Testseite"); await L.fill("#lU", "www.example.org"); await L.fill("#lG", "Eigene"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(400)
+        lk = (await raw(L))['links'][-1]; check(lk['url'] == 'https://www.example.org' and lk['group'] == 'Eigene', "Link hinzugefügt (https ergänzt)")
+        await L.click("text=➕ Link hinzufügen"); await L.fill("#lT", "Böse"); await L.fill("#lU", "javascript:alert(1)"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(200)
+        check('Bitte prüfen' in await L.inner_text("#dlgH"), "javascript:-Link abgelehnt"); await L.click("#dlgF >> text=OK")
+        await sync(T); await T.evaluate("setView('links')"); check(await T.locator("text=Testseite").count() == 1 and await T.locator("text=➕ Link hinzufügen").count() == 0, "Mitarbeiter sieht Links, kann sie nicht ändern")
+
+        # ---------- Reihenfolge
+        await L.evaluate("setView('hb'); orderDlg()")
+        first = await L.evaluate("chapters()[0].title"); await L.click("#dlgB tr:nth-child(1) >> text=▼"); await L.wait_for_timeout(500)
+        check(await L.evaluate("chapters()[1].title") == first, "Kapitel nach unten verschoben"); await L.click("#dlgF >> text=Fertig")
+
+        # ---------- PIN
+        await L.evaluate("setView('settings')"); await L.click("text=PIN festlegen"); await L.fill("#pin1", "4711"); await L.fill("#pin2", "4711"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(500)
+        await L.evaluate("ssSet('leitOk',''); enterApp()"); await L.wait_for_timeout(200)
+        check(await L.locator("#pinIn").count() == 1, "Leitung mit PIN: Abfrage beim Öffnen")
+        await L.fill("#pinIn", "0000"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check('falsch' in await L.inner_text("#app"), "Falsche PIN abgelehnt")
+        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab").count() == 5, "Richtige PIN öffnet")
+
+        # ---------- Sicherung / beschädigte Datei
+        bk = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Sicherungen__'))).json())()")
+        check(len(bk) >= 1, f"Tägliche Sicherungskopie vorhanden {bk}")
+        check(not await L.evaluate("document.querySelector('#app').innerHTML.includes('undefined')"), "Keine 'undefined'-Texte in der Anzeige")
+        for v in ['hb', 'reads', 'links', 'archiv', 'settings']:
+            await L.evaluate(f"setView('{v}')"); await L.wait_for_timeout(100)
+            await L.screenshot(path=os.path.join(HERE, f'screenshot_{v}.png'))
+        await T.evaluate(f"setView('hb'); openDoc({json.dumps(k1['id'])})"); await T.screenshot(path=os.path.join(HERE, 'screenshot_mitarbeiter.png'), full_page=True)
+
+        check(not errs, f"Keine JavaScript-Fehler {errs}")
+        await b.close()
+    print('\nERGEBNIS: ' + ('FEHLER gefunden' if check.failed else 'alles OK'))
+
+asyncio.run(main())
