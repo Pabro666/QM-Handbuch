@@ -31,6 +31,9 @@
   abschaltbar (`settings.varchOff = 1`, Einführungsphase). Klappt die Kopie nicht, wird **nichts** freigegeben.
 - Installierbar als App (manifest.json, sw.js, Cache `luisen-qm`; Knopf oben und unter Einstellungen).
 - Word-Nummerierung wird wie in Word gezählt: Gliederungslisten („1.“, „4.1.“) als Text-Nummer, einfache Listen als `<ol start>`.
+- Word-Import (1.2): Inhaltsverzeichnisse (Formatvorlage „TOC n“/„Verzeichnis n“ oder Feld `TOC`) werden weggelassen (nicht bei offenem Feld);
+  Textfelder (`txbxContent`, bei `mc:AlternateContent` nur eine Form) werden als umrandeter Kasten (1-Zellen-Tabelle) übernommen;
+  Wingdings/Symbol-Zeichen werden in Unicode umgesetzt (`symChar`). Linien/Pfeile aus Zeichnungen werden nicht übernommen (Hinweis).
 - Word lesen: eigener ZIP-Leser (`DecompressionStream('deflate-raw')`) + OOXML → HTML (`docxToHtml`). Word schreiben: eigener ZIP-Schreiber + OOXML (`buildDocx`),
   Reihenfolge der XML-Elemente nach Schema beachten (rPr: rStyle, b, i, strike, highlight, u, vertAlign; pPr: pStyle, keepNext, pBdr, spacing, ind, jc).
 - PDF: Druckfenster (verstecktes iframe, `@page` mit Seitenzahlen) → „Als PDF speichern“.

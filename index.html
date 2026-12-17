@@ -211,7 +211,7 @@ if (location.protocol !== 'file:' && window.isSecureContext) document.write('<li
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -616,6 +616,19 @@ const IMG_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif:
 function kids(el, name){ const r = []; if (el) for (const c of el.childNodes) if (c.nodeType === 1 && (!name || c.localName === name)) r.push(c); return r; }
 function kid(el, name){ if (el) for (const c of el.childNodes) if (c.nodeType === 1 && c.localName === name) return c; return null; }
 function desc(el, name){ return el ? [...el.getElementsByTagName('*')].filter(x => x.localName === name) : []; }
+/* Zeichen aus den Schriften Wingdings / Symbol → normale Unicode-Zeichen (sonst leere Kästchen) */
+const WINGDINGS = { 0x20: ' ', 0x46: '☞', 0x4a: '☺', 0x4b: '😐', 0x4c: '☹', 0x6c: '●', 0x6e: '■', 0x6f: '□', 0x70: '◻', 0x71: '❑', 0x72: '❒', 0x75: '◆', 0x76: '❖', 0x77: '⬥', 0x9f: '•', 0xa7: '▪', 0xa8: '◻', 0xd8: '➢', 0xe0: '➔', 0xe8: '➔', 0xf0: '⇨', 0xfb: '✗', 0xfc: '✓', 0xfd: '☒', 0xfe: '☑' };
+const SYMBOLF = { 0x20: ' ', 0xb7: '•', 0xae: '→', 0xac: '←', 0xde: '⇒', 0xdb: '⇔', 0xb3: '≥', 0xa3: '≤', 0xb1: '±', 0xb0: '°', 0xd7: '×', 0x6d: 'μ', 0x61: 'α', 0x62: 'β', 0x44: 'Δ', 0xa5: '∞', 0xb9: '≠', 0xbb: '≈' };
+function symChar(code, font){
+  font = (font || '').toLowerCase(); const c = code >= 0xf000 && code <= 0xf0ff ? code - 0xf000 : code;
+  const map = font.startsWith('wingdings') ? WINGDINGS : font === 'symbol' ? SYMBOLF : null;
+  if (map) return map[c] || (code >= 0xf000 ? '•' : String.fromCharCode(code));
+  return code >= 0xf000 && code <= 0xf0ff ? (WINGDINGS[c] || '•') : String.fromCharCode(code);
+}
+function fixSymText(t, font){
+  const f = (font || '').toLowerCase(), sym = f.startsWith('wingdings') || f === 'symbol';
+  return sym || /[\uf000-\uf0ff]/.test(t) ? Array.from(t, ch => { const k = ch.codePointAt(0); return sym || (k >= 0xf000 && k <= 0xf0ff) ? symChar(k, font) : ch; }).join('') : t;
+}
 function wv(el, a){ if (!el) return null; a = a || 'val'; for (const at of el.attributes) if (at.localName === a) return at.value; return null; }
 function onOff(el){ if (!el) return false; const v = wv(el); return v == null || !/^(0|false|off|none)$/i.test(v); }
 function bytesToB64(u8){ let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -724,28 +737,38 @@ async function docxToHtml(buf){
       const rp = kid(r, 'rPr');
       const f = { b: onOff(kid(rp, 'b')), i: onOff(kid(rp, 'i')), u: kid(rp, 'u') ? (wv(kid(rp, 'u')) || 'single') !== 'none' : false, s: onOff(kid(rp, 'strike')), va: wv(kid(rp, 'vertAlign')) };
       if (onOff(kid(rp, 'vanish'))) return;
+      const rf = kid(rp, 'rFonts'), font = rf ? (wv(rf, 'ascii') || wv(rf, 'hAnsi') || '') : '';
       const top = fld[fld.length - 1];
       const link = href || (top && top.sep && top.href) || null;
-      for (const c of r.childNodes) {
+      const runKids = async (r) => { for (const c of r.childNodes) {
         if (c.nodeType !== 1) continue;
         const n = c.localName;
         if (n === 'fldChar') { const t = wv(c, 'fldCharType'); if (t === 'begin') fld.push({ instr: '', sep: false }); else if (t === 'separate' && top) { top.sep = true; const m = top.instr.match(/HYPERLINK\s+"([^"]+)"/i); if (m) top.href = m[1]; } else if (t === 'end') fld.pop(); continue; }
         if (n === 'instrText') { if (top) top.instr += c.textContent; continue; }
         if (top && !top.sep) continue;                       // Feld-Befehle nicht anzeigen
-        if (n === 't') segs.push({ t: c.textContent, ...f, href: link });
+        if (n === 't') segs.push({ t: fixSymText(c.textContent, font), ...f, href: link });
         else if (n === 'tab' || n === 'ptab') segs.push({ t: '\u00a0\u00a0\u00a0\u00a0', ...f, href: link });
         else if (n === 'br' || n === 'cr') { if (wv(c, 'type') !== 'page') segs.push({ br: 1 }); }
         else if (n === 'noBreakHyphen') segs.push({ t: '-', ...f, href: link });
-        else if (n === 'sym') segs.push({ t: '•', ...f });
+        else if (n === 'sym') segs.push({ t: symChar(parseInt(wv(c, 'char') || 'f0b7', 16) || 0xf0b7, wv(c, 'font')), ...f });
+        else if (n === 'AlternateContent') {   // neue + alte Form desselben Objekts: nur eine davon nehmen
+          const ch = kid(c, 'Choice') || kid(c, 'Fallback');
+          if (ch) { const fake = { childNodes: ch.childNodes }; await runKids(fake); }
+        }
         else if (n === 'drawing' || n === 'pict' || n === 'object') {
+          const tb = desc(c, 'txbxContent')[0];
+          if (tb) { segs.push({ box: tb }); continue; }   // Textfeld: Inhalt wird als eigener Kasten übernommen
           const blip = desc(c, 'blip')[0] || desc(c, 'imagedata')[0];
           const rid = blip ? (wv(blip, 'embed') || wv(blip, 'id')) : null;
           const src = rid ? await image(rid) : null;
           const ext = desc(c, 'extent')[0], w = ext ? Math.round(+wv(ext, 'cx') / 9525) : 0;
           if (src) segs.push({ img: src, w: w > 0 && w < 2000 ? w : 0 });
-          else if (n !== 'object' && src !== '') warn.add('Ein Bild oder eine Zeichnung konnte nicht übernommen werden. Die Original-Datei bleibt gespeichert.');
+          else if (n !== 'object' && src !== '') warn.add(desc(c, 'wsp').length || desc(c, 'shape').length || desc(c, 'line').length
+            ? 'Linien und Pfeile aus Zeichnungen (z. B. Ablaufdiagramme) werden nicht übernommen – die Texte der Kästen schon. Die Original-Datei bleibt gespeichert.'
+            : 'Ein Bild oder eine Zeichnung konnte nicht übernommen werden. Die Original-Datei bleibt gespeichert.');
         }
-      }
+      } };
+      await runKids(r);
     };
     const walkIn = async (el, href) => {
       for (const c of el.childNodes) {
@@ -757,6 +780,7 @@ async function docxToHtml(buf){
           if (n === 'fldSimple') { const m = (wv(c, 'instr') || '').match(/HYPERLINK\s+"([^"]+)"/i); await walkIn(c, m ? m[1] : href); } else await walkIn(c, href);
         }
         else if (n === 'sdt') await walkIn(kid(c, 'sdtContent') || c, href);
+        else if (n === 'AlternateContent') { const ch = kid(c, 'Choice') || kid(c, 'Fallback'); if (ch) await walkIn(ch, href); }
         else if (n === 'oMath' || n === 'oMathPara') segs.push({ t: c.textContent });
       }
     };
@@ -787,10 +811,21 @@ async function docxToHtml(buf){
     const items = [];
     const collect = el => { for (const c of kids(el)) { if (c.localName === 'sdt') collect(kid(c, 'sdtContent') || c); else if (c.localName === 'customXml') collect(c); else items.push(c); } };
     collect(container);
+    let boxes = '';   // Textfelder des vorigen Absatzes: als umrandeter Kasten danach
+    const flushBoxes = () => { if (boxes) { closeAll(); html += boxes; boxes = ''; } };
     for (const el of items) {
+      flushBoxes();
       if (el.localName === 'p') {
         const ppr = kid(el, 'pPr'), sid = wv(kid(ppr, 'pStyle'));
-        const inner = segHtml(await inline(el)).replace(/^(\s|&nbsp;|\u00a0)+$/, '');
+        // Word-Inhaltsverzeichnis (Seitenzahlen stimmen im Programm nicht; das Programm hat eine eigene Gliederung) weglassen
+        const sname = (sty[sid] || {}).name || '';
+        if (/^(toc|verzeichnis|inhaltsverzeichnis) ?\d$/.test(sname) || tocParas.has(el)) {
+          closeAll(); html = html.replace(/<(h[1-4]|p)[^>]*>(<b>)?\s*inhalt(sverzeichnis)?:?\s*(<\/b>)?<\/\1>$/i, ''); continue;
+        }
+        if (sname === 'toc heading' || sname === 'inhaltsverzeichnisüberschrift') continue;
+        const sg = await inline(el);
+        for (const b of sg.filter(x => x.box)) { const bh = await blocks(b.box); if (bh.replace(/<[^>]+>|&nbsp;|\s/g, '')) boxes += `<table><tbody><tr><td>${bh}</td></tr></tbody></table>`; }
+        const inner = segHtml(sg.filter(x => !x.box)).replace(/^(\s|&nbsp;|\u00a0)+$/, '');
         const li = listInfo(ppr, sid), hl = headLevel(sid);
         const jc = wv(kid(ppr, 'jc')), al = jc === 'center' ? ' style="text-align:center"' : (jc === 'right' || jc === 'end') ? ' style="text-align:right"' : '';
         if (li && li.tag === 'ol' && !inner) continue;           // leere Nummern zählt Word nicht mit
@@ -818,7 +853,7 @@ async function docxToHtml(buf){
         closeAll(); html += await table(el);
       }
     }
-    closeAll();
+    flushBoxes(); closeAll();
     return html;
   };
   const table = async (tbl) => {
@@ -850,8 +885,19 @@ async function docxToHtml(buf){
     return h + '</tbody></table>';
   };
   const body = desc(doc, 'body')[0];
+  // Absätze innerhalb eines Word-Feldes „TOC“ (Inhaltsverzeichnis, auch ohne Verzeichnis-Formatvorlage) finden
+  const tocParas = new Set(); { const fs = [];
+    for (const p of desc(body, 'p')) {
+      let inToc = fs.some(f => f.toc);
+      for (const e of p.getElementsByTagName('*')) {
+        if (e.localName === 'fldChar') { const t = wv(e, 'fldCharType'); if (t === 'begin') fs.push({ instr: '', toc: false }); else if (t === 'end') fs.pop(); }
+        else if (e.localName === 'instrText' && fs.length) { const f = fs[fs.length - 1]; f.instr += e.textContent; if (/^\s*TOC\b/.test(f.instr)) { f.toc = true; inToc = true; } }
+      }
+      if (inToc) tocParas.add(p);
+    }
+    // Sicherheit: nie geschlossenes Feld oder ungewöhnlich lange Einträge → nichts weglassen
+    if (fs.some(f => f.toc) || [...tocParas].some(p => p.textContent.length > 300)) tocParas.clear(); }
   const html = sanitizeHtml(await blocks(body));
-  if (desc(body, 'txbxContent').length) warn.add('Die Datei enthält Textfelder. Deren Inhalt wird nicht übernommen – bitte prüfen. Die Original-Datei bleibt gespeichert.');
   return { html, warnings: [...warn] };
 }
 /* Dateiname „03 Personal und Schulung.docx“ → Nr. 3, Titel „Personal und Schulung“ */

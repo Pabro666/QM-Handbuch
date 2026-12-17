@@ -74,6 +74,27 @@ def impfung():
     numbered(d, 90, 1, 'Beschaffung', True); numbered(d, 90, 0, 'Material', True)
     numbered(d, 91, 0, 'Handschuhe'); numbered(d, 91, 0, 'Tupfer'); d.add_paragraph('Zusätzlich:'); numbered(d, 91, 0, 'Notfallplan')
     d.save(os.path.join(OUT, 'C_8_Impfung_Grippe.docx'))
+    # Word-Inhaltsverzeichnis, Textfeld (neue + alte Form) und Wingdings-Zeichen
+    from docx.enum.style import WD_STYLE_TYPE
+    from docx.oxml import parse_xml
+    d = Document(); d.add_paragraph('Inhalt').runs[0].bold = True
+    st = d.styles.add_style('toc 1', WD_STYLE_TYPE.PARAGRAPH)
+    for t in ['1. Ablauf\t2', '2. Abrechnung\t3']: d.add_paragraph(t, style=st)
+    d.add_heading('1. Ablauf', 1)
+    # Inhaltsverzeichnis als Word-Feld „TOC“ ohne Verzeichnis-Formatvorlage (so liefern es umgewandelte alte .doc-Dateien)
+    d.add_paragraph('Inhaltsverzeichnis')
+    def fc(p, t):
+        r = OxmlElement('w:r'); e = OxmlElement('w:fldChar'); e.set(qn('w:fldCharType'), t); r.append(e); p._p.append(r)
+    p = d.add_paragraph(); fc(p, 'begin'); r = OxmlElement('w:r'); it = OxmlElement('w:instrText'); it.text = ' TOC \\o "1-3" \\h '; r.append(it); p._p.append(r); fc(p, 'separate'); p.add_run('Feldeintrag Gegenstand\t4')
+    p = d.add_paragraph('Feldeintrag Geltungsbereich\t5'); fc(p, 'end')
+    p = d.add_paragraph(); r = p.add_run('\uf0d8'); rf = OxmlElement('w:rFonts'); rf.set(qn('w:ascii'), 'Wingdings'); rf.set(qn('w:hAnsi'), 'Wingdings'); r._r.get_or_add_rPr().append(rf); p.add_run(' Gerät prüfen ')
+    sym = OxmlElement('w:sym'); sym.set(qn('w:font'), 'Wingdings'); sym.set(qn('w:char'), 'F0FC'); r2 = OxmlElement('w:r'); r2.append(sym); p._p.append(r2)
+    W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:v="urn:schemas-microsoft-com:vml"'
+    box = '<w:txbxContent><w:p><w:r><w:t>Kasten Rezeptannahme</w:t></w:r></w:p></w:txbxContent>'
+    p = d.add_paragraph('Vor dem Kasten.')
+    p._p.append(parse_xml(f'<w:r {W}><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:wsp><wps:txbx>{box}</wps:txbx></wps:wsp></w:drawing></mc:Choice><mc:Fallback><w:pict><v:shape><v:textbox>{box}</v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>'))
+    d.add_paragraph('Nach dem Kasten.')
+    d.save(os.path.join(OUT, 'C_11_Textfelder.docx'))
 
 kap1(); kap2(); sop21(); letters()
 open(os.path.join(OUT, 'Alt.doc'), 'wb').write(b'\xd0\xcf\x11\xe0 alt')

@@ -279,6 +279,11 @@ async def main():
         check('Inhalt:' not in a1['body'] and 'A 1.1 Vorwort' in a1['body'] and 'Leitsprüche' in a1['body'] and 'Gemeinsam sind wir stark – Seite 2' in a1['body'] and a1['body'].count('A 1.1') == 1, "Kleines 'Inhalt:'-Verzeichnis mit Seitenzahlen entfernt, Text vollständig")
         c8 = next(d for d in r['docs'] if d['no'] == 'C 8')['body']
         check(all(x in c8 for x in ['<b>1.</b>&nbsp;&nbsp;<b>Gegenstand', '<b>2.</b>&nbsp;&nbsp;<b>Geltungsbereich', '<b>3.</b>&nbsp;&nbsp;<b>Impfstoffe', '<b>3.1.</b>&nbsp;&nbsp;<b>Impfstoffklassen', '<b>3.2.</b>&nbsp;&nbsp;<b>Beschaffung', '<b>4.</b>&nbsp;&nbsp;<b>Material', '<ol start="3"><li>Notfallplan']) and c8.count('<ol') == 2, f"Nummerierung wie in Word weitergezählt (1., 2., 3., 3.1., 4. / Liste fortgesetzt) {c8[:900]}")
+        tf = await L.evaluate("""(async()=>{ const r = await fetch('/tests/out/C_11_Textfelder.docx'); return await docxToHtml(await r.arrayBuffer()); })()""")
+        h = tf['html']
+        check('Inhalt' not in h and 'Feldeintrag' not in h and '\t2' not in h and 'Abrechnung' not in h and '1. Ablauf' in h, f"Word-Inhaltsverzeichnis mit Seitenzahlen weggelassen {h[:300]}")
+        check('➢ Gerät prüfen ✓' in h, f"Wingdings-Zeichen als Pfeil/Häkchen {h[:400]}")
+        check(h.count('Kasten Rezeptannahme') == 1 and h.index('Vor dem Kasten') < h.index('Kasten Rezeptannahme') < h.index('Nach dem Kasten') and '<table><tbody><tr><td><p>Kasten Rezeptannahme' in h and not tf['warnings'], f"Textfeld genau einmal als Kasten übernommen {h} {tf['warnings']}")
         nx = await L.evaluate("""(async()=>{ const blob = await buildDocx([{title:'X', html:'<ol><li>a</li></ol><p>z</p><ol start="3"><li>c</li></ol>'}], {}); const z = await unzip(await blob.arrayBuffer()); return await z.text('word/numbering.xml'); })()""")
         check('<w:lvlOverride w:ilvl="0"><w:startOverride w:val="3"/>' in nx, "Word-Export: fortgesetzte Liste beginnt bei 3")
         order = await L.evaluate("chapters().map(c => c.no)")
