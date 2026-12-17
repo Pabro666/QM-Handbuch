@@ -1,0 +1,1328 @@
+[
+  {
+    "id": "org",
+    "title": "Organisation und Leitung",
+    "items": [
+      {
+        "id": "org1",
+        "q": "Ist die Betriebserlaubnis vorhanden und entspricht sie dem aktuellen Stand (Leitung, Räume, Filialen)?",
+        "ref": "§ 1 ApoG",
+        "hint": "Erlaubnisurkunde und Änderungsanzeigen prüfen"
+      },
+      {
+        "id": "org2",
+        "q": "Leitet die Apothekenleitung die Apotheke persönlich und ist ihre Erreichbarkeit geregelt?",
+        "ref": "§ 2 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "org3",
+        "q": "Ist die Vertretung der Leitung schriftlich geregelt und nur durch dazu berechtigte Personen vorgesehen?",
+        "ref": "§ 2 ApBetrO",
+        "hint": "Vertretungszeiten und -personen dokumentiert?"
+      },
+      {
+        "id": "org4",
+        "q": "Werden Vertretungszeiten erfasst und die zulässige Höchstdauer eingehalten?",
+        "ref": "§ 2 ApBetrO",
+        "hint": "Novelle 2026 beachten"
+      },
+      {
+        "id": "org5",
+        "q": "Liegt ein aktuelles Organigramm mit Zuständigkeiten vor?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "org6",
+        "q": "Sind Befugnisse und Aufgaben aller Mitarbeitenden schriftlich festgelegt und unterschrieben?",
+        "ref": "§ 3 ApBetrO",
+        "hint": "BAK-Formblatt Befugnisse"
+      },
+      {
+        "id": "org7",
+        "q": "Sind Änderungen (Leitung, Räume, Öffnungszeiten, Tätigkeiten) der Behörde fristgerecht angezeigt worden?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "org8",
+        "q": "Sind Verträge mit Dienstleistern (Großhandel, Botendienst, Entsorgung, IT, Labor) aktuell und abgelegt?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "org9",
+        "q": "Sind die Pflichtaushänge (Notdienst, Öffnungszeiten, Arbeitsschutzgesetze) vorhanden und aktuell?",
+        "ref": "",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "qms",
+    "title": "Qualitätsmanagementsystem",
+    "items": [
+      {
+        "id": "qms1",
+        "q": "Ist ein QM-Handbuch vorhanden, das die betrieblichen Abläufe festlegt und zum Tätigkeitsumfang passt?",
+        "ref": "§ 2a ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "qms2",
+        "q": "Sind alle QM-Dokumente mit Version, Freigabe und Gültigkeitsdatum gekennzeichnet?",
+        "ref": "§ 2a ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "qms3",
+        "q": "Haben alle betroffenen Mitarbeitenden die aktuellen Dokumente nachweislich gelesen?",
+        "ref": "§ 2a ApBetrO",
+        "hint": "Lesebestätigungen prüfen"
+      },
+      {
+        "id": "qms4",
+        "q": "Werden die QM-Dokumente regelmäßig (mindestens jährlich) auf Aktualität überprüft?",
+        "ref": "§ 2a ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "qms5",
+        "q": "Wurde im laufenden Jahr eine vollständige Selbstinspektion durch pharmazeutisches Personal durchgeführt und dokumentiert?",
+        "ref": "§ 2a Abs. 2 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "qms6",
+        "q": "Wurden aus der letzten Selbstinspektion Maßnahmen abgeleitet, umgesetzt und auf Wirksamkeit geprüft?",
+        "ref": "§ 2a Abs. 2 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "qms7",
+        "q": "Nimmt die Apotheke regelmäßig an externen Qualitätsprüfungen teil (z. B. Rezeptur-Ringversuch, Hygienemonitoring)?",
+        "ref": "§ 2a ApBetrO",
+        "hint": "Zertifikate der letzten Teilnahme"
+      },
+      {
+        "id": "qms8",
+        "q": "Werden Fehler, Beschwerden und Verbesserungsvorschläge systematisch erfasst und ausgewertet?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "qms9",
+        "q": "Gibt es eine jährliche Bewertung des QMS durch die Leitung mit Zielen für das Folgejahr?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "qms10",
+        "q": "Sind veraltete Dokumente archiviert und aus dem Arbeitsbereich entfernt?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "qms11",
+        "q": "Sind Ansprechpartner für das QM benannt?",
+        "ref": "",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "pers",
+    "title": "Personal und Schulung",
+    "items": [
+      {
+        "id": "pers1",
+        "q": "Sind ausreichend pharmazeutische Mitarbeitende für Öffnungszeiten und Notdienst vorhanden?",
+        "ref": "§ 3 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "pers2",
+        "q": "Werden pharmazeutische Tätigkeiten nur von pharmazeutischem Personal ausgeführt?",
+        "ref": "§ 3 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "pers3",
+        "q": "Arbeitet nicht-pharmazeutisches Personal und Personal in Ausbildung unter Aufsicht?",
+        "ref": "§ 3 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "pers4",
+        "q": "Liegen für alle Mitarbeitenden Nachweise der Qualifikation (Approbation, Urkunden) vor?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "pers5",
+        "q": "Gibt es einen dokumentierten Einarbeitungsplan für neue Mitarbeitende?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "pers6",
+        "q": "Existiert ein Fortbildungs- und Schulungsplan und werden Teilnahmen dokumentiert?",
+        "ref": "",
+        "hint": "Fortbildungspflicht laut Berufsordnung"
+      },
+      {
+        "id": "pers7",
+        "q": "Werden Mitarbeitende regelmäßig im QMS unterwiesen und wird dies dokumentiert?",
+        "ref": "§ 2a ApBetrO",
+        "hint": "BAK-Formblatt Unterweisung QMS"
+      },
+      {
+        "id": "pers8",
+        "q": "Sind Mitarbeitende zur Verschwiegenheit verpflichtet worden?",
+        "ref": "§ 203 StGB",
+        "hint": ""
+      },
+      {
+        "id": "pers9",
+        "q": "Sind Ausbildungspläne für Pharmazeuten im Praktikum, PTA-Praktikanten und PKA-Azubis vorhanden?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "pers10",
+        "q": "Finden regelmäßig Teambesprechungen statt und werden die Ergebnisse festgehalten?",
+        "ref": "",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "raum",
+    "title": "Räume allgemein",
+    "items": [
+      {
+        "id": "raum1",
+        "q": "Sind alle Betriebsräume in ihrer Größe, Lage und Nutzung behördlich abgenommen?",
+        "ref": "§ 4 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "raum2",
+        "q": "Sind die Räume sauber, ordentlich, ausreichend beleuchtet und belüftet?",
+        "ref": "§ 4 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "raum3",
+        "q": "Sind die Räume vor unbefugtem Zutritt geschützt (Schließ- und Alarmsystem)?",
+        "ref": "§ 4 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "raum4",
+        "q": "Ist die Raumtemperatur in Lagerbereichen überwacht und dokumentiert?",
+        "ref": "§ 16 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "raum5",
+        "q": "Sind Flucht- und Rettungswege frei und gekennzeichnet?",
+        "ref": "ArbStättV",
+        "hint": ""
+      },
+      {
+        "id": "raum6",
+        "q": "Ist eine Nachtdienstbereitschaft (Raum, Klingel, Notdienstfenster) funktionsfähig?",
+        "ref": "§ 4 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "raum7",
+        "q": "Werden die Räume ausschließlich für zulässige Zwecke genutzt?",
+        "ref": "§ 4 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "raum8",
+        "q": "Wird Schädlingsbefall vermieden bzw. kontrolliert?",
+        "ref": "§ 4a ApBetrO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "offi",
+    "title": "Offizin",
+    "items": [
+      {
+        "id": "offi1",
+        "q": "Ist die Offizin barrierearm zugänglich und für die Beratung geeignet?",
+        "ref": "§ 4 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "offi2",
+        "q": "Ist eine vertrauliche Beratung (Diskretionszone, Beratungsraum) möglich?",
+        "ref": "§ 4 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "offi3",
+        "q": "Sind verschreibungspflichtige und apothekenpflichtige Arzneimittel der Selbstbedienung entzogen?",
+        "ref": "§ 17 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "offi4",
+        "q": "Überwiegt die Arzneimittelversorgung gegenüber apothekenüblichen Waren im Erscheinungsbild?",
+        "ref": "§ 25 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "offi5",
+        "q": "Sind Preisauszeichnung und Pflichtangaben korrekt (PAngV)?",
+        "ref": "PAngV",
+        "hint": ""
+      },
+      {
+        "id": "offi6",
+        "q": "Ist ein Notfallset bzw. eine Erste-Hilfe-Ausstattung schnell erreichbar?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "offi7",
+        "q": "Sind Messgeräte für Kundenmessungen (Blutdruck, Blutzucker) gewartet und kontrolliert?",
+        "ref": "MPBetreibV",
+        "hint": "Messtechnische Kontrolle"
+      },
+      {
+        "id": "offi8",
+        "q": "Ist ein Hinweis auf die nächste notdienstbereite Apotheke gut sichtbar?",
+        "ref": "§ 23 ApBetrO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "labor",
+    "title": "Rezepturbereich und Labor",
+    "items": [
+      {
+        "id": "labor1",
+        "q": "Ist der Rezepturarbeitsplatz räumlich abgetrennt und leicht zu reinigen?",
+        "ref": "§ 4 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "labor2",
+        "q": "Ist die Geräteausstattung vollständig und funktionsfähig?",
+        "ref": "§ 4 ApBetrO",
+        "hint": "Novelle 2026 beachten"
+      },
+      {
+        "id": "labor3",
+        "q": "Sind alle Waagen geeicht und wird ihre Funktion regelmäßig geprüft?",
+        "ref": "MessEG",
+        "hint": "Eichdatum und Kontrollwägung"
+      },
+      {
+        "id": "labor4",
+        "q": "Gibt es ein Geräteverzeichnis mit Wartungs- und Kalibrierungsterminen?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "labor5",
+        "q": "Ist ein Abzug für Arbeiten mit Gefahrstoffen vorhanden und geprüft?",
+        "ref": "GefStoffV",
+        "hint": ""
+      },
+      {
+        "id": "labor6",
+        "q": "Ist die Fachliteratur bzw. sind die wissenschaftlichen Hilfsmittel aktuell und zugänglich?",
+        "ref": "§ 5 ApBetrO",
+        "hint": "Arzneibuch, NRF, DAC"
+      },
+      {
+        "id": "labor7",
+        "q": "Sind Ausgangsstoffe korrekt gekennzeichnet und gelagert?",
+        "ref": "§ 16 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "labor8",
+        "q": "Sind Reinigungsnachweise für Rezepturbereich und Geräte vollständig?",
+        "ref": "§ 4a ApBetrO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "ware",
+    "title": "Warenbewirtschaftung und Wareneingang",
+    "items": [
+      {
+        "id": "ware1",
+        "q": "Werden Arzneimittel nur aus zugelassenen Bezugsquellen bezogen?",
+        "ref": "§ 17 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "ware2",
+        "q": "Wird jeder Wareneingang auf Übereinstimmung, Unversehrtheit und Verfall geprüft?",
+        "ref": "§ 12 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "ware3",
+        "q": "Wird Kühlware beim Eingang vorrangig bearbeitet und sofort eingelagert?",
+        "ref": "§ 16 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "ware4",
+        "q": "Ist die Vorratshaltung für mindestens den Bedarf einer Woche gesichert?",
+        "ref": "§ 15 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "ware5",
+        "q": "Ist das Notfallsortiment vollständig vorrätig bzw. kurzfristig beschaffbar?",
+        "ref": "§ 15 ApBetrO",
+        "hint": "Liste prüfen"
+      },
+      {
+        "id": "ware6",
+        "q": "Werden Einzelimporte dokumentiert?",
+        "ref": "§ 18 ApBetrO",
+        "hint": "§ 73 Abs. 3 AMG"
+      },
+      {
+        "id": "ware7",
+        "q": "Gibt es ein Verfahren für Lieferengpässe und Defekte?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "ware8",
+        "q": "Werden Retouren und verfallene Ware getrennt gelagert und ordnungsgemäß entsorgt?",
+        "ref": "§ 16 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "ware9",
+        "q": "Wird die Lieferantenqualität regelmäßig bewertet?",
+        "ref": "",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "lager",
+    "title": "Lagerung und Kühlkette",
+    "items": [
+      {
+        "id": "lager1",
+        "q": "Werden Arzneimittel und Ausgangsstoffe gemäß Herstellerangaben gelagert?",
+        "ref": "§ 16 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "lager2",
+        "q": "Werden Kühlschranktemperaturen täglich bzw. kontinuierlich aufgezeichnet?",
+        "ref": "§ 16 ApBetrO",
+        "hint": "Datenlogger, Min/Max"
+      },
+      {
+        "id": "lager3",
+        "q": "Ist festgelegt, was bei Temperaturabweichungen zu tun ist, und wird dies dokumentiert?",
+        "ref": "§ 16 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "lager4",
+        "q": "Ist der Arzneimittelkühlschrank ausschließlich für Arzneimittel bestimmt?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "lager5",
+        "q": "Wird die Raumtemperatur in Lagerbereichen überwacht (max. 25 °C)?",
+        "ref": "§ 16 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "lager6",
+        "q": "Erfolgt eine regelmäßige Verfalldatenkontrolle mit Dokumentation?",
+        "ref": "§ 16 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "lager7",
+        "q": "Sind Messgeräte (Thermometer, Datenlogger) kalibriert?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "lager8",
+        "q": "Sind gesperrte, beanstandete oder zurückgerufene Arzneimittel getrennt und gekennzeichnet gelagert?",
+        "ref": "§ 16 ApBetrO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "btm",
+    "title": "Betäubungsmittel",
+    "items": [
+      {
+        "id": "btm1",
+        "q": "Werden BtM gesichert gemäß BfArM-Richtlinie (zertifizierter Tresor) aufbewahrt?",
+        "ref": "§ 15 BtMG",
+        "hint": ""
+      },
+      {
+        "id": "btm2",
+        "q": "Wird der Bestand jedes BtM lückenlos nachgewiesen?",
+        "ref": "§ 13 BtMVV",
+        "hint": ""
+      },
+      {
+        "id": "btm3",
+        "q": "Prüft die Apothekenleitung monatlich den BtM-Nachweis und zeichnet diese Prüfung ab?",
+        "ref": "§ 13 BtMVV",
+        "hint": ""
+      },
+      {
+        "id": "btm4",
+        "q": "Werden BtM-Rezepte vor der Abgabe auf Vollständigkeit und Gültigkeit geprüft?",
+        "ref": "§ 9 BtMVV",
+        "hint": ""
+      },
+      {
+        "id": "btm5",
+        "q": "Werden BtM-Rezepte Teil I geordnet drei Jahre aufbewahrt?",
+        "ref": "§ 12 BtMVV",
+        "hint": ""
+      },
+      {
+        "id": "btm6",
+        "q": "Werden Abgabebelege bzw. Empfangsbestätigungen beim BtM-Erwerb drei Jahre aufbewahrt?",
+        "ref": "BtMBinHV",
+        "hint": ""
+      },
+      {
+        "id": "btm7",
+        "q": "Erfolgt die Vernichtung von BtM in Anwesenheit von zwei Zeugen mit Niederschrift?",
+        "ref": "§ 16 BtMG",
+        "hint": ""
+      },
+      {
+        "id": "btm8",
+        "q": "Ist der Ablauf bei Substitution (Sichtbezug, Take-home) geregelt?",
+        "ref": "§ 5 BtMVV",
+        "hint": ""
+      },
+      {
+        "id": "btm9",
+        "q": "Sind die Zugangsrechte zum BtM-Schrank geregelt?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "btm10",
+        "q": "Werden T-Rezepte korrekt beliefert und die Durchschriften wöchentlich an das BfArM gesandt?",
+        "ref": "§ 3a AMVV",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "pruef",
+    "title": "Prüfung von Ausgangsstoffen und Fertigarzneimitteln",
+    "items": [
+      {
+        "id": "pruef1",
+        "q": "Wird für jeden Ausgangsstoff die Identität geprüft und dokumentiert?",
+        "ref": "§ 11 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "pruef2",
+        "q": "Liegt bei Ausgangsstoffen mit Prüfzertifikat das Zertifikat vor und wird es auf Plausibilität geprüft?",
+        "ref": "§ 6 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "pruef3",
+        "q": "Sind die Prüfprotokolle für Ausgangsstoffe vollständig und vom Apotheker freigegeben?",
+        "ref": "§ 11 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "pruef4",
+        "q": "Werden Fertigarzneimittel stichprobenweise geprüft und dokumentiert?",
+        "ref": "§ 12 ApBetrO",
+        "hint": "BAK-Checkliste Prüfkriterien"
+      },
+      {
+        "id": "pruef5",
+        "q": "Werden Mängel bei Prüfungen an die AMK gemeldet?",
+        "ref": "§ 21 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "pruef6",
+        "q": "Sind Prüfmittel (Reagenzien, Referenzsubstanzen) innerhalb ihrer Haltbarkeit?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "pruef7",
+        "q": "Werden Prüfprotokolle mindestens fünf Jahre aufbewahrt?",
+        "ref": "§ 22 ApBetrO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "herst",
+    "title": "Herstellung (Rezeptur und Defektur)",
+    "items": [
+      {
+        "id": "herst1",
+        "q": "Wird vor jeder Rezepturherstellung eine Plausibilitätsprüfung durch einen Apotheker durchgeführt und dokumentiert?",
+        "ref": "§ 7 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "herst2",
+        "q": "Liegen Herstellungsanweisungen vor?",
+        "ref": "§ 7 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "herst3",
+        "q": "Werden Herstellungsprotokolle vollständig geführt?",
+        "ref": "§ 7 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "herst4",
+        "q": "Wird jede Rezeptur vor der Abgabe durch einen Apotheker freigegeben?",
+        "ref": "§ 7 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "herst5",
+        "q": "Liegen für Defekturen Herstellungs- und Prüfanweisungen sowie Protokolle vor?",
+        "ref": "§ 8 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "herst6",
+        "q": "Sind Rezeptur- und Defekturarzneimittel korrekt gekennzeichnet?",
+        "ref": "§ 14 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "herst7",
+        "q": "Werden geeignete Primärpackmittel verwendet?",
+        "ref": "§ 13 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "herst8",
+        "q": "Sind Haltbarkeiten (Aufbrauchfristen) nachvollziehbar festgelegt?",
+        "ref": "§ 7 ApBetrO",
+        "hint": "NRF/DAC"
+      },
+      {
+        "id": "herst9",
+        "q": "Werden Inprozesskontrollen durchgeführt und dokumentiert?",
+        "ref": "§ 7 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "herst10",
+        "q": "Werden die Hygienevorschriften bei der Herstellung eingehalten (Kleidung, Händedesinfektion)?",
+        "ref": "§ 4a ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "herst11",
+        "q": "Hat die Apotheke in den letzten Jahren an einem Rezeptur-Ringversuch teilgenommen?",
+        "ref": "§ 2a ApBetrO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "abg",
+    "title": "Abgabe, Beratung und Plausibilität",
+    "items": [
+      {
+        "id": "abg1",
+        "q": "Werden Rezepte vor der Abgabe auf Form, Plausibilität und Wechselwirkungen geprüft?",
+        "ref": "§ 17 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "abg2",
+        "q": "Erfolgt bei der Abgabe eine angemessene Information und Beratung?",
+        "ref": "§ 20 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "abg3",
+        "q": "Gibt es Regelungen für die Selbstmedikation inklusive Grenzen und Arztverweis?",
+        "ref": "§ 20 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "abg4",
+        "q": "Werden Arzneimittel nur von pharmazeutischem Personal abgegeben?",
+        "ref": "§ 17 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "abg5",
+        "q": "Ist das Vorgehen bei Missbrauchsverdacht festgelegt?",
+        "ref": "§ 17 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "abg6",
+        "q": "Erfolgt bei verschreibungspflichtigen Arzneimitteln die Verifizierung und Deaktivierung (securPharm)?",
+        "ref": "VO (EU) 2016/161",
+        "hint": ""
+      },
+      {
+        "id": "abg7",
+        "q": "Ist das Vorgehen bei Fälschungsalarmen geregelt?",
+        "ref": "§ 21 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "abg8",
+        "q": "Ist die Abgabe in Notfällen geregelt?",
+        "ref": "AMVV",
+        "hint": ""
+      },
+      {
+        "id": "abg9",
+        "q": "Gibt es Regeln für E-Rezept-Belieferung und Rabattverträge?",
+        "ref": "§ 129 SGB V",
+        "hint": ""
+      },
+      {
+        "id": "abg10",
+        "q": "Werden Unklarheiten auf Rezepten mit dem Arzt geklärt und dokumentiert?",
+        "ref": "§ 17 ApBetrO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "risk",
+    "title": "Arzneimittelrisiken und Rückrufe",
+    "items": [
+      {
+        "id": "risk1",
+        "q": "Gibt es ein Verfahren für Arzneimittelrisiken (Meldung, Rückruf, Information)?",
+        "ref": "§ 21 ApBetrO",
+        "hint": "BAK-Leitlinie"
+      },
+      {
+        "id": "risk2",
+        "q": "Werden AMK-Meldungen und Rückrufe zeitnah bearbeitet und die Bearbeitung dokumentiert?",
+        "ref": "§ 21 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "risk3",
+        "q": "Werden Verdachtsfälle von Arzneimittelrisiken an die AMK gemeldet?",
+        "ref": "§ 21 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "risk4",
+        "q": "Ist eine verantwortliche Person für Rückrufe benannt?",
+        "ref": "§ 21 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "risk5",
+        "q": "Werden betroffene Kunden bei Rückrufen bis auf Patientenebene informiert?",
+        "ref": "§ 21 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "risk6",
+        "q": "Wird das Team über relevante Risikoinformationen informiert?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "risk7",
+        "q": "Ist geregelt, wie Medikationsfehler intern behandelt werden?",
+        "ref": "",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "not",
+    "title": "Notdienst",
+    "items": [
+      {
+        "id": "not1",
+        "q": "Wird der Notdienst gemäß Plan der Kammer durchgeführt?",
+        "ref": "§ 23 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "not2",
+        "q": "Ist der Notdienst mit pharmazeutischem Personal besetzt?",
+        "ref": "§ 23 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "not3",
+        "q": "Ist der Notdienstraum ausgestattet und die Notdienstklingel funktionsfähig?",
+        "ref": "§ 4 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "not4",
+        "q": "Ist der Hinweis auf die notdienstbereite Apotheke sichtbar?",
+        "ref": "§ 23 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "not5",
+        "q": "Gibt es eine Notdienst-Checkliste (Kasse, Sicherheit, Notfallnummern)?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "not6",
+        "q": "Werden Notdienstgebühren korrekt abgerechnet?",
+        "ref": "",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "bote",
+    "title": "Botendienst und Versand",
+    "items": [
+      {
+        "id": "bote1",
+        "q": "Ist der Botendienst schriftlich geregelt?",
+        "ref": "§ 17 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "bote2",
+        "q": "Ist sichergestellt, dass Beratung vor oder bei der Zustellung erfolgt?",
+        "ref": "§ 17 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "bote3",
+        "q": "Werden die Boten geschult und die Schulungen dokumentiert?",
+        "ref": "§ 17 ApBetrO",
+        "hint": "Novelle 2026"
+      },
+      {
+        "id": "bote4",
+        "q": "Werden kühlpflichtige Arzneimittel mit geeigneten Kühlsystemen transportiert?",
+        "ref": "§ 17 ApBetrO",
+        "hint": "Novelle 2026"
+      },
+      {
+        "id": "bote5",
+        "q": "Ist bei passiven Kühlsystemen eine maximale Transportzeit festgelegt?",
+        "ref": "§ 17 ApBetrO",
+        "hint": "Novelle 2026"
+      },
+      {
+        "id": "bote6",
+        "q": "Wird die Einhaltung der Temperatur nachweisbar dokumentiert?",
+        "ref": "§ 17 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "bote7",
+        "q": "Ist die Zustellung an den Empfänger sicher und datenschutzgerecht geregelt?",
+        "ref": "§ 17 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "bote8",
+        "q": "Liegt bei Versand eine Versanderlaubnis vor und ist ein QS-System eingerichtet?",
+        "ref": "§ 11a ApoG",
+        "hint": "nur falls zutreffend"
+      }
+    ]
+  },
+  {
+    "id": "heim",
+    "title": "Heimversorgung, Stellen und Verblistern",
+    "items": [
+      {
+        "id": "heim1",
+        "q": "Liegen genehmigte Heimversorgungsverträge vor?",
+        "ref": "§ 12a ApoG",
+        "hint": "nur falls zutreffend"
+      },
+      {
+        "id": "heim2",
+        "q": "Ist das Stellen bzw. Verblistern im QMS beschrieben?",
+        "ref": "§ 34 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "heim3",
+        "q": "Gibt es eine Risikobewertung für die patientenindividuelle Verblisterung?",
+        "ref": "§ 34 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "heim4",
+        "q": "Liegen Herstellungsanweisungen und Herstellungsprotokolle vor?",
+        "ref": "§ 34 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "heim5",
+        "q": "Wird jeder Blister bzw. jedes Stellen durch einen Apotheker freigegeben?",
+        "ref": "§ 34 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "heim6",
+        "q": "Ist ein geeigneter Arbeitsbereich vorhanden?",
+        "ref": "§ 34 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "heim7",
+        "q": "Werden Heime regelmäßig begangen und die Lagerung der Arzneimittel kontrolliert?",
+        "ref": "§ 12a ApoG",
+        "hint": ""
+      },
+      {
+        "id": "heim8",
+        "q": "Werden Heimbewohner pharmazeutisch betreut (Medikationsanalyse)?",
+        "ref": "",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "hyg",
+    "title": "Hygiene",
+    "items": [
+      {
+        "id": "hyg1",
+        "q": "Ist ein Hygieneplan vorhanden?",
+        "ref": "§ 4a ApBetrO",
+        "hint": "BAK-Leitlinie Hygienemanagement"
+      },
+      {
+        "id": "hyg2",
+        "q": "Werden Hygienemaßnahmen regelmäßig dokumentiert?",
+        "ref": "§ 4a ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "hyg3",
+        "q": "Ist geregelt, wann Hände desinfiziert werden müssen?",
+        "ref": "§ 4a ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "hyg4",
+        "q": "Werden Arbeitskleidung und Schutzkleidung vorschriftsmäßig getragen?",
+        "ref": "§ 4a ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "hyg5",
+        "q": "Sind Reinigungs- und Desinfektionsmittel geeignet und gekennzeichnet?",
+        "ref": "§ 4a ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "hyg6",
+        "q": "Werden Hygienebelehrungen dokumentiert?",
+        "ref": "§ 4a ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "hyg7",
+        "q": "Nimmt die Apotheke am ZL-Hygienemonitoring teil?",
+        "ref": "§ 2a ApBetrO",
+        "hint": "Empfehlung"
+      },
+      {
+        "id": "hyg8",
+        "q": "Wird die Wirksamkeit des Hygieneplans jährlich überprüft?",
+        "ref": "§ 4a ApBetrO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "arb",
+    "title": "Arbeitsschutz und Gefahrstoffe",
+    "items": [
+      {
+        "id": "arb1",
+        "q": "Liegt eine aktuelle Gefährdungsbeurteilung für alle Arbeitsplätze vor?",
+        "ref": "§ 5 ArbSchG",
+        "hint": ""
+      },
+      {
+        "id": "arb2",
+        "q": "Werden Mitarbeitende mindestens jährlich im Arbeitsschutz unterwiesen?",
+        "ref": "§ 12 ArbSchG",
+        "hint": ""
+      },
+      {
+        "id": "arb3",
+        "q": "Ist ein Gefahrstoffverzeichnis vorhanden?",
+        "ref": "§ 6 GefStoffV",
+        "hint": ""
+      },
+      {
+        "id": "arb4",
+        "q": "Sind Betriebsanweisungen für Gefahrstoffe vorhanden?",
+        "ref": "§ 14 GefStoffV",
+        "hint": ""
+      },
+      {
+        "id": "arb5",
+        "q": "Werden Mitarbeitende im Umgang mit Gefahrstoffen unterwiesen?",
+        "ref": "§ 14 GefStoffV",
+        "hint": ""
+      },
+      {
+        "id": "arb6",
+        "q": "Sind Erste-Hilfe-Material und ausgebildete Ersthelfer vorhanden?",
+        "ref": "DGUV Vorschrift 1",
+        "hint": ""
+      },
+      {
+        "id": "arb7",
+        "q": "Sind Feuerlöscher geprüft und der Brandschutz geregelt?",
+        "ref": "ArbStättV",
+        "hint": ""
+      },
+      {
+        "id": "arb8",
+        "q": "Ist der Mutterschutz geregelt (Gefährdungsbeurteilung, Mitteilung an die Behörde)?",
+        "ref": "MuSchG",
+        "hint": ""
+      },
+      {
+        "id": "arb9",
+        "q": "Ist die arbeitsmedizinische und sicherheitstechnische Betreuung organisiert?",
+        "ref": "ASiG",
+        "hint": ""
+      },
+      {
+        "id": "arb10",
+        "q": "Sind Schutzausrüstungen vorhanden und geeignet?",
+        "ref": "ArbSchG",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "dsgvo",
+    "title": "Datenschutz",
+    "items": [
+      {
+        "id": "dsgvo1",
+        "q": "Liegt ein Verzeichnis der Verarbeitungstätigkeiten vor?",
+        "ref": "Art. 30 DSGVO",
+        "hint": ""
+      },
+      {
+        "id": "dsgvo2",
+        "q": "Sind technische und organisatorische Maßnahmen (TOM) festgelegt?",
+        "ref": "Art. 32 DSGVO",
+        "hint": ""
+      },
+      {
+        "id": "dsgvo3",
+        "q": "Liegen Auftragsverarbeitungsverträge mit Dienstleistern vor?",
+        "ref": "Art. 28 DSGVO",
+        "hint": ""
+      },
+      {
+        "id": "dsgvo4",
+        "q": "Ist ein Datenschutzbeauftragter benannt, falls erforderlich?",
+        "ref": "§ 38 BDSG",
+        "hint": ""
+      },
+      {
+        "id": "dsgvo5",
+        "q": "Sind Mitarbeitende zum Datenschutz verpflichtet und geschult?",
+        "ref": "Art. 32 DSGVO",
+        "hint": ""
+      },
+      {
+        "id": "dsgvo6",
+        "q": "Ist ein Verfahren für Datenpannen festgelegt?",
+        "ref": "Art. 33 DSGVO",
+        "hint": ""
+      },
+      {
+        "id": "dsgvo7",
+        "q": "Werden Informationspflichten gegenüber Kunden erfüllt?",
+        "ref": "Art. 13 DSGVO",
+        "hint": ""
+      },
+      {
+        "id": "dsgvo8",
+        "q": "Sind Bildschirme und Unterlagen vor Einsicht durch Dritte geschützt?",
+        "ref": "Art. 32 DSGVO",
+        "hint": ""
+      },
+      {
+        "id": "dsgvo9",
+        "q": "Gibt es Regeln für Datensicherung und Zugriffsrechte?",
+        "ref": "Art. 32 DSGVO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "doku",
+    "title": "Dokumentation und Aufbewahrung",
+    "items": [
+      {
+        "id": "doku1",
+        "q": "Sind Aufzeichnungen vollständig und nachvollziehbar?",
+        "ref": "§ 22 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "doku2",
+        "q": "Sind Änderungen an Aufzeichnungen erkennbar?",
+        "ref": "§ 22 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "doku3",
+        "q": "Werden Herstellungs- und Prüfprotokolle mindestens fünf Jahre aufbewahrt?",
+        "ref": "§ 22 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "doku4",
+        "q": "Werden BtM-Unterlagen mindestens drei Jahre aufbewahrt?",
+        "ref": "§ 13 BtMVV",
+        "hint": ""
+      },
+      {
+        "id": "doku5",
+        "q": "Bleiben elektronische Aufzeichnungen während der Frist lesbar?",
+        "ref": "§ 22 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "doku6",
+        "q": "Gibt es eine Übersicht der Aufbewahrungsfristen?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "doku7",
+        "q": "Werden Unterlagen nach Fristende datenschutzgerecht vernichtet?",
+        "ref": "Art. 17 DSGVO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "mp",
+    "title": "Medizinprodukte und Hilfsmittel",
+    "items": [
+      {
+        "id": "mp1",
+        "q": "Liegt eine gültige Präqualifizierung für Hilfsmittel vor?",
+        "ref": "§ 126 SGB V",
+        "hint": "nur falls zutreffend"
+      },
+      {
+        "id": "mp2",
+        "q": "Werden Medizinprodukte stichprobenweise geprüft?",
+        "ref": "§ 12 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "mp3",
+        "q": "Gibt es ein Bestandsverzeichnis für eigene Medizinprodukte?",
+        "ref": "MPBetreibV",
+        "hint": ""
+      },
+      {
+        "id": "mp4",
+        "q": "Werden messtechnische Kontrollen fristgerecht durchgeführt?",
+        "ref": "MPBetreibV",
+        "hint": ""
+      },
+      {
+        "id": "mp5",
+        "q": "Werden Vorkommnisse mit Medizinprodukten gemeldet?",
+        "ref": "MPDG",
+        "hint": ""
+      },
+      {
+        "id": "mp6",
+        "q": "Ist die Einweisung in Hilfsmittel geregelt und dokumentiert?",
+        "ref": "",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "pdl",
+    "title": "Impfungen und pharmazeutische Dienstleistungen",
+    "items": [
+      {
+        "id": "pdl1",
+        "q": "Haben impfende Personen eine gültige Schulung absolviert?",
+        "ref": "§ 20c IfSG",
+        "hint": "nur falls zutreffend"
+      },
+      {
+        "id": "pdl2",
+        "q": "Sind geeignete Räume und eine Notfallausstattung vorhanden?",
+        "ref": "§ 20c IfSG",
+        "hint": ""
+      },
+      {
+        "id": "pdl3",
+        "q": "Werden Impfungen dokumentiert?",
+        "ref": "§ 22 IfSG",
+        "hint": ""
+      },
+      {
+        "id": "pdl4",
+        "q": "Sind die angebotenen pDL beschrieben und die Durchführenden geschult?",
+        "ref": "§ 129 SGB V",
+        "hint": ""
+      },
+      {
+        "id": "pdl5",
+        "q": "Werden pDL dokumentiert und korrekt abgerechnet?",
+        "ref": "§ 129 SGB V",
+        "hint": ""
+      },
+      {
+        "id": "pdl6",
+        "q": "Gibt es Standardvorgehensweisen für Medikationsanalysen?",
+        "ref": "§ 1a ApBetrO",
+        "hint": "BAK-Leitlinie"
+      },
+      {
+        "id": "pdl7",
+        "q": "Werden Patienten über Datenschutz bei pDL informiert?",
+        "ref": "Art. 13 DSGVO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "rsst",
+    "title": "Rezeptsammelstellen",
+    "items": [
+      {
+        "id": "rsst1",
+        "q": "Liegt eine gültige Erlaubnis für die Rezeptsammelstelle vor?",
+        "ref": "§ 24 ApBetrO",
+        "hint": "nur falls zutreffend"
+      },
+      {
+        "id": "rsst2",
+        "q": "Ist der Sammelkasten vor unbefugtem Zugriff geschützt?",
+        "ref": "§ 24 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "rsst3",
+        "q": "Wird der Sammelkasten regelmäßig geleert?",
+        "ref": "§ 24 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "rsst4",
+        "q": "Erfolgt die Zustellung der Arzneimittel ordnungsgemäß mit Beratung?",
+        "ref": "§ 24 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "rsst5",
+        "q": "Wird die Erlaubnis rechtzeitig verlängert?",
+        "ref": "§ 24 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "rsst6",
+        "q": "Ist das Personal für die Rezeptsammelstelle eingewiesen?",
+        "ref": "§ 24 ApBetrO",
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "id": "it",
+    "title": "Notfallmanagement und IT",
+    "items": [
+      {
+        "id": "it1",
+        "q": "Gibt es einen Notfallplan für Strom-, EDV- und TI-Ausfall?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "it2",
+        "q": "Gibt es einen Plan bei Ausfall des Kühlschranks?",
+        "ref": "§ 16 ApBetrO",
+        "hint": ""
+      },
+      {
+        "id": "it3",
+        "q": "Werden Datensicherungen regelmäßig erstellt und getestet?",
+        "ref": "Art. 32 DSGVO",
+        "hint": ""
+      },
+      {
+        "id": "it4",
+        "q": "Sind Virenschutz und Updates aktuell?",
+        "ref": "Art. 32 DSGVO",
+        "hint": ""
+      },
+      {
+        "id": "it5",
+        "q": "Ist eine Notfall-Telefonliste vorhanden und aktuell?",
+        "ref": "",
+        "hint": ""
+      },
+      {
+        "id": "it6",
+        "q": "Gibt es Regelungen für Überfall und Einbruch?",
+        "ref": "",
+        "hint": ""
+      }
+    ]
+  }
+]

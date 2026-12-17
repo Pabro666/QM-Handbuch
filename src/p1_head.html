@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QM-Handbuch – Luisen-Apotheke</title>
+<meta name="theme-color" content="#1f4d3a">
+<script>/* Als Edge-App installierbar nur bei Bereitstellung über https – bei file:// (Notfall-Kopie auf X:) wird nichts geladen */
+if (location.protocol !== 'file:' && window.isSecureContext) document.write('<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">');</script>
+<script>/* Installations-Angebot von Edge so früh wie möglich abfangen (kommt oft schon vor dem Programmstart) */
+window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__instEvt = e; });</script>
+<style>
+  :root{
+    --navy:#1f4d3a; --navy2:#2b634b; --gold:#b8975a; --gold-l:#efe5d1;
+    --bg:#f2f5f1; --card:#fff; --line:#dbe3dd; --text:#1d2433; --muted:#6b7280;
+    --red:#b42318; --red-l:#fde8e6; --green:#1f7a4d; --green-l:#e3f4ea; --blue-l:#e8eefb; --orange:#a15c07; --orange-l:#fff4e5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--text);font-size:16px}
+  header{background:var(--navy);color:#fff;padding:10px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:20}
+  header h1{font-size:19px;margin:0;font-weight:600;white-space:nowrap}
+  header h1 span{color:var(--gold)}
+  .tabs{display:flex;gap:4px;flex-wrap:wrap}
+  .tab{background:transparent;border:1px solid transparent;color:#d3e4da;padding:8px 13px;border-radius:8px;cursor:pointer;font-size:16px;font-family:inherit}
+  .tab:hover{color:#fff}
+  .tab.active{background:var(--navy2);color:#fff;border-color:var(--gold)}
+  .tab .count{background:var(--gold);color:var(--navy);border-radius:10px;padding:0 7px;margin-left:6px;font-weight:700;font-size:13px}
+  .tab .count.red{background:#e5484d;color:#fff}
+  .hdr-right{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:14px;flex-wrap:wrap}
+  .hbtn{background:transparent;border:1px solid #4d7a66;color:#fff;border-radius:8px;padding:6px 11px;cursor:pointer;font:inherit;font-size:14px;text-decoration:none;white-space:nowrap}
+  .hbtn:hover{background:var(--navy2)}
+  .role{background:var(--gold);color:var(--navy);padding:5px 10px;border-radius:6px;font-weight:600;border:0;font:inherit;font-weight:600;cursor:pointer}
+  .status{display:flex;align-items:center;gap:6px;color:#d3e4da}
+  .dot{width:10px;height:10px;border-radius:50%;background:#9ca3af}
+  .dot.ok{background:#4ade80}.dot.err{background:#f87171}
+  main{max-width:1280px;margin:0 auto;padding:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+  h2{font-size:20px;margin:0 0 12px;color:var(--navy)}
+  h3{font-size:17px;margin:16px 0 8px;color:var(--navy)}
+  button{font-family:inherit}
+  .btn{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;font-size:15px;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+  .btn:hover{background:var(--navy2)}
+  .btn.gold{background:var(--gold);color:var(--navy);font-weight:600}
+  .btn.gold:hover{filter:brightness(1.06)}
+  .btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--line)}
+  .btn.ghost:hover{background:#edf3ee}
+  .btn.green{background:var(--green)}
+  .btn.danger{background:#fff;color:var(--red);border:1px solid #f0c7c2}
+  .btn.small{padding:5px 11px;font-size:14px}
+  .btn.big{padding:14px 26px;font-size:17px}
+  .btn[disabled]{opacity:.5;cursor:not-allowed}
+  input,textarea,select{font:inherit;padding:8px 10px;border:1px solid #c9d4cc;border-radius:8px;width:100%;background:#fff;color:inherit}
+  textarea{min-height:70px;resize:vertical}
+  label{font-size:14px;color:var(--muted);display:block;margin-bottom:4px}
+  label.chk{display:flex;gap:8px;align-items:flex-start;color:var(--text);font-size:15px;cursor:pointer}
+  label.chk input{width:auto;margin-top:3px}
+  .grid{display:grid;gap:12px}
+  .g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}.g4{grid-template-columns:110px 1fr}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .muted{color:var(--muted)} .small{font-size:14px} .nw{white-space:nowrap}
+  .warn{background:var(--red-l);border:1px solid #f3c1bb;color:#7a1d14;border-radius:10px;padding:10px 14px;margin:10px 0}
+  .hint{background:var(--orange-l);border:1px solid #f0d3a3;color:#6b3f06;border-radius:10px;padding:10px 14px;margin:10px 0}
+  .okbox{background:var(--green-l);border:1px solid #b9e2c9;color:#14532d;border-radius:10px;padding:10px 14px;margin:10px 0}
+  .badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--blue-l);color:#28427a;vertical-align:middle;white-space:nowrap}
+  .badge.draft{background:var(--orange-l);color:var(--orange)}
+  .badge.red{background:var(--red-l);color:var(--red)}
+  .badge.green{background:var(--green-l);color:var(--green)}
+  .badge.grey{background:#eceae5;color:#555}
+  .center{max-width:720px;margin:40px auto;text-align:center}
+  .choice{display:grid;gap:14px;margin-top:18px}
+  .choice.c2{grid-template-columns:1fr 1fr}.choice.c3{grid-template-columns:1fr 1fr 1fr}
+  .choice button{background:#fff;border:2px solid var(--line);border-radius:14px;padding:22px 16px;cursor:pointer;font-size:19px;font-weight:600;color:var(--navy);font-family:inherit}
+  .choice button:hover{border-color:var(--gold)}
+  .choice button small{display:block;font-weight:400;font-size:14px;color:var(--muted);margin-top:6px}
+  .choice button .ic{font-size:34px;display:block;margin-bottom:6px}
+
+  /* Handbuch: Inhaltsverzeichnis links, Inhalt rechts */
+  .hb{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;align-items:start}
+  .toc{position:sticky;top:calc(var(--hh,66px) + 10px);max-height:calc(100vh - var(--hh,66px) - 20px);overflow:auto;padding:14px 12px}
+  .toc .search{margin-bottom:10px}
+  .toc ul{list-style:none;margin:0;padding:0}
+  .toc li{margin:1px 0}
+  .toc .it{display:flex;gap:6px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:6px 8px;cursor:pointer;font:inherit;font-size:15px;color:var(--text)}
+  .toc .it:hover{background:#edf3ee}
+  .toc .it.active{background:var(--navy);color:#fff}
+  .toc .it.active .badge{background:#fff}
+  .toc .it .no{min-width:30px;font-weight:600;color:var(--gold)}
+  .toc .it.active .no{color:var(--gold-l)}
+  .toc .it .t{flex:1;min-width:0}
+  .toc details > summary{list-style:none;cursor:pointer}
+  .toc details > summary::-webkit-details-marker{display:none}
+  .toc .sopl{margin:0 0 4px 30px;border-left:2px solid var(--gold-l);padding-left:6px}
+  .toc .sopl .it{font-size:14px;padding:4px 8px}
+  .toc .tg{background:none;border:0;cursor:pointer;color:var(--muted);font-size:13px;padding:6px 2px;width:22px;flex:0 0 22px}
+  .toc .crow{display:flex;align-items:flex-start}
+  .toc .crow .it{flex:1}
+  .toc li.grp{font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.05em;margin:14px 8px 4px;padding-bottom:3px;border-bottom:1px solid var(--line)}
+  .toc li.grp:first-child{margin-top:4px}
+  .toc .tools{display:grid;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+  .toc .tools .btn{justify-content:flex-start}
+  .doc-head{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+  .doc-head h2{font-size:24px;margin:0 0 6px;flex:1;min-width:260px}
+  .doc-head h2 .no{color:var(--gold);margin-right:8px}
+  .crumb{font-size:14px;margin-bottom:6px}
+  .crumb a{color:var(--navy);cursor:pointer;text-decoration:underline}
+  .meta{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--muted);margin:4px 0 12px}
+  .meta b{color:var(--text);font-weight:600}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
+  .doc-body{line-height:1.6;font-size:16px;overflow-wrap:anywhere}
+  .doc-body h2{font-size:20px;margin:22px 0 8px;padding-bottom:4px;border-bottom:2px solid var(--gold-l)}
+  .doc-body h3{font-size:17px;margin:18px 0 6px}
+  .doc-body h4{font-size:16px;margin:14px 0 4px;color:var(--navy)}
+  .doc-body p{margin:0 0 10px}
+  .doc-body table{border-collapse:collapse;margin:10px 0 14px;max-width:100%}
+  .doc-body td,.doc-body th{border:1px solid #c9d4cc;padding:6px 9px;vertical-align:top;text-align:left;overflow-wrap:break-word;hyphens:manual}
+  .doc-body th{background:#e9f1eb}
+  .doc-body img{max-width:100%;height:auto}
+  .doc-body a{color:#1d4ed8}
+  .doc-body blockquote{margin:10px 0;padding:6px 14px;border-left:4px solid var(--gold);background:#f4f8f3}
+  .doc-body ul,.doc-body ol{margin:0 0 10px;padding-left:28px}
+  .doc-body .ph{background:#fff3c4;padding:0 3px;border-radius:3px}
+  .empty{color:var(--muted);font-style:italic}
+  .sops{margin-top:22px}
+  .sops > h3{display:flex;align-items:center;gap:10px}
+  details.sop{border:1px solid var(--line);border-radius:10px;margin:8px 0;background:#fff}
+  details.sop > summary{padding:10px 14px;cursor:pointer;display:flex;gap:10px;align-items:center;font-weight:600;color:var(--navy)}
+  details.sop > summary .s-r{margin-left:auto;display:flex;gap:6px;align-items:center;font-weight:400}
+  details.sop[open] > summary{border-bottom:1px solid var(--line)}
+  details.sop .sb{padding:12px 16px}
+  .readbox{margin-top:22px;border:2px solid var(--gold-l);background:#fbfcf8;border-radius:12px;padding:14px 16px}
+  .readbox h3{margin-top:0}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid #c9d4cc;background:#fff;border-radius:18px;padding:6px 12px;cursor:pointer;font:inherit;font-size:14px;color:var(--text)}
+  .chip:hover{border-color:var(--gold)}
+  .chip.ok{background:var(--green-l);border-color:#9fd3b4;color:var(--green);font-weight:600}
+  .chip.old{background:var(--orange-l);border-color:#f0d3a3;color:var(--orange)}
+  .chip.sel{background:var(--navy);border-color:var(--navy);color:#fff}
+
+  /* Editor */
+  .edbar{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border:1px solid #c9d4cc;border-bottom:0;border-radius:10px 10px 0 0;background:#f1f5f1;position:sticky;top:var(--hh,66px);z-index:5}
+  .edbar button,.edbar select{border:1px solid transparent;background:none;border-radius:6px;padding:5px 9px;cursor:pointer;font:inherit;font-size:14px;width:auto}
+  .edbar button:hover{background:#fff;border-color:var(--line)}
+  .edbar .sep{width:1px;background:var(--line);margin:2px 4px}
+  .editor{min-height:420px;border:1px solid #c9d4cc;border-radius:0 0 10px 10px;padding:16px 20px;background:#fff;outline:none}
+  .editor:focus{box-shadow:0 0 0 3px rgba(184,151,90,.25)}
+  .editor td,.editor th{min-width:60px}
+
+  /* Tabellen in Übersichten */
+  table.lst{border-collapse:collapse;width:100%;font-size:15px}
+  table.lst th,table.lst td{border-bottom:1px solid var(--line);padding:8px 8px;text-align:left;vertical-align:middle}
+  table.lst th{font-size:13px;color:var(--muted);font-weight:600;background:#f6f9f6}
+  .mx{overflow:auto;max-height:70vh}
+  .mx table{border-collapse:separate;border-spacing:0;font-size:14px}
+  .mx th,.mx td{border-bottom:1px solid var(--line);border-right:1px solid #f0ece4;padding:6px 8px;text-align:center;white-space:nowrap;background:#fff}
+  .mx thead th{position:sticky;top:0;background:#f6f9f6;z-index:2;font-size:13px}
+  .mx td.dn,.mx th.dn{text-align:left;position:sticky;left:0;z-index:1;max-width:340px;overflow:hidden;text-overflow:ellipsis;background:#fff}
+  .mx thead th.dn{z-index:3;background:#f6f9f6}
+  .mx td.y{color:var(--green);font-weight:700;background:#f2faf5}
+  .mx td.o{color:var(--orange);background:#fffaf0}
+  .mx td.n{color:#c4c0b8}
+  .mx tr.sop td.dn{padding-left:26px;font-size:13px}
+  .bar{height:8px;border-radius:4px;background:#eee;overflow:hidden;min-width:60px}
+  .bar > i{display:block;height:100%;background:var(--green)}
+  .lgrp{margin-bottom:8px}
+  .lnk{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+  .lnk:first-of-type{border-top:0}
+  .lnk .lt{flex:1;min-width:0}
+  .lnk a{font-weight:600;color:var(--navy);font-size:16px}
+  .lnk .u{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+
+  dialog{border:0;border-radius:14px;padding:0;max-width:620px;width:calc(100% - 30px);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  dialog.wide{max-width:980px}
+  dialog::backdrop{background:rgba(16,34,26,.45)}
+  .dlg-h{background:var(--navy);color:#fff;padding:14px 20px;font-size:18px;font-weight:600}
+  .dlg-b{padding:18px 20px;max-height:70vh;overflow:auto;line-height:1.5}
+  .dlg-f{padding:12px 20px;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;border-top:1px solid var(--line)}
+  .flash{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 18px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:100;font-size:15px;max-width:90vw}
+  #updBar{display:none;background:var(--gold);color:var(--navy);text-align:center;padding:8px;font-weight:600}
+  footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
+  footer a{color:var(--muted);cursor:pointer;text-decoration:underline;margin:0 6px}
+  ol.steps{padding-left:22px;line-height:1.6} ol.steps li{margin-bottom:6px}
+  .imp-row td{vertical-align:top}
+  .imp-row input,.imp-row select{padding:5px 7px;font-size:14px}
+  .srch-hit{padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+  .srch-hit:hover{background:#f6f9f6}
+  .srch-hit mark{background:#ffe9a8}
+  @media (max-width: 900px){ .hb{grid-template-columns:1fr} .toc{position:static;max-height:none} .g2,.g3{grid-template-columns:1fr} .choice.c2,.choice.c3{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div id="updBar"></div>
+<header id="hdr" style="display:none">
+  <h1>Luisen-Apotheke · <span>QM-Handbuch</span></h1>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="hdr-right">
+    <button class="hbtn" onclick="downloadMenu()" title="Kapitel, ganzes Handbuch oder Paket für den Amtsapotheker herunterladen">⬇️ Herunterladen</button>
+    <a class="hbtn" id="calLink" href="https://pabro666.github.io/Kalender/" target="_blank" rel="noopener" title="Aufgaben &amp; Kalender öffnen">📅 Kalender</a>
+    <button class="hbtn" id="instBtn" style="display:none" onclick="installApp()" title="Das QM-Handbuch als eigenes Programm mit Symbol auf dem Desktop installieren">📲 Als App installieren</button>
+    <button class="hbtn" id="userBtn" style="display:none" onclick="userMenu()"></button>
+    <button class="role" id="roleBtn" onclick="roleMenu()"></button>
+    <span class="status" title=""><span class="dot" id="dot"></span><span id="statusTxt"></span></span>
+  </div>
+</header>
+<main id="app"></main>
+<footer id="ftr" style="display:none">QM-Handbuch · Version <span id="verLbl"></span> · <a onclick="checkUpdate(true)">Nach Update suchen</a> · <a onclick="setView('settings')">Einstellungen</a></footer>
+<dialog id="dlg"><div class="dlg-h" id="dlgH"></div><div class="dlg-b" id="dlgB"></div><div class="dlg-f" id="dlgF"></div></dialog>

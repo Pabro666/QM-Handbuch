@@ -9,7 +9,11 @@
 - **Repository ist öffentlich** (GitHub Pages): keine Servernamen, Netzwerkdetails, Zugangsdaten, keine echten Mitarbeiternamen, **keine Inhalte des QM-Handbuchs**
   (die Word-Dateien des Nutzers kommen nur über das Programm in den Ordner auf X:). Tests nur mit erfundenen Namen (Anna, Bert, Cleo, Dora).
 - Keine Patientendaten / Gesundheitsdaten.
-- Logo nie verändern, nur proportional skalieren. Farben: Navy `#1f2a44`, Gold `#b8975a`.
+- Logo nie verändern, nur proportional skalieren.
+- **Farben (seit 2.0, Wunsch des Nutzers): sanftes Dunkelgrün** `#1f4d3a` / `#2b634b`, helle Grüntöne als Flächen, Gold `#b8975a` als Akzent
+  (CSS-Variablen heißen aus Kompatibilitätsgründen weiter `--navy`, `--navy2`; `--main`/`--acc` sind Aliase für die Diagramme).
+  **Designregel für alle Programme des Nutzers:** ähnlicher Aufbau und Stil, aber jedes Programm mit leicht anderer Farbe –
+  das QM-Handbuch darf nicht genauso aussehen wie der Kalender (Kalender: Navy).
 - **Datenformat abwärtskompatibel**: Felder nur hinzufügen, nie umbenennen oder entfernen.
 - Datendatei und Ordner `Sicherungen` auf X: nie von Hand anfassen.
 - Commits als `git -c user.name="Luisen-Apotheke" -c user.email="kalender@users.noreply.github.com" commit …`, direkt auf `main`, keine Pull Requests.
@@ -29,7 +33,9 @@
 - Alte Versionen: bei Freigabe/Archivierung wird die bisherige Fassung als Word-Datei in `Archiv alte Versionen/` abgelegt (`varch[]`),
   Aufbewahrung `settings.varchYears` (Standard 5, 0 = unbegrenzt), automatische Löschung nur auf dem Leitungs-PC, manuell löschbar,
   abschaltbar (`settings.varchOff = 1`, Einführungsphase). Klappt die Kopie nicht, wird **nichts** freigegeben.
-- Installierbar als App (manifest.json, sw.js, Cache `luisen-qm`; Knopf oben und unter Einstellungen).
+- Installierbar als App (manifest.json, sw.js, Cache `luisen-qm`). Das Edge-Ereignis `beforeinstallprompt` wird schon im `<head>` abgefangen
+  (`window.__instEvt`). Unter ⚙️ Einstellungen gibt es immer den großen Knopf „📲 QM-Handbuch jetzt als App installieren“ (`#instGo`);
+  ohne Edge-Angebot erklärt ein Fenster die Gründe (schon installiert / F5) und den Weg von Hand.
 - Word-Nummerierung wird wie in Word gezählt: Gliederungslisten („1.“, „4.1.“) als Text-Nummer, einfache Listen als `<ol start>`.
 - Word-Import (1.2): Inhaltsverzeichnisse (Formatvorlage „TOC n“/„Verzeichnis n“ oder Feld `TOC`) werden weggelassen (nicht bei offenem Feld);
   Textfelder (`txbxContent`, bei `mc:AlternateContent` nur eine Form) werden als umrandeter Kasten (1-Zellen-Tabelle) übernommen;
@@ -41,6 +47,24 @@
 - PDF: Druckfenster (verstecktes iframe, `@page` mit Seitenzahlen) → „Als PDF speichern“.
 - Alles HTML aus Dateien/Zwischenablage/Daten läuft durch `sanitizeHtml` (Positivliste, nur http/https/mailto/file-Links, Bilder nur als data:image).
 
+## Seit 2.0
+- **Ablaufdiagramme** (`p7_flow`): im Text als `<div class="qm-flow" data-flow="JSON"></div>` gespeichert (nur Daten, keine Zeichnung).
+  JSON `{title, steps:[{id, type:start|step|decision|doc|sub|end, text, who, note, next | yes|no, yesLabel, noLabel}]}`; `flowParse` prüft alles
+  (max. 60 Schritte, Sprungziele müssen existieren). `sanitizeHtml` behält nur `div.qm-flow` mit geprüftem `data-flow`. Anzeige: `renderFlows(root)`
+  (Tabelle Nr. | Ablauf als SVG je Zeile | Verantwortlich | Hinweise); Editor: Knopf „🔀 Ablaufdiagramm“, `renderFlows(ed,{edit:true})`, Bearbeiten
+  im Fenster `flowEditDlg` mit Live-Vorschau; Druck: `flowsStatic`; Word: `flowsForWord` (PNG je Zeile, in `buildDocx` automatisch); Suche: `flowsText`.
+- **Selbstinspektion** (§ 2a ApBetrO, `p8`): Fragenkatalog `SI_TEMPLATE` (24 Bereiche, allgemein formuliert, aus öffentlichen Quellen – kein Inhalt
+  des Nutzers) + eigene Fragen `settings.siCustom {areas, items, off}`; Abstand `settings.siMonths` (Standard 12). Durchgänge `siRuns[]` mit Kopie
+  der Fragen, Antworten ja/teil/nein/na + Bemerkung, Abschluss, Protokoll als PDF.
+- **Maßnahmen** (`measures[]`): Anlass, Verantwortlich, Frist, Status offen → erledigt → wirksam (Wirksamkeitsprüfung), Verknüpfung mit SI-Frage.
+- **QM-Paket** (.json, `app:'luisen-qm-paket'`): im Einlese-Fenster wählbar; Dokumente gleicher Nummer bekommen einen neuen Entwurf, neue werden als
+  Entwurf angelegt (SOP über `parentKey`). Danach Startseite → „Mehrere Entwürfe auf einmal freigeben“ (`bulkReleaseDlg`). Das Paket mit den
+  Inhalten des Nutzers entsteht nur im privaten Arbeitsordner und wird ihm direkt geschickt – **nie ins Repository**.
+- Rechtsgrundlage je Dokument `docs[].ref` (Editor-Feld, Kopf in Word/PDF), Inhaltsverzeichnis-Filter (`qm_tocFilter`), Übersicht-Kacheln auf der
+  Startseite, Reiter „❓ Anleitung“ (`HELP`) und runde ?-Knöpfe (`helpBtn(key)`).
+- Quelltext liegt in Teilen unter `src/` (p1 Kopf/CSS, p2 Kern, p3 Word, p4 Export/Import, p5 Ansichten, p7 Diagramme, p8 SI/Maßnahmen/Hilfe,
+  p6 Rest, `si_templates.json`, Logo). **Nur dort ändern**, dann `python3 src/build.py` → schreibt `index.html` (beides committen).
+
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
   docs:[…], reads:{docId:{personId:{v,at,pc}}}, links:[{id,title,url,group,note}], log:[{at,who,pc,what}], savedAt, savedBy }`
@@ -51,6 +75,9 @@ Dokument: `{ id, kind:'kap'|'sop', parent, no, title, order, status:'aktiv'|'arc
 
 Seit 1.1 zusätzlich: `people[].perm`, `people[].pinHash`, `settings.groups`, `settings.varchOff`, `settings.varchYears`,
 `varch:[{id,docId,kind,no,title,v,relAt,relBy,at,by,reason,file,size}]`.
+Seit 2.0 zusätzlich: `docs[].ref`, `settings.siMonths`, `settings.siCustom`,
+`siRuns:[{id,start,by,areas:[{id,title,items:[{id,q,ref,hint,own}]}],ans:{itemId:{a,note,at,by}},createdAt,closedAt,closedBy,nextDue,team,summary,dropped}]`,
+`measures:[{id,title,src,why,who,due,status,created,createdBy,run,item,siQ,doneAt,doneBy,doneNote,effDue,effAt,effBy,effNote,updatedAt}]`.
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
 
 Lesestatus: bestätigt, wenn `reads[doc][person].v >= readV`; älter = orange („neu lesen“).
@@ -62,8 +89,10 @@ python3 tests/testserver.py &           # vor jedem Lauf frisch starten (Port 87
 cd tests && CHROME=/opt/pw-browsers/chromium python3 test_qm.py   # muss „ERGEBNIS: alles OK“ melden
 ```
 Geprüft u. a.: Word-Import (Überschriften, Listen, verbundene Zellen, Links, Bilder, Sonderzeichen), Entwurf/Freigabe/Versionen, Lesebestätigung,
-SOP-Aufklappfelder, Archiv, Rechte/Anmeldung, Hauptkapitel, Archiv alter Versionen (5 Jahre, löschen, ausschalten), Nummerierung, App-Installation, Mustergliederung, Suche, Word-Export (mit python-docx geprüft, Rundreise), PDF-Druckansicht, Amtsapotheker-Paket, Links, PIN, zwei PCs.
+SOP-Aufklappfelder, Archiv, Rechte/Anmeldung, Hauptkapitel, Archiv alter Versionen (5 Jahre, löschen, ausschalten), Nummerierung, App-Installation, Mustergliederung, Suche, Word-Export (mit python-docx geprüft, Rundreise), PDF-Druckansicht, Amtsapotheker-Paket, Links, PIN, zwei PCs;
+seit 2.0: Ablaufdiagramme (anlegen, bearbeiten, speichern, Suche, Word/PDF, Sicherheit), Selbstinspektion, Maßnahmen, QM-Paket, Sammel-Freigabe, Anleitung/?-Hilfe.
+Der Testserver hält die Dateien nur im Speicher: vor jedem Lauf neu starten.
 
 ## Ausbaustufen (geplant)
-- Stufe 2: Schulungen (mit Lesebestätigung/Quiz), Selbstinspektion (Checklisten → Maßnahmen mit Frist und Wirksamkeitskontrolle), Fehler und Beschwerden.
+- Stufe 2 (Rest): Schulungen (mit Lesebestätigung/Quiz), eigenes Fehler-/Beschwerdeprotokoll (heute über „Maßnahmen“ mit Anlass), ausfüllbare Formulare.
 - Stufe 3: Erinnerungen mit den vollständigen Benachrichtigungs-Einstellungen wie im Kalender (je Bereich/Arbeitsplatz), Fristen-Übersicht, Managementbewertung.

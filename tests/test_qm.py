@@ -1,6 +1,6 @@
 """Gesamttest QM-Handbuch 1.0 (nur erfundene Namen und Inhalte).
 Ablauf: python3 tests/make_fixtures.py ; python3 tests/testserver.py &  ; cd tests ; python3 test_qm.py"""
-import asyncio, os, json, base64, io, zipfile
+import asyncio, os, json, base64, io, zipfile, re, html
 import xml.dom.minidom
 from playwright.async_api import async_playwright
 from docx import Document
@@ -90,7 +90,7 @@ async def main():
         pp = (await raw(L))['people']; check(len(pp) == 4 and any(x['name'] == 'Dora Probe' and x['short'] == 'DP' for x in pp), "Dora übernommen (Kürzel groß)")
 
         # ---------- Word-Dateien einlesen
-        await L.evaluate("setView('hb')"); await L.click("text=📥 Word-Dateien einlesen")
+        await L.evaluate("setView('hb')"); await L.click("text=📥 Einlesen (Word / QM-Paket)")
         files = [os.path.join(OUT, f) for f in ['QM 01 Einleitung.docx', '02 Personal.docx', 'SOP 2.1 Einarbeitung.docx', 'Alt.doc']]
         await L.set_input_files("#impFiles", files); await L.wait_for_timeout(1500)
         rows = await L.locator("#impOut tr.imp-row").count()
@@ -267,7 +267,7 @@ async def main():
         check(await T.evaluate("me()") is None, "Nach 30 Minuten ohne Benutzung automatisch abgemeldet")
 
         # ---------- Hauptkapitel A, B, C … und Nummern wie „A 1“
-        await sync(L); await L.evaluate("cur=''; setView('hb')"); await L.click("text=📥 Word-Dateien einlesen")
+        await sync(L); await L.evaluate("cur=''; setView('hb')"); await L.click("text=📥 Einlesen (Word / QM-Paket)")
         await L.set_input_files("#impFiles", [os.path.join(OUT, f) for f in ['A_0_Inhaltsverzeichnis.docx', 'A_1_Vorwort_und_Organigramm.docx', 'C10_Pharmazeutische_Dienstleistungen.docx', 'C_8_Impfung_Grippe.docx']]); await L.wait_for_timeout(1200)
         imp = await L.evaluate("impList.map(x => [x.file, x.no, x.title, x.kind])"); m = {x[0]: x[1:] for x in imp}
         check(m['A_1_Vorwort_und_Organigramm.docx'] == ['A 1', 'Vorwort und Organigramm', 'kap'] and m['C10_Pharmazeutische_Dienstleistungen.docx'][:2] == ['C 10', 'Pharmazeutische Dienstleistungen'] and m['C_8_Impfung_Grippe.docx'][0] == 'C 8', f"Nummern mit Buchstaben erkannt {imp}")
@@ -292,7 +292,7 @@ async def main():
         check(grp == ['Kapitel A – Einführung', 'Kapitel C'], f"Inhaltsverzeichnis gruppiert nach Hauptkapiteln {grp}")
 
         # ---------- Dieselbe Datei noch einmal einlesen: nicht doppelt
-        nd = len(r['docs']); await L.evaluate("cur=''; setView('hb')"); await L.click("text=📥 Word-Dateien einlesen")
+        nd = len(r['docs']); await L.evaluate("cur=''; setView('hb')"); await L.click("text=📥 Einlesen (Word / QM-Paket)")
         await L.set_input_files("#impFiles", [os.path.join(OUT, 'A_1_Vorwort_und_Organigramm.docx')]); await L.wait_for_timeout(800)
         txt = await L.inner_text("#impOut")
         check('Schon vorhanden' in txt and await L.locator("#impGo").count() == 0, "Schon vorhandenes Kapitel erkannt – wird standardmäßig nicht noch einmal eingelesen")
@@ -396,10 +396,13 @@ async def main():
 
         # ---------- Als App installieren
         await L.evaluate("setView('settings')")
-        check(await L.locator("#installCard").count() == 1 and 'Apps' in await L.inner_text("#installCard"), "Einstellungen: 'Als App installieren' mit Anleitung")
+        check(await L.locator("#installCard").count() == 1 and await L.locator("#instGo").count() == 1 and 'Apps' in await L.evaluate("document.getElementById('installCard').textContent"), "Einstellungen: großer Knopf 'Als App installieren' + Anleitung von Hand")
+        await L.click("#instGo"); await L.wait_for_timeout(300)
+        check(await L.evaluate("document.getElementById('dlg').open") and 'F5' in await L.inner_text("#dlgB"), "Ohne Edge-Angebot: Knopf erklärt, was zu tun ist (kein stummer Fehlschlag)")
+        await L.evaluate("closeDlg()")
         await L.evaluate("window.__prompted = 0; const e = new Event('beforeinstallprompt'); e.prompt = () => { window.__prompted++; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e)"); await L.wait_for_timeout(300)
-        check(await L.is_visible("#instBtn") and await L.locator("text=📲 Jetzt als App installieren").count() == 1, "Installations-Knopf erscheint (oben und in den Einstellungen)")
-        await L.click("text=📲 Jetzt als App installieren"); await L.wait_for_timeout(300)
+        check(await L.is_visible("#instBtn") and await L.locator("#instGo").count() == 1, "Installations-Knopf erscheint (oben und in den Einstellungen)")
+        await L.click("#instGo"); await L.wait_for_timeout(300)
         check(await L.evaluate("window.__prompted") == 1 and not await L.is_visible("#instBtn"), "Knopf öffnet das Installationsfenster von Edge")
         mf = await L.evaluate("(async()=> await (await fetch('manifest.json')).json())()")
         check(mf['display'] == 'standalone' and {i['sizes'] for i in mf['icons']} == {'192x192', '512x512'} and mf['start_url'] == './', "manifest.json für die Installation vollständig")
@@ -409,7 +412,141 @@ async def main():
         await L.evaluate("ssSet('leitOk',''); enterApp()"); await L.wait_for_timeout(200)
         check(await L.locator("#pinIn").count() == 1, "Leitung mit PIN: Abfrage beim Öffnen")
         await L.fill("#pinIn", "0000"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check('falsch' in await L.inner_text("#app"), "Falsche PIN abgelehnt")
-        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab").count() == 5, "Richtige PIN öffnet")
+        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab").count() == 8, "Richtige PIN öffnet")
+
+        # ---------- 2.0: Ablaufdiagramme
+        await sync(L); await L.evaluate(f"setView('hb'); openDoc({json.dumps(k1['id'])})"); await L.wait_for_timeout(200)
+        await L.click("text=✏️ Bearbeiten"); await L.wait_for_timeout(200)
+        await L.evaluate("const ed=document.getElementById('edBody'); ed.focus(); const r=document.createRange(); r.selectNodeContents(ed); r.collapse(false); const s=getSelection(); s.removeAllRanges(); s.addRange(r);")
+        await L.click("#edbar >> text=🔀 Ablaufdiagramm"); await L.wait_for_timeout(200)
+        check(await L.locator("#qfEd .qf-card").count() == 3, "Neues Ablaufdiagramm: Fenster mit 3 Start-Schritten")
+        await L.fill("#qfTitle", "Ablauf Wareneingang Test"); await L.fill("#qfT0", "Lieferung kommt an"); await L.fill("#qfT2", "Fertig")
+        await L.click("#dlgF >> text=✔ Übernehmen"); await L.wait_for_timeout(200)
+        check(await L.evaluate("document.getElementById('dlg').open") and 'Schritt 2' in await L.inner_text("#qfErr"), "Leerer Schritt wird beim Übernehmen bemängelt")
+        await L.fill("#qfT1", "Ware geprüft und in Ordnung?"); await L.select_option("select[data-k=type][data-i='1']", "decision"); await L.wait_for_timeout(100)
+        await L.select_option("select[data-k=no][data-i='1']", index=1); await L.fill("[data-k=who][data-i='1']", "PKA, PTA"); await L.fill("#qfN1", "- Menge prüfen\n- Verfall prüfen")
+        check(await L.locator("#qfPrev .qf-tab tbody tr").count() == 3, "Live-Vorschau zeigt den Ablauf")
+        await L.click("#dlgF >> text=✔ Übernehmen"); await L.wait_for_timeout(200)
+        check(await L.locator("#edBody .qm-flow .qf-tab").count() == 1 and await L.locator("#edBody .qm-flow[contenteditable=false]").count() == 1, "Diagramm im Editor eingefügt (geschützt vor Tipp-Änderungen)")
+        await L.click("text=💾 Entwurf speichern"); await L.wait_for_timeout(500)
+        r = await raw(L); dk = [x for x in r['docs'] if x['id'] == k1['id']][0]
+        fl = re.search(r'data-flow="([^"]*)"', dk['draft']['body'])
+        fj = json.loads(html.unescape(fl.group(1))) if fl else {}
+        check(fj.get('title') == 'Ablauf Wareneingang Test' and len(fj.get('steps', [])) == 3 and fj['steps'][1]['type'] == 'decision' and fj['steps'][1].get('no') == fj['steps'][0]['id'], "Diagramm als Daten im Kapitel gespeichert (inkl. Nein-Sprung)")
+        check('<svg' not in dk['draft']['body'], "Gespeichert werden nur Daten, keine Zeichnung")
+        check(await L.locator("#hbMain .qm-flow .qf-tab tbody tr").count() == 3 and await L.locator("#hbMain .qf-svg").count() == 3, "Diagramm wird im Kapitel gezeichnet")
+        await L.evaluate("search='Verfall'; renderHbMain()"); check('Treffer' in await L.inner_text("#hbMain"), "Suche findet Text aus dem Diagramm"); await L.evaluate("search=''; render()")
+        await L.click("text=✏️ Bearbeiten"); await L.wait_for_timeout(200)
+        await L.click("#edBody >> text=✏️ Ablauf bearbeiten"); await L.wait_for_timeout(200)
+        await L.fill("#qfT2", "Ware einräumen"); await L.click("#dlgF >> text=✔ Übernehmen"); await L.wait_for_timeout(150)
+        await L.click("text=💾 Entwurf speichern"); await L.wait_for_timeout(500)
+        r = await raw(L); dk = [x for x in r['docs'] if x['id'] == k1['id']][0]
+        check('Ware einräumen' in html.unescape(dk['draft']['body']) and dk['draft']['body'].count('qm-flow') == 1, "Diagramm nachträglich bearbeitet")
+        nw = await L.evaluate("(async()=>{ const x=byId(" + json.dumps(k1['id']) + "); const b=await buildDocx([docSection(x,{draft:true})],{title:'t'}); const z=await unzip(await b.arrayBuffer()); return z.names.filter(k=>k.startsWith('word/media/')).length; })()")
+        check(nw >= 3, f"Word-Export: Diagramm als Bilder ({nw})")
+        await L.evaluate("exportPdf(" + json.dumps(k1['id']) + ", {draft:true})"); await L.wait_for_timeout(400)
+        ph = await L.evaluate("window.__lastPrint.html")
+        check('qf-tab' in ph and '<svg' in ph and 'Ware einräumen' in ph, "PDF/Druck: Diagramm enthalten")
+        x1 = await L.evaluate("""(()=>{ const h=sanitizeHtml('<div class="qm-flow" data-flow=\\'{"title":"<img src=x onerror=window.__x=1>","steps":[{"type":"step","text":"<script>window.__x=1</script>"},{"type":"bogus","text":"b","next":"nix"}]}\\'><img src=x onerror="window.__x=2"></div>'); const d=document.createElement('div'); d.innerHTML=h; document.body.appendChild(d); renderFlows(d); const n=d.querySelectorAll('img,script').length; const t=d.textContent; d.remove(); return [n, t.includes('<script>'), h.includes('onerror=\\"')]; })()""")
+        await L.wait_for_timeout(100)
+        check(x1[0] == 0 and x1[1] and not await L.evaluate("window.__x"), "Diagramm-Daten sicher: kein HTML/Script wird ausgeführt")
+
+        # ---------- 2.0: Rechtsgrundlage, Inhaltsverzeichnis-Filter, Übersicht
+        await L.click("text=✏️ Bearbeiten"); await L.wait_for_timeout(200); await L.fill("#edRef", "§ 4 ApBetrO"); await L.click("text=💾 Entwurf speichern"); await L.wait_for_timeout(400)
+        check('§ 4 ApBetrO' in await L.inner_text(".refline"), "Rechtsgrundlage wird im Kapitel angezeigt")
+        check(['Rechtsgrundlage', '§ 4 ApBetrO'] in await L.evaluate("docMeta(byId(" + json.dumps(k1['id']) + "))"), "Rechtsgrundlage im Word/PDF-Kopf")
+        await L.select_option("#tocF", "draft"); await L.wait_for_timeout(150)
+        nd = await L.evaluate("orderedDocs(visible).filter(x => x.draft || !x.v).length")
+        check(await L.locator(".toc .it").count() == nd, f"Inhaltsverzeichnis-Filter 'Entwürfe' ({nd})")
+        await L.select_option("#tocF", "alle"); await L.evaluate("cur=''; render()"); await L.wait_for_timeout(150)
+        check(await L.locator(".tiles .tile").count() == 5, "Startseite: Übersicht mit 5 Kacheln")
+        check(await T.locator(".tab[data-view=si]").count() == 0 and await T.locator(".tab[data-view=mass]").count() == 0 and await T.locator(".tab[data-view=hilfe]").count() == 1, "Mitarbeiter: keine Selbstinspektion/Maßnahmen, aber Anleitung")
+
+        # ---------- 2.0: Selbstinspektion
+        await L.evaluate("setView('si')"); await L.wait_for_timeout(150)
+        check('noch keine' in (await L.inner_text("#app")).lower() and await L.locator(".tab[data-view=si] .count").count() == 0, "Selbstinspektion: Startseite")
+        await L.click("text=▶️ Neue Selbstinspektion beginnen"); await L.wait_for_timeout(150)
+        na = await L.locator(".siA").count(); check(na >= 20, f"Fragenkatalog mit {na} Bereichen")
+        await L.evaluate("document.querySelectorAll('.siA').forEach((c,i)=>c.checked=i<2)"); await L.fill("#siBy", "Anna Muster")
+        await L.click("#dlgF >> text=Beginnen"); await L.wait_for_timeout(500)
+        r = await raw(L); run = r['siRuns'][0]
+        check(len(run['areas']) == 2 and not run.get('closedAt'), "Selbstinspektion begonnen (2 Bereiche)")
+        q = run['areas'][0]['items']
+        await L.click(f".siq[data-item='{q[0]['id']}'] >> text=✓ Ja"); await L.wait_for_timeout(400)
+        await L.click(f".siq[data-item='{q[1]['id']}'] >> text=✗ Nein"); await L.wait_for_timeout(400)
+        await L.fill(f".siq[data-item='{q[1]['id']}'] .sinote", "Thermometer fehlt"); await L.press(f".siq[data-item='{q[1]['id']}'] .sinote", "Tab"); await L.wait_for_timeout(400)
+        await L.click(f".siq[data-item='{q[1]['id']}'] >> text=🛠️ Maßnahme anlegen"); await L.wait_for_timeout(150)
+        check('Selbstinspektion' in await L.input_value("#mY"), "Maßnahme aus der Frage vorbelegt")
+        await L.fill("#mT", "Thermometer beschaffen"); await L.fill("#mW", "Bert Beispiel"); await L.click("#dlgF >> text=💾 Speichern"); await L.wait_for_timeout(500)
+        r = await raw(L); run = r['siRuns'][0]
+        check(run['ans'][q[0]['id']]['a'] == 'ja' and run['ans'][q[1]['id']]['a'] == 'nein' and run['ans'][q[1]['id']]['note'] == 'Thermometer fehlt', "Antworten und Bemerkung gespeichert")
+        check(len(r['measures']) == 1 and r['measures'][0]['run'] == run['id'] and r['measures'][0]['status'] == 'offen', "Maßnahme mit der Selbstinspektion verknüpft")
+        await L.click(f".siq[data-item='{q[0]['id']}'] >> text=✓ Ja"); await L.wait_for_timeout(400)
+        r = await raw(L); check(q[0]['id'] not in r['siRuns'][0]['ans'], "Nochmal klicken nimmt die Antwort zurück")
+        await L.click(f".siq[data-item='{q[0]['id']}'] >> text=– Entfällt"); await L.wait_for_timeout(400)
+        check(await L.locator(".tab[data-view=si] .count").count() == 1, "Reiter zeigt: Selbstinspektion läuft")
+        await L.click("text=📄 Protokoll (PDF)"); await L.wait_for_timeout(400)
+        ph = await L.evaluate("window.__lastPrint.html")
+        check('Protokoll Selbstinspektion' in ph and 'Thermometer fehlt' in ph and 'Thermometer beschaffen' in ph and 'nicht geprüft' in ph, "Protokoll (PDF) mit Antworten, Bemerkung und Maßnahme")
+        await L.click("text=✅ Abschließen …"); await L.wait_for_timeout(150)
+        check('nicht beantwortet' in await L.inner_text("#dlgB"), "Abschließen warnt vor offenen Fragen")
+        await L.click("#dlgF >> text=✅ Abschließen"); await L.wait_for_timeout(500)
+        r = await raw(L); run = r['siRuns'][0]
+        check(run.get('closedAt') and run.get('nextDue', '') > '2026-01-01' and run['closedBy'], "Selbstinspektion abgeschlossen, nächster Termin gesetzt")
+        check(await L.locator(".sia button:not([disabled])").count() == 0, "Abgeschlossene Selbstinspektion ist schreibgeschützt")
+        await L.click("text=↩ Übersicht"); await L.wait_for_timeout(150)
+        check('Nächste Selbstinspektion fällig' in await L.inner_text("#app") and await L.locator("table.lst tbody tr").count() == 1, "Übersicht: abgeschlossene Selbstinspektion + nächster Termin")
+        await L.click("text=✏️ Fragen anpassen"); await L.wait_for_timeout(150)
+        await L.fill("#scQ", "Ist der Testschrank abgeschlossen?"); await L.click("text=➕ Frage hinzufügen"); await L.wait_for_timeout(400)
+        await L.evaluate("document.querySelector('.siOn').checked=false"); await L.click("#dlgF >> text=💾 Auswahl speichern"); await L.wait_for_timeout(400)
+        cat = await L.evaluate("siCatalog()")
+        allq = [i['q'] for a in cat for i in a['items']]
+        check('Ist der Testschrank abgeschlossen?' in allq and len(allq) == await L.evaluate("SI_TEMPLATE.reduce((n,a)=>n+a.items.length,0)"), "Eigene Frage ergänzt, eine Vorlagen-Frage ausgeblendet")
+
+        # ---------- 2.0: Maßnahmen
+        await L.evaluate("setView('mass')"); await L.wait_for_timeout(150)
+        check(await L.locator(".card.ms").count() == 1, "Maßnahmen: offene Maßnahme sichtbar")
+        await L.click("text=➕ Neue Maßnahme"); await L.fill("#mT", "Überfällige Testmaßnahme"); await L.fill("#mD", "2020-01-01"); await L.click("#dlgF >> text=💾 Speichern"); await L.wait_for_timeout(500)
+        check(await L.locator(".card.ms.over").count() == 1 and await L.locator(".tab[data-view=mass] .count.red").count() == 1, "Überfällige Maßnahme rot markiert + Zähler am Reiter")
+        await L.click(".card.ms.over >> text=✓ Erledigt …"); await L.fill("#mdN", "erledigt im Test"); await L.click("#dlgF >> text=✓ Erledigt"); await L.wait_for_timeout(500)
+        await L.click(".ftabs >> text=Wirksamkeit prüfen"); await L.wait_for_timeout(150)
+        await L.click("text=✔ Hat gewirkt …"); await L.click("#dlgF >> text=✔ Hat gewirkt – abschließen"); await L.wait_for_timeout(500)
+        r = await raw(L); m2 = [m for m in r['measures'] if m['title'] == 'Überfällige Testmaßnahme'][0]
+        check(m2['status'] == 'wirksam' and m2['doneNote'] == 'erledigt im Test' and m2['effBy'], "Maßnahme: erledigt → Wirksamkeit geprüft → abgeschlossen")
+        await L.click("text=📄 Liste als PDF"); await L.wait_for_timeout(300)
+        check('Maßnahmenliste' in await L.evaluate("window.__lastPrint.html"), "Maßnahmenliste als PDF")
+
+        # ---------- 2.0: QM-Paket einlesen + mehrere freigeben
+        pak = {'app': 'luisen-qm-paket', 'format': 1, 'title': 'Testpaket', 'created': '2026-12-17', 'groups': [{'key': 'Z', 'title': 'Testgruppe'}],
+               'docs': [{'key': 'k1', 'kind': 'kap', 'no': k1['no'], 'title': 'Überarbeitet', 'ref': '§ 2a ApBetrO', 'body': '<h2>Neu</h2><p>Neuer Text</p>'},
+                        {'key': 'kz', 'kind': 'kap', 'no': 'Z 1', 'title': 'Paketkapitel', 'body': '<p>Hallo <span class="ph">[bitte prüfen: Name]</span></p><div class="qm-flow" data-flow="' + html.escape(json.dumps({'title': 'P', 'steps': [{'id': 'a', 'type': 'start', 'text': 'Los'}, {'id': 'b', 'type': 'end', 'text': 'Ende'}]})) + '"></div><script>window.__y=1</script>'},
+                        {'key': 'sz', 'kind': 'sop', 'no': 'Z 1.1', 'title': 'Paket-SOP', 'parentKey': 'kz', 'body': '<p>SOP-Text</p>'}]}
+        r0 = await raw(L); k1v = [x for x in r0['docs'] if x['id'] == k1['id']][0]['v']
+        await L.evaluate("cur=''; setView('hb')"); await L.click("text=📥 Einlesen (Word / QM-Paket)"); await L.wait_for_timeout(150)
+        await L.set_input_files("#impFiles", files=[{'name': 'QM-Paket.json', 'mimeType': 'application/json', 'buffer': json.dumps(pak).encode()}]); await L.wait_for_timeout(500)
+        check('Testpaket' in await L.inner_text("#impOut") and '2 Kapitel' in (await L.inner_text("#impOut")).replace('\n', ' '), "QM-Paket wird erkannt und angezeigt")
+        await L.click("#impGo"); await L.wait_for_timeout(700)
+        r = await raw(L); dk = [x for x in r['docs'] if x['id'] == k1['id']][0]; kz = [x for x in r['docs'] if x['no'] == 'Z 1']; sz = [x for x in r['docs'] if x['no'] == 'Z 1.1']
+        check(dk['draft']['title'] == 'Überarbeitet' and dk['v'] == k1v and dk.get('ref') == '§ 2a ApBetrO', "Paket: vorhandenes Kapitel bekommt neuen Entwurf, gültige Version bleibt")
+        check(len(kz) == 1 and kz[0]['v'] == 0 and 'qm-flow' in kz[0]['draft']['body'] and '<script' not in kz[0]['draft']['body'] and len(sz) == 1 and sz[0]['parent'] == kz[0]['id'], "Paket: neues Kapitel + SOP (zugeordnet) als Entwurf, gesäubert")
+        check({'key': 'Z', 'title': 'Testgruppe'} in r['settings']['groups'], "Paket: Hauptkapitel übernommen")
+        await L.evaluate("closeDlg(); tocFilter='alle'; cur=''; render()"); await L.wait_for_timeout(200)
+        await L.click("text=✅ Mehrere Entwürfe auf einmal freigeben …"); await L.wait_for_timeout(200)
+        check(not await L.evaluate(f"document.querySelector('.brC[value=\"{kz[0]['id']}\"]').checked"), "Sammel-Freigabe: Dokument mit gelben Prüfstellen ist nicht vorausgewählt")
+        await L.evaluate("document.querySelectorAll('.brC').forEach(c=>c.checked=false); document.querySelector('.brC[value=\"" + k1['id'] + "\"]').checked=true; document.querySelector('.brC[value=\"" + sz[0]['id'] + "\"]').checked=true")
+        await L.click("#dlgF >> text=✅ Ausgewählte freigeben"); await L.wait_for_timeout(900)
+        r = await raw(L); dk = [x for x in r['docs'] if x['id'] == k1['id']][0]; s2 = [x for x in r['docs'] if x['id'] == sz[0]['id']][0]
+        check(dk['v'] == k1v + 1 and dk['title'] == 'Überarbeitet' and not dk.get('draft') and dk['hist'][-1]['v'] == k1v and s2['v'] == 1, "Sammel-Freigabe: neue Versionen, alte im Verlauf")
+
+        # ---------- 2.0: Anleitung und ?-Hilfe
+        await L.evaluate("setView('hilfe')"); await L.wait_for_timeout(150)
+        check(await L.locator("details.hlp").count() >= 15, "Anleitung mit allen Themen")
+        await L.evaluate("setView('si')"); await L.click(".qhelp >> nth=0"); await L.wait_for_timeout(150)
+        check('§ 2a' in await L.inner_text("#dlgB"), "?-Knopf öffnet die passende Hilfe")
+        await L.evaluate("closeDlg()")
+        for v in ['si', 'mass', 'hilfe']:
+            await L.evaluate(f"setView('{v}')"); await L.wait_for_timeout(100); await L.screenshot(path=os.path.join(HERE, f'screenshot_{v}.png'), full_page=True)
+        await L.evaluate(f"setView('hb'); openDoc({json.dumps(kz[0]['id'])})"); await L.wait_for_timeout(200); await L.screenshot(path=os.path.join(HERE, 'screenshot_flow.png'), full_page=True)
 
         # ---------- Sicherung / beschädigte Datei
         bk = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Sicherungen__'))).json())()")
