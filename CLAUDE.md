@@ -34,6 +34,8 @@
 - Word-Import (1.2): Inhaltsverzeichnisse (Formatvorlage „TOC n“/„Verzeichnis n“ oder Feld `TOC`) werden weggelassen (nicht bei offenem Feld);
   Textfelder (`txbxContent`, bei `mc:AlternateContent` nur eine Form) werden als umrandeter Kasten (1-Zellen-Tabelle) übernommen;
   Wingdings/Symbol-Zeichen werden in Unicode umgesetzt (`symChar`). Linien/Pfeile aus Zeichnungen werden nicht übernommen (Hinweis).
+- Import (1.3): schon vorhandenes Dokument (gleiche Nummer bzw. ohne Nummer gleicher Titel) wird erkannt: gleicher Titel → standardmäßig
+  überspringen, sonst neu anlegen; wahlweise „als neuer Entwurf für das vorhandene“ (gültige Version bleibt bis zur Freigabe).
 - Word lesen: eigener ZIP-Leser (`DecompressionStream('deflate-raw')`) + OOXML → HTML (`docxToHtml`). Word schreiben: eigener ZIP-Schreiber + OOXML (`buildDocx`),
   Reihenfolge der XML-Elemente nach Schema beachten (rPr: rStyle, b, i, strike, highlight, u, vertAlign; pPr: pStyle, keepNext, pBdr, spacing, ind, jc).
 - PDF: Druckfenster (verstecktes iframe, `@page` mit Seitenzahlen) → „Als PDF speichern“.

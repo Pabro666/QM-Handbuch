@@ -211,7 +211,7 @@ if (location.protocol !== 'file:' && window.isSecureContext) document.write('<li
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -1312,6 +1312,14 @@ async function impRead(files, parentId){
     impList.push(it);
   }
   impList.sort((a, b) => String(a.no).localeCompare(String(b.no), 'de', { numeric: true }) || a.file.localeCompare(b.file, 'de'));
+  // Schon vorhanden (gleiche Nummer, ohne Nummer: gleicher Titel)? Dann nicht doppelt anlegen
+  const key = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+  impList.forEach(it => {
+    if (!it.ok || it.kind === 'toc') return;
+    const ex = data.docs.find(x => x.status === 'aktiv' && (it.no ? key(x.no) === key(it.no) : !x.no && key(x.title) === key(it.title)));
+    // gleicher Titel = dieselbe Datei noch einmal → standardmäßig überspringen; nur gleiche Nummer → standardmäßig neu anlegen
+    if (ex) { it.dup = ex.id; it.act = key(ex.title) === key(it.title) ? 'skip' : 'new'; }
+  });
   // SOPs ohne Kapitel: anhand der Nummer zuordnen (z. B. „SOP 4.1“ → Kapitel 4)
   impList.forEach(it => {
     if (!it.ok || it.kind !== 'sop' || it.parent || !it.no) return;
@@ -1322,11 +1330,16 @@ async function impRead(files, parentId){
   });
   impRender();
 }
+const impAct = it => it.dup && byId(it.dup) ? it.act : 'new';
+const key0 = s => String(s || '').toLowerCase().replace(/\s+/g, '');
 function impRender(){
   const caps = chapters();
-  const ok = impList.filter(x => x.ok).length;
+  const ok = impList.filter(x => x.ok && impAct(x) !== 'skip').length;
   document.getElementById('impOut').innerHTML = `<table class="lst"><thead><tr><th>Datei</th><th style="width:80px">Nr.</th><th>Titel</th><th style="width:190px">Art</th></tr></thead><tbody>
-    ${impList.map((it, i) => `<tr class="imp-row"><td class="small">${esc(it.file)}${it.err ? `<div class="warn small">${it.err}</div>` : ''}${it.warn.map(w => `<div class="hint small" style="margin:4px 0">${esc(w)}</div>`).join('')}</td>
+    ${impList.map((it, i) => `<tr class="imp-row"><td class="small">${esc(it.file)}${it.err ? `<div class="warn small">${it.err}</div>` : ''}${it.warn.map(w => `<div class="hint small" style="margin:4px 0">${esc(w)}</div>`).join('')}${it.ok && it.dup && byId(it.dup) ? `<div class="small" style="margin:6px 0 0"><b>${key0(byId(it.dup).title) === key0(it.title) ? 'Schon vorhanden' : 'Nummer schon vergeben an'}:</b> ${esc(docLabel(byId(it.dup)))}<br><select onchange="impList[${i}].act=this.value;impRender()" style="margin-top:4px">
+          <option value="skip" ${it.act === 'skip' ? 'selected' : ''}>Nicht noch einmal einlesen</option>
+          <option value="draft" ${it.act === 'draft' ? 'selected' : ''}>Als neuen Entwurf für das vorhandene ${byId(it.dup).kind === 'sop' ? 'SOP' : 'Kapitel'}${byId(it.dup).draft ? ' (ersetzt den bisherigen Entwurf)' : ''}</option>
+          <option value="new" ${it.act === 'new' ? 'selected' : ''}>Trotzdem zusätzlich neu anlegen</option></select></div>` : ''}</td>
       ${it.ok && it.kind === 'toc' ? `<td colspan="2" class="small"><b>Inhaltsverzeichnis</b> – wird nicht als Kapitel übernommen. Die Namen der Hauptkapitel werden übernommen:<br>${it.groups.map(g => esc(g.key + ' ' + g.title)).join(' · ')}</td><td><select onchange="impKind(${i}, this.value)"><option value="toc" selected>Nur Hauptkapitel-Namen</option><option value="kap">Doch als Kapitel einlesen</option></select></td>` : it.ok ? `<td><input value="${esc(it.no)}" maxlength="12" onchange="impList[${i}].no=normNo(this.value)"></td><td><input value="${esc(it.title)}" maxlength="150" onchange="impList[${i}].title=this.value.trim()||impList[${i}].title"></td>
       <td><select onchange="impKind(${i}, this.value)"><option value="kap" ${it.kind === 'kap' ? 'selected' : ''}>Kapitel</option>${caps.map(c => `<option value="sop:${esc(c.id)}" ${it.kind === 'sop' && it.parent === c.id ? 'selected' : ''}>SOP zu ${esc(docLabel(c)).slice(0, 40)}</option>`).join('')}${impList.filter(y => y.ok && y.kind === 'kap' && y !== it).map(y => `<option value="sopi:${impList.indexOf(y)}" ${it.kind === 'sop' && it.parentImp === impList.indexOf(y) ? 'selected' : ''}>SOP zu ${esc((y.no ? y.no + ' ' : '') + y.title).slice(0, 40)} (neu)</option>`).join('')}</select>
         ${it.kind === 'sop' && !it.parent && it.parentImp == null ? '<div class="small" style="color:var(--red)">Bitte Kapitel wählen</div>' : ''}</td>` : '<td colspan="3"></td>'}</tr>`).join('')}</tbody></table>
@@ -1339,7 +1352,9 @@ function impRender(){
 }
 function impKind(i, v){ const it = impList[i]; delete it.parentImp; if (v === 'toc') { it.kind = 'toc'; it.parent = ''; } else if (v === 'kap') { it.kind = 'kap'; it.parent = ''; } else if (v.startsWith('sopi:')) { it.kind = 'sop'; it.parent = ''; it.parentImp = +v.slice(5); } else { it.kind = 'sop'; it.parent = v.slice(4); } impRender(); }
 async function impDo(){
-  const toc = impList.filter(x => x.ok && x.kind === 'toc'), items = impList.filter(x => x.ok && x.kind !== 'toc');
+  const toc = impList.filter(x => x.ok && x.kind === 'toc'), all = impList.filter(x => x.ok && x.kind !== 'toc' && impAct(x) !== 'skip');
+  const upd = all.filter(x => impAct(x) === 'draft'), items = all.filter(x => impAct(x) === 'new');
+  const impParent = y => impAct(y) === 'new' ? y.id : y.dup;   // übersprungenes Kapitel → das vorhandene
   if (items.some(it => it.kind === 'sop' && !it.parent && (it.parentImp == null || !impList[it.parentImp] || impList[it.parentImp].kind !== 'kap'))) return alertBox('Kapitel fehlt', 'Bitte wählen Sie bei jeder SOP aus, zu welchem Kapitel sie gehört.');
   const rel = canRelease() && document.getElementById('impRel').checked, by = document.getElementById('impBy').value.trim(), due = document.getElementById('impDue').value;
   if (by) lsSet('lastBy', by);
@@ -1347,23 +1362,30 @@ async function impDo(){
   document.getElementById('impGo').disabled = true; document.getElementById('impGo').textContent = 'Wird eingelesen …';
   const now = Date.now();
   items.forEach(it => it.id = uid(it.kind === 'sop' ? 's' : 'k'));
-  for (const it of items) { try { it.orig = await saveOriginal(it.file, it.bytes); } catch(e){ it.orig = ''; console.warn(e); } }
+  for (const it of all) { try { it.orig = await saveOriginal(it.file, it.bytes); } catch(e){ it.orig = ''; console.warn(e); } }
   let firstId = '';
   await mutate(d => {
     let ord = Math.max(0, ...d.docs.map(x => x.order || 0));
     for (const it of items) {
-      const parent = it.kind === 'sop' ? (it.parent || impList[it.parentImp].id) : '';
+      const parent = it.kind === 'sop' ? (it.parent || impParent(impList[it.parentImp])) : '';
       const x = { id: it.id, kind: it.kind, parent, no: it.no, title: it.title, order: ++ord, status: 'aktiv', body: '', v: 0, readV: 0, readReq: true, hist: [], files: it.orig ? [{ name: it.file, path: it.orig, at: now, size: it.size }] : [], createdAt: now, updatedAt: now, reviewDue: due || '' };
       if (rel) Object.assign(x, { body: it.html, v: 1, readV: 1, relAt: now, relBy: by, note: 'Übernommen aus Word-Datei „' + it.file + '“' });
       else x.draft = { body: it.html, title: it.title, no: it.no, at: now, by: whoAmI() };
       d.docs.push(x); firstId ||= x.id;
     }
     if (items.length) logAdd(d, items.length + ' Word-Datei(en) eingelesen' + (rel ? ' und freigegeben' : ' (als Entwurf)'));
+    for (const it of upd) {
+      const x = d.docs.find(y => y.id === it.dup); if (!x) continue;
+      x.draft = { body: it.html, title: x.title, no: x.no, at: now, by: whoAmI() };
+      if (it.orig) x.files.push({ name: it.file, path: it.orig, at: now, size: it.size });
+      x.updatedAt = now; firstId ||= x.id;
+      logAdd(d, 'Neuer Entwurf aus Word-Datei „' + it.file + '“ für ' + docLabel(x));
+    }
     if (toc.length) { const gl = d.settings.groups; toc.forEach(t => t.groups.forEach(g => { const e = gl.find(x => x.key === g.key); if (e) e.title = g.title; else gl.push({ key: g.key, title: g.title }); })); gl.sort((a, b) => a.key.localeCompare(b.key)); logAdd(d, 'Hauptkapitel aus dem Inhaltsverzeichnis übernommen'); }
   });
   if (!lastSaveOk) return;
   closeDlg(); cur = firstId; view = 'hb'; render();
-  flash('✓ ' + items.length + (items.length === 1 ? ' Datei' : ' Dateien') + ' eingelesen' + (toc.length ? ' – Hauptkapitel aus dem Inhaltsverzeichnis übernommen' : ''));
+  flash('✓ ' + all.length + (all.length === 1 ? ' Datei' : ' Dateien') + ' eingelesen' + (upd.length ? ' (davon ' + upd.length + ' als neuer Entwurf – bitte prüfen und freigeben)' : '') + (toc.length ? ' – Hauptkapitel aus dem Inhaltsverzeichnis übernommen' : ''));
 }
 /* Inhalt eines bestehenden Kapitels aus einer Word-Datei übernehmen (im Editor) */
 async function edFromWord(input){

@@ -291,6 +291,16 @@ async def main():
         grp = await L.evaluate("[...document.querySelectorAll('.toc li.grp')].map(x => x.textContent)")
         check(grp == ['Kapitel A – Einführung', 'Kapitel C'], f"Inhaltsverzeichnis gruppiert nach Hauptkapiteln {grp}")
 
+        # ---------- Dieselbe Datei noch einmal einlesen: nicht doppelt
+        nd = len(r['docs']); await L.evaluate("cur=''; setView('hb')"); await L.click("text=📥 Word-Dateien einlesen")
+        await L.set_input_files("#impFiles", [os.path.join(OUT, 'A_1_Vorwort_und_Organigramm.docx')]); await L.wait_for_timeout(800)
+        txt = await L.inner_text("#impOut")
+        check('Schon vorhanden' in txt and await L.locator("#impGo").count() == 0, "Schon vorhandenes Kapitel erkannt – wird standardmäßig nicht noch einmal eingelesen")
+        await L.select_option("#impOut select", "draft"); await L.wait_for_timeout(200); await L.click("#impGo"); await L.wait_for_timeout(800)
+        r = await raw(L); a1x = next(d for d in r['docs'] if d['id'] == a1['id'])
+        check(len(r['docs']) == nd and a1x['draft'] and 'Traditionsunternehmen' in a1x['draft']['body'] and a1x['v'] == 1 and len(a1x['files']) == 2, "Auf Wunsch als neuer Entwurf für das vorhandene Kapitel (gültige Version bleibt)")
+        await L.evaluate(f"mutate(d => {{ d.docs.find(x => x.id === {json.dumps(a1['id'])}).draft = null; }})"); await L.wait_for_timeout(300)
+
         # ---------- Archivordner: ausschalten, von Hand löschen, Aufbewahrung
         await L.evaluate("setView('settings')"); await L.click("text=Ausschalten (Einführungsphase)"); await L.click("#dlgF >> text=Ausschalten"); await L.wait_for_timeout(400)
         n0 = len((await raw(L))['varch'])
