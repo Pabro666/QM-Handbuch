@@ -568,6 +568,7 @@ let lastAct = Date.now();
 function rightsPeople(){ return activePeople().filter(p => p.perm && p.pinHash); }
 function personPinHash(id, pin){ return hash('person:' + id + ':' + pin); }
 function updateUserBtn(){
+  const sb = document.getElementById('saveBtn'); if (sb) sb.style.display = canEdit() ? '' : 'none';
   const b = document.getElementById('userBtn'); if (!b) return;
   const p = me();
   if (p) { b.style.display = ''; b.textContent = '🔑 ' + (p.short || p.name) + ' ▾'; b.title = 'Angemeldet: ' + p.name + ' – ' + PERM[p.perm]; }
@@ -687,6 +688,28 @@ async function backupNow(name){
     const f = name || ('sicherung-' + today() + '-' + pad(n.getHours()) + pad(n.getMinutes()) + '-manuell.json');
     await writeFile(bd, f, JSON.stringify(await readDisk())); if (!name) flash('✓ Sicherungskopie angelegt: Sicherungen\\' + f); return true;
   } catch(e){ alertBox('Sicherung fehlgeschlagen', esc(e.message)); return false; }
+}
+/* 💾 Knopf oben rechts: alles speichern + Sicherungskopie des gesamten QM-Handbuchs */
+async function saveAll(){
+  if (!canEdit()) return;
+  let ed = '';
+  if (editing && edDirty) { const id = editing.id; await edSave(false); if (editing) return; ed = '<li>Ihr geöffnetes Kapitel wurde als <b>Entwurf</b> gespeichert.</li>'; if (!byId(id)) ed = ''; }
+  else if (editing) { ed = '<li>Im geöffneten Kapitel gab es keine ungespeicherten Änderungen.</li>'; }
+  if (demo) return alertBox('Probemodus', 'Im Probemodus wird nichts dauerhaft gespeichert.');
+  const n = new Date(), f = 'sicherung-' + today() + '-' + pad(n.getHours()) + pad(n.getMinutes()) + '-gespeichert.json';
+  const btn = document.getElementById('saveBtn'); if (btn) { btn.disabled = true; btn.textContent = '💾 Speichert …'; }
+  const ok = await backupNow(f);
+  if (btn) { btn.disabled = false; btn.textContent = '💾 Speichern'; }
+  if (!ok) return;
+  await mutate(d => { logAdd(d, 'Gesamtes QM-Handbuch gespeichert (Sicherungskopie ' + f + ')'); });
+  dialog('💾 Alles gespeichert', `<div class="okbox" style="margin-top:0">✓ Das gesamte QM-Handbuch ist gespeichert.</div>
+    <ul style="margin:6px 0 10px;padding-left:20px">${ed}<li>Alle Kapitel, Entwürfe, Audits, Lesebestätigungen, Selbstinspektionen und Maßnahmen liegen in der Datei im Ordner auf Laufwerk X:.</li>
+      <li>Zusätzlich wurde eine <b>Sicherungskopie</b> angelegt: <b>Sicherungen\\${esc(f)}</b></li></ul>
+    <p class="small muted" style="margin:0 0 8px">Gut zu wissen: Jede Änderung wird ohnehin sofort automatisch gespeichert. Der Knopf ist eine zusätzliche Sicherheit.</p>
+    <h3 style="margin:12px 0 6px">Zusätzlich eine Kopie auf diesen PC (z. B. für einen USB-Stick)?</h3>
+    <div class="row"><button class="btn ghost" id="saDl" onclick="exportJson();flash('✓ Kopie wird heruntergeladen (Ordner „Downloads“)')">💾 Komplette Sicherung herunterladen</button>
+      <button class="btn ghost" id="saPak" onclick="pakExport(data.docs.filter(x=>x.status==='aktiv').map(x=>x.id),true)">📦 Ganzes Handbuch als QM-Paket</button></div>`,
+    [['Schließen', 'gold', closeDlg]]);
 }
 async function exportJson(){ saveBlob(new Blob([JSON.stringify(await readDisk(), null, 1)], { type: 'application/json' }), 'qm-handbuch-daten-' + today() + '.json'); }
 function restoreDlg(){

@@ -765,6 +765,24 @@ async def main():
         await L.evaluate("downloadMenu()"); await L.wait_for_timeout(100)
         check('Zur Überarbeitung' in await L.inner_text('#dlgB'), "Herunterladen-Menü: Abschnitt „Zur Überarbeitung“"); await L.evaluate("closeDlg()")
 
+        # ---------- 2.4: Knopf „💾 Speichern“ oben rechts
+        await L.evaluate("setView('hb'); cur=''; render()"); await L.wait_for_timeout(100)
+        check(await L.locator('#saveBtn').is_visible(), "Leitung: Knopf „💾 Speichern“ oben sichtbar")
+        await sync(T); await T.evaluate("sessionStorage.removeItem('qm_user'); render()")
+        check(not await T.locator('#saveBtn').is_visible(), "Team-PC ohne Rechte: kein Speichern-Knopf")
+        await L.click('#saveBtn'); await L.wait_for_timeout(800)
+        bk = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Sicherungen__'))).json())()")
+        check('Alles gespeichert' in await L.inner_text('#dlg') and any(x.endswith('-gespeichert.json') for x in bk), f"Speichern legt Sicherungskopie an ({[x for x in bk if 'gespeichert' in x]})")
+        await L.click('#saDl'); await L.wait_for_timeout(400); nm, dat = await last_download(L)
+        check(nm.startswith('qm-handbuch-daten') and json.loads(dat.decode())['app'] == 'luisen-qm', "Komplette Sicherung herunterladen")
+        await L.evaluate("closeDlg()")
+        await L.evaluate(f"editDoc({json.dumps(k1['id'])})"); await L.wait_for_timeout(300)
+        await L.evaluate("document.getElementById('edBody').insertAdjacentHTML('beforeend','<p>Gespeichert über den Knopf</p>'); edDirty=true")
+        await L.click('#saveBtn'); await L.wait_for_timeout(1200)
+        r = await raw(L); dk = [x for x in r['docs'] if x['id'] == k1['id']][0]
+        check('Gespeichert über den Knopf' in (dk.get('draft') or {}).get('body', '') and await L.evaluate("editing") is None and 'Entwurf' in await L.inner_text('#dlgB'), "Speichern beim Bearbeiten sichert den Entwurf")
+        await L.evaluate("closeDlg()")
+
         # ---------- Sicherung / beschädigte Datei
         bk = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Sicherungen__'))).json())()")
         check(len(bk) >= 1, f"Tägliche Sicherungskopie vorhanden {bk}")

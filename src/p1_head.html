@@ -185,6 +185,8 @@ window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e
   .srch-hit:hover{background:#f6f9f6}
   .srch-hit mark{background:#ffe9a8}
   @media (max-width: 900px){ .hb{grid-template-columns:1fr} .toc{position:static;max-height:none} .g2,.g3{grid-template-columns:1fr} .choice.c2,.choice.c3{grid-template-columns:1fr} }
+  .hbtn.save{background:var(--gold);border-color:var(--gold);color:#1f2a1f;font-weight:700}
+  .hbtn.save:hover{filter:brightness(1.07)}
 </style>
 </head>
 <body>
@@ -193,6 +195,7 @@ window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e
   <h1>Luisen-Apotheke · <span>QM-Handbuch</span></h1>
   <nav class="tabs" id="tabs"></nav>
   <div class="hdr-right">
+    <button class="hbtn save" id="saveBtn" style="display:none" onclick="saveAll()" title="Alles speichern und eine Sicherungskopie des gesamten QM-Handbuchs anlegen">💾 Speichern</button>
     <button class="hbtn" onclick="downloadMenu()" title="Kapitel, ganzes Handbuch oder Paket für den Amtsapotheker herunterladen">⬇️ Herunterladen</button>
     <a class="hbtn" id="calLink" href="https://pabro666.github.io/Kalender/" target="_blank" rel="noopener" title="Aufgaben &amp; Kalender öffnen">📅 Kalender</a>
     <button class="hbtn" id="instBtn" style="display:none" onclick="installApp()" title="Das QM-Handbuch als eigenes Programm mit Symbol auf dem Desktop installieren">📲 Als App installieren</button>
