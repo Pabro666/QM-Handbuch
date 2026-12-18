@@ -82,6 +82,14 @@
   Ergänzen ohne Doppelte oder Ersetzen; Sichern als Datei). Zuordnung zum Kapitel über die Nummer (`nk`, auch Unternummern wie „C 1.7“).
   Die Fragen zum QM des Nutzers sind dessen Inhalt → **nie ins Repository**.
 
+## Seit 2.3
+- **QM-Paket herunterladen** (`pakExportDlg(preIds)` / `pakExport(ids, useDraft)`): Kapitel/SOPs ankreuzen (Kapitel-Haken nimmt seine SOPs mit),
+  standardmäßig mit Entwurf. Datei wie beim Import (`app:'luisen-qm-paket'`, `docs[].key/kind/no/title/ref/readReq/body/parentKey/parentNo/version/fromDraft`).
+  Knöpfe: Startseite (`#dashExp`, `#dashImp`), im Kapitel „📦 Zur Überarbeitung herunterladen“, links unten, Herunterladen-Menü.
+- **Einlesen erkennt Unverändertes**: gleicher Text/Titel/Nummer wie der aktuelle Stand (Entwurf, falls vorhanden) → Vorauswahl „unverändert – nicht
+  übernehmen“; Warnung, wenn ein vorhandener Entwurf ersetzt wird; neue SOP findet ihr Kapitel auch über `parentNo`; Hinweis auf Kapitel, die im Paket fehlen.
+  Rundreise (alles exportieren → unverändert einlesen) ergibt 0 Änderungen.
+
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
   docs:[…], reads:{docId:{personId:{v,at,pc}}}, links:[{id,title,url,group,note}], log:[{at,who,pc,what}], savedAt, savedBy }`
@@ -111,6 +119,7 @@ cd tests && CHROME=/opt/pw-browsers/chromium python3 test_qm.py   # muss „ERGE
 ```
 Geprüft u. a.: Word-Import (Überschriften, Listen, verbundene Zellen, Links, Bilder, Sonderzeichen), Entwurf/Freigabe/Versionen, Lesebestätigung,
 SOP-Aufklappfelder, Archiv, Rechte/Anmeldung, Hauptkapitel, Archiv alter Versionen (5 Jahre, löschen, ausschalten), Nummerierung, App-Installation, Mustergliederung, Suche, Word-Export (mit python-docx geprüft, Rundreise), PDF-Druckansicht, Amtsapotheker-Paket, Links, PIN, zwei PCs;
+seit 2.3: Paket-Rundreise (herunterladen, unverändert/geändert/neu, SOP über Kapitelnummer);
 seit 2.2: Positionen, Mitarbeiterliste (Editor, Druck, Word, Sicherheit), Auditfragen (hochladen, ändern, löschen, sichern), Audits (starten, abhaken, Abweichung → Maßnahme, neue Mitarbeiter, Drucke, Abschluss, 2× jährlich, außerplanmäßig);
 seit 2.0: Ablaufdiagramme (anlegen, bearbeiten, speichern, Suche, Word/PDF, Sicherheit), Selbstinspektion, Maßnahmen, QM-Paket, Sammel-Freigabe, Anleitung/?-Hilfe.
 Der Testserver hält die Dateien nur im Speicher: vor jedem Lauf neu starten.

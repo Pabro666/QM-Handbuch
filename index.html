@@ -213,7 +213,7 @@ window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '2.2';
+const APP_VERSION = '2.3';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -1315,6 +1315,9 @@ function downloadMenu(){
       <div class="row"><button class="btn" onclick="closeDlg();exportWord(${jsq(x.id)}${!x.v ? ',{draft:true}' : ''})">📄 Als Word</button><button class="btn" onclick="closeDlg();exportPdf(${jsq(x.id)}${!x.v ? ',{draft:true}' : ''})">🖨️ Als PDF / Drucken</button></div>` : ''}
     <h3 ${x ? '' : 'style="margin-top:0"'}>Ganzes Handbuch <span class="small muted">(alle freigegebenen Kapitel und SOPs)</span></h3>
     <div class="row"><button class="btn" onclick="closeDlg();exportAllWord()">📄 Als eine Word-Datei</button><button class="btn" onclick="closeDlg();exportAllPdf()">🖨️ Als PDF / Drucken</button><button class="btn ghost" onclick="closeDlg();exportAllZip()">🗂️ Alle Kapitel einzeln (ZIP)</button></div>
+    ${canEdit() ? `<h3>Zur Überarbeitung <span class="small muted">(QM-Paket – auch Entwürfe, Ablaufdiagramme bleiben bearbeitbar)</span></h3>
+    <p class="small muted" style="margin-top:0">Einzelne Kapitel oder das ganze Handbuch als <b>QM-Paket</b> herunterladen, überarbeiten lassen und danach mit „📥 Einlesen“ wieder hochladen. Geänderte Kapitel kommen als Entwurf zurück.</p>
+    <div class="row"><button class="btn" onclick="closeDlg();pakExportDlg(${x ? '[' + jsq(x.id) + ']' : ''})">📦 Kapitel als QM-Paket …</button><button class="btn ghost" onclick="closeDlg();importDlg()">📥 QM-Paket wieder hochladen</button></div>` : ''}
     <h3>Für den Amtsapotheker</h3>
     <p class="small muted" style="margin-top:0">Ein ZIP-Paket mit dem ganzen Handbuch, jedem Kapitel einzeln, dem Nachweis der Lesebestätigungen und der Änderungsübersicht (Versionen, Freigaben, Archiv).</p>
     ${data.varch.length ? `<label class="chk" style="margin-bottom:10px"><input type="checkbox" id="pkOld"> Frühere Versionen aus dem Archivordner mitliefern (${data.varch.length} ${data.varch.length === 1 ? 'Datei' : 'Dateien'})</label>` : ''}
@@ -1585,7 +1588,7 @@ function renderHb(){
       ${sops.length && tocOpen.has(c.id) ? `<ul class="sopl">${sops.map(s => `<li>${tocItem(s)}</li>`).join('')}</ul>` : ''}</li>`; }).join(''))(groupStarts(caps))}
     ${tocFiltered() ? '' : orphanSops().map(s => `<li><div class="crow"><span class="tg"></span>${tocItem(s)}</div></li>`).join('')}</ul>
     ${!caps.length ? '<p class="empty small">Noch keine Kapitel.</p>' : ''}
-    ${canEdit() ? `<div class="tools"><button class="btn ghost small" onclick="newDocDlg('kap')">➕ Neues Kapitel</button><button class="btn ghost small" onclick="importDlg()">📥 Einlesen (Word / QM-Paket)</button>${canRelease() ? '<button class="btn ghost small" onclick="orderDlg()">🔢 Nummern ändern</button>' : ''}</div>` : ''}
+    ${canEdit() ? `<div class="tools"><button class="btn ghost small" onclick="newDocDlg('kap')">➕ Neues Kapitel</button><button class="btn ghost small" onclick="importDlg()">📥 Einlesen (Word / QM-Paket)</button><button class="btn ghost small" onclick="pakExportDlg()">📦 Kapitel herunterladen (QM-Paket)</button>${canRelease() ? '<button class="btn ghost small" onclick="orderDlg()">🔢 Nummern ändern</button>' : ''}</div>` : ''}
   </aside>`;
   app().innerHTML = `<div class="hb">${toc}<section id="hbMain"></section></div>`;
   renderHbMain();
@@ -1664,6 +1667,7 @@ function docHtml(x){
       ${L && !arch ? `<button class="btn gold" onclick="editDoc(${jsq(x.id)})">✏️ Bearbeiten</button>${R && (x.draft || !x.v) ? `<button class="btn green" onclick="releaseDlg(${jsq(x.id)})">✅ Freigeben …</button>` : ''}` : ''}
       <button class="btn ghost" onclick="exportWord(${jsq(x.id)}${draftView ? ',{draft:true}' : ''})">📄 Word</button>
       <button class="btn ghost" onclick="exportPdf(${jsq(x.id)}${draftView ? ',{draft:true}' : ''})">🖨️ PDF / Drucken</button>
+      ${L && !arch ? `<button class="btn ghost" title="Dieses ${x.kind === 'sop' ? 'SOP' : 'Kapitel mit seinen SOPs'} als QM-Paket herunterladen (z. B. zur Überarbeitung) – danach mit „📥 Einlesen“ wieder hochladen" onclick="pakExportDlg([${jsq(x.id)}])">📦 Zur Überarbeitung herunterladen</button>` : ''}
       ${x.hist.length || x.v ? `<button class="btn ghost" onclick="versionsDlg(${jsq(x.id)})">🕘 Versionen (${x.hist.length + (x.v ? 1 : 0)})</button>` : ''}
       ${L && x.files.length ? `<button class="btn ghost" onclick="filesDlg(${jsq(x.id)})">📎 Original-Datei</button>` : ''}
       ${R && !arch && x.v && reviewState(x) ? `<button class="btn ghost" onclick="checkedDlg(${jsq(x.id)})">✔️ Geprüft – unverändert gültig</button>` : ''}
@@ -3263,7 +3267,7 @@ function dashHtml(){
     ${tile('✅', 'Lesebestätigungen', rd, rd ? 'noch offen (alle Mitarbeiter)' : 'alles gelesen', rd ? 'mid' : 'good', "setView('reads');setTimeout(()=>document.getElementById('lesebest')?.scrollIntoView(),50)")}
     ${tile('⏰', 'Überprüfung', due.length, due.length ? 'Kapitel fällig' : 'nichts fällig', due.some(x => reviewState(x) === 'over') ? 'bad' : due.length ? 'mid' : 'good', "tocFilter='review';lsSet('tocFilter','review');render()")}
     ${tile('✏️', 'Entwürfe', drafts.length, drafts.length ? 'warten auf Freigabe' : 'keine', drafts.length ? 'mid' : 'good', "tocFilter='draft';lsSet('tocFilter','draft');render()")}
-  </div>${canRelease() && drafts.length > 1 ? `<div class="row" style="margin:-6px 0 14px"><button class="btn green small" onclick="bulkReleaseDlg()">✅ Mehrere Entwürfe auf einmal freigeben …</button></div>` : ''}`;
+  </div><div class="row" style="margin:-6px 0 14px">${canRelease() && drafts.length > 1 ? `<button class="btn green small" onclick="bulkReleaseDlg()">✅ Mehrere Entwürfe auf einmal freigeben …</button>` : ''}<button class="btn ghost small" id="dashImp" onclick="importDlg()">📥 QM-Paket / Kapitel hochladen</button><button class="btn ghost small" id="dashExp" onclick="pakExportDlg()">📦 Kapitel zur Überarbeitung herunterladen</button></div>`;
 }
 /* Inhaltsverzeichnis-Filter */
 const TOC_F = { alle: ['Alle', () => true], draft: ['Entwürfe / neu', x => x.draft || !x.v], rel: ['Freigegeben', x => x.v > 0], review: ['Überprüfung fällig', x => !!reviewState(x)], ref: ['mit Rechtsgrundlage', x => !!x.ref] };
@@ -3322,18 +3326,61 @@ async function pakRead(file){
   const k = s => String(s || '').toLowerCase().replace(/\s+/g, '');
   pakList = { meta: p, groups: Array.isArray(p.groups) ? p.groups.filter(g => g && /^[A-Z]$/.test(g.key) && g.title) : [], items: p.docs.filter(x => x && (x.kind === 'kap' || x.kind === 'sop') && x.title).map((x, i) => {
     const no = normNo(x.no), ex = data.docs.find(y => y.status === 'aktiv' && y.kind === x.kind && (no ? k(y.no) === k(no) : !y.no && k(y.title) === k(x.title)));
-    return { i, key: String(x.key || i), kind: x.kind, no, title: String(x.title).slice(0, 150), ref: String(x.ref || '').slice(0, 120), body: sanitizeHtml(x.body || ''), parentKey: x.parentKey ? String(x.parentKey) : '', readReq: x.readReq !== false, dup: ex ? ex.id : '', act: ex ? 'draft' : 'new', ph: (String(x.body || '').match(/class="ph"/g) || []).length };
+    const body = sanitizeHtml(x.body || ''), title = String(x.title).slice(0, 150), ref = String(x.ref || '').slice(0, 120);
+    // unverändert? (gleicher Text, Titel, Nummer wie der aktuelle Stand – Entwurf, falls vorhanden)
+    const curB = ex ? (ex.draft ? ex.draft.body : ex.body) : '', curT = ex ? (ex.draft && ex.draft.title ? ex.draft.title : ex.title) : '', curN = ex ? (ex.draft && ex.draft.no != null ? ex.draft.no : ex.no) : '';
+    const same = !!ex && sanitizeHtml(curB || '') === body && curT === title && k(curN) === k(no) && (!ref || ref === (ex.ref || ''));
+    return { i, key: String(x.key || i), kind: x.kind, no, title, ref, body, parentKey: x.parentKey ? String(x.parentKey) : '', parentNo: normNo(x.parentNo || ''), readReq: x.readReq !== false, dup: ex ? ex.id : '', same, hadDraft: !!(ex && ex.draft && ex.v), act: ex ? (same ? 'skip' : 'draft') : 'new', ph: (String(x.body || '').match(/class="ph"/g) || []).length };
   }) };
   const kaps = pakList.items.filter(x => x.kind === 'kap'), sops = pakList.items.filter(x => x.kind === 'sop');
-  out.innerHTML = `<div class="okbox">📦 <b>${esc(p.title || 'QM-Paket')}</b>${p.created ? ' vom ' + fmtDate(p.created) : ''}: <b>${kaps.length}</b> Kapitel und <b>${sops.length}</b> SOPs${pakList.groups.length ? ', ' + pakList.groups.length + ' Hauptkapitel' : ''}.</div>
+  const nSame = pakList.items.filter(x => x.same).length, nChg = pakList.items.filter(x => x.dup && !x.same).length, nNew = pakList.items.filter(x => !x.dup).length;
+  const allKaps = data.docs.filter(y => y.kind === 'kap' && y.status === 'aktiv'), missing = kaps.length >= Math.max(3, allKaps.length / 2) ? allKaps.filter(y => !kaps.some(z => z.dup === y.id)).sort(sortNo) : [];
+  out.innerHTML = `<div class="okbox">📦 <b>${esc(p.title || 'QM-Paket')}</b>${p.created ? ' vom ' + fmtDate(p.created) : ''}: <b>${kaps.length}</b> Kapitel und <b>${sops.length}</b> SOPs${pakList.groups.length ? ', ' + pakList.groups.length + ' Hauptkapitel' : ''}.<br>
+      Davon <b>${nChg}</b> geändert, <b>${nNew}</b> neu${nSame ? ', <b>' + nSame + '</b> unverändert (werden übersprungen)' : ''}.</div>
+    ${missing.length ? `<div class="hint small">Diese Kapitel sind im Handbuch, aber <b>nicht im Paket</b>: ${missing.map(y => esc(docLabel(y))).join(', ')}. Sie bleiben unverändert. Wenn sie nicht mehr gelten, im Kapitel mit „🗄️ Archivieren“ ablegen.</div>` : ''}
     <table class="lst"><thead><tr><th>Nr.</th><th>Titel</th><th>Was passiert?</th></tr></thead><tbody>${pakList.items.map(it => `<tr><td class="nw">${esc(it.no)}</td><td>${it.kind === 'sop' ? '<span class="muted">SOP</span> ' : ''}${esc(it.title)}${it.ph ? ` <span class="badge draft" title="gelb markierte Stellen, die Sie bitte prüfen">${it.ph} × prüfen</span>` : ''}</td>
-      <td>${it.dup ? `<select onchange="pakList.items[${it.i}].act=this.value"><option value="draft" selected>Als neuer Entwurf für das vorhandene ${it.kind === 'sop' ? 'SOP' : 'Kapitel'}</option><option value="skip">Nicht übernehmen</option><option value="new">Zusätzlich neu anlegen</option></select>` : `<select onchange="pakList.items[${it.i}].act=this.value"><option value="new" selected>Neu anlegen (als Entwurf)</option><option value="skip">Nicht übernehmen</option></select>`}</td></tr>`).join('')}</tbody></table>
+      <td>${it.dup ? `<select class="pakAct" onchange="pakList.items[${it.i}].act=this.value"><option value="draft" ${it.act === 'draft' ? 'selected' : ''}>${it.same ? 'Trotzdem als Entwurf übernehmen' : 'Als neuer Entwurf für das vorhandene ' + (it.kind === 'sop' ? 'SOP' : 'Kapitel')}</option><option value="skip" ${it.act === 'skip' ? 'selected' : ''}>${it.same ? '✓ Unverändert – nicht übernehmen' : 'Nicht übernehmen'}</option><option value="new">Zusätzlich neu anlegen</option></select>${it.hadDraft && !it.same ? '<div class="small" style="color:var(--orange)">⚠️ ersetzt den vorhandenen Entwurf</div>' : ''}` : `<select onchange="pakList.items[${it.i}].act=this.value"><option value="new" selected>Neu anlegen (als Entwurf)</option><option value="skip">Nicht übernehmen</option></select>`}</td></tr>`).join('')}</tbody></table>
     <p class="small muted">Alles wird als <b>Entwurf</b> übernommen. Ihre bisher gültigen Kapitel bleiben gültig, bis Sie die Entwürfe freigeben – einzeln im Kapitel oder alle auf einmal mit „✅ Mehrere Entwürfe auf einmal freigeben“ auf der Startseite. Gelb markierte Stellen bitte vorher prüfen.</p>`;
   document.getElementById('dlgF').innerHTML = `<button class="btn ghost" onclick="closeDlg()">Abbrechen</button><button class="btn gold" id="impGo" onclick="pakDo()">📦 Paket übernehmen</button>`;
+}
+/* Kapitel / SOPs als QM-Paket herunterladen (zur Überarbeitung, danach wieder einlesen) */
+function pakExportDlg(pre){
+  if (!canEdit()) return;
+  pre = Array.isArray(pre) ? pre : [];
+  const caps = data.docs.filter(x => x.kind === 'kap' && x.status === 'aktiv').sort(sortNo);
+  if (!caps.length) return alertBox('Noch keine Kapitel', 'Im Handbuch gibt es noch keine Kapitel.');
+  const orph = data.docs.filter(s => s.kind === 'sop' && s.status === 'aktiv' && !caps.some(c => c.id === s.parent)).sort(sortNo);
+  const on = x => pre.includes(x.id) || (x.kind === 'sop' && pre.includes(x.parent));
+  const row = (x, sop) => `<label class="chk small" style="${sop ? 'margin-left:26px' : 'font-weight:600'}"><input type="checkbox" class="pxC" value="${esc(x.id)}" ${sop ? 'data-p="' + esc(x.parent || '') + '"' : `onchange="document.querySelectorAll('.pxC[data-p=\\'${esc(x.id)}\\']').forEach(c=>c.checked=this.checked)"`} ${on(x) ? 'checked' : ''}> <span>${sop ? 'SOP ' : ''}${esc(docLabel(x.draft ? { ...x, ...x.draft, no: x.draft.no ?? x.no, title: x.draft.title || x.title } : x))}${x.draft || !x.v ? ' <span class="badge draft">Entwurf</span>' : ''}</span></label>`;
+  dialog('📦 Kapitel zur Überarbeitung herunterladen', `<p style="margin-top:0">Wählen Sie die Kapitel und SOPs. Sie werden als <b>eine Datei (QM-Paket)</b> heruntergeladen – mit allen Ablaufdiagrammen. Nach der Überarbeitung laden Sie die Datei mit <b>„📥 Einlesen (Word / QM-Paket)“</b> wieder hoch; geänderte Kapitel kommen als <b>Entwurf</b> zurück, unveränderte werden übersprungen.</p>
+    <div class="row small" style="margin-bottom:4px"><a href="#" onclick="document.querySelectorAll('.pxC').forEach(c=>c.checked=true);return false">ganzes Handbuch</a><a href="#" onclick="document.querySelectorAll('.pxC').forEach(c=>c.checked=false);return false">keine</a><span class="muted">Ein Haken beim Kapitel wählt auch seine SOPs.</span></div>
+    <div class="asbox" style="padding:6px 10px">${caps.map(c => row(c, false) + data.docs.filter(s => s.kind === 'sop' && s.status === 'aktiv' && s.parent === c.id).sort(sortNo).map(s => row(s, true)).join('')).join('')}${orph.map(s => row(s, true)).join('')}</div>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="pxD" checked> <span>Wenn es einen <b>Entwurf</b> gibt, den Entwurf nehmen (empfohlen – sonst fehlen Ihre letzten Änderungen)</span></label>`,
+    [['Abbrechen', 'ghost', closeDlg], ['📦 Herunterladen', 'gold', () => {
+      const ids = [...document.querySelectorAll('.pxC:checked')].map(c => c.value);
+      if (!ids.length) return flash('Bitte mindestens ein Kapitel oder eine SOP ankreuzen');
+      const dr = document.getElementById('pxD').checked; closeDlg(); pakExport(ids, dr);
+    }]], true);
+}
+function pakExport(ids, useDraft){
+  const order = orderedDocs(x => x.status === 'aktiv'), docs = order.filter(x => ids.includes(x.id));
+  const used = new Set(), keyOf = x => { let k = (x.kind === 'sop' ? 's_' : 'k_') + (String(x.no || '').replace(/\s+/g, '') || x.id); while (used.has(k)) k += '_'; return k; };
+  const keys = {}; docs.forEach(x => { keys[x.id] = keyOf(x); used.add(keys[x.id]); });
+  const out = docs.map(x => {
+    const d = useDraft && x.draft ? x.draft : null, par = x.kind === 'sop' ? byId(x.parent) : null;
+    return { key: keys[x.id], kind: x.kind, no: d && d.no != null ? d.no : x.no || '', title: (d && d.title) || x.title, ref: x.ref || '', readReq: x.readReq !== false, body: d ? d.body : x.body || '',
+      ...(x.kind === 'sop' ? { parentKey: par ? (keys[par.id] || 'k_' + String(par.no || '').replace(/\s+/g, '')) : '', parentNo: par ? par.no || '' : '' } : {}), version: x.v || 0, fromDraft: !!d };
+  });
+  const groups = (S().groups || []).filter(g => out.some(x => x.kind === 'kap' && groupKey(x.no) === g.key));
+  const pak = { app: 'luisen-qm-paket', format: 1, title: hbTitle() + ' – ' + apoName() + ' (zur Überarbeitung)', created: today(), exportedAt: Date.now(), groups, docs: out };
+  const nm = docs.length <= 3 ? docs.map(x => (x.kind === 'sop' ? 'SOP ' : '') + (x.no || x.title)).join(', ') : docs.filter(x => x.kind === 'kap').length + ' Kapitel, ' + docs.filter(x => x.kind === 'sop').length + ' SOPs';
+  saveBlob(new Blob([JSON.stringify(pak)], { type: 'application/json' }), fileSafe('QM-Paket ' + nm + ' ' + today()) + '.json');
+  flash('✓ Das QM-Paket wird heruntergeladen (Ordner „Downloads“).');
 }
 async function pakDo(){
   if (!pakList || !canEdit()) return;
   const now = Date.now(), items = pakList.items.filter(x => x.act !== 'skip');
+  if (!items.length) { closeDlg(); pakList = null; return alertBox('Nichts zu übernehmen', 'Alle Kapitel im Paket sind <b>unverändert</b> oder abgewählt – es wurde nichts geändert.'); }
   const btn = document.getElementById('impGo'); if (btn) { btn.disabled = true; btn.textContent = 'Wird übernommen …'; }
   let firstId = '', nNew = 0, nDraft = 0;
   await mutate(d => {
@@ -3350,6 +3397,7 @@ async function pakDo(){
         if (it.kind === 'sop') {
           parent = idOf[it.parentKey] || '';
           if (!parent) { const pk = pakList.items.find(y => y.key === it.parentKey); if (pk && pk.dup) parent = pk.dup; }
+          if (!parent && it.parentNo) { const c = d.docs.find(y => y.kind === 'kap' && y.status === 'aktiv' && String(y.no).replace(/\s+/g, '').toLowerCase() === it.parentNo.replace(/\s+/g, '').toLowerCase()); if (c) parent = c.id; }
           if (!parent) { const top = String(it.no).replace(/\.\d+$/, ''); const c = d.docs.find(y => y.kind === 'kap' && y.status === 'aktiv' && String(y.no).replace(/\s+/g, '').toLowerCase() === top.replace(/\s+/g, '').toLowerCase()); if (c) parent = c.id; }
         }
         const x = { id: uid(it.kind === 'sop' ? 's' : 'k'), kind: it.kind, parent, no: it.no, title: it.title, ref: it.ref, order: ++ord, status: 'aktiv', body: '', v: 0, readV: 0, readReq: it.readReq, hist: [], files: [], createdAt: now, updatedAt: now, reviewDue: '',
@@ -3408,7 +3456,9 @@ const HELP = {
     <ol class="steps"><li>Kapitel → <b>✏️ Bearbeiten</b>. Am Diagramm erscheint <b>✏️ Diagramm bearbeiten</b>.</li><li>Im Diagramm-Fenster jeden Schritt als Zeile bearbeiten: Art, Text, Wer, Hinweis. Bei einer <b>Entscheidung</b> wählen, wohin es bei „Nein“ (bzw. „Ja“) weitergeht.</li><li>Mit ↑ ↓ Schritte verschieben, mit ➕ einfügen, mit 🗑️ löschen. Rechts sehen Sie sofort die Vorschau.</li><li><b>Übernehmen</b> → dann den Entwurf speichern und freigeben.</li></ol>
     <p>Neues Diagramm: im Editor an die gewünschte Stelle klicken → <b>🔀 Ablaufdiagramm</b>. In Word und PDF erscheint das Diagramm als Grafik.</p>`],
   import: ['Word-Dateien und QM-Paket einlesen', `<p style="margin-top:0"><b>Word-Dateien:</b> links unten <b>„📥 Einlesen“</b> → Dateien wählen (mit Strg + A alle). Das Programm erkennt Nummer und Titel aus dem Dateinamen. Gibt es das Kapitel schon, können Sie wählen: <b>überspringen</b> oder <b>als neuen Entwurf</b> übernehmen. Die Original-Dateien werden im Ordner „Originale“ aufbewahrt.</p>
-    <p><b>QM-Paket (.json):</b> Ein fertig überarbeitetes Handbuch kommt als eine Datei. Im selben Fenster die Datei wählen → Übersicht prüfen → <b>„📦 Paket übernehmen“</b>. Alles kommt als <b>Entwurf</b>; die bisher gültigen Kapitel bleiben gültig, bis Sie freigeben.</p>`],
+    <p><b>QM-Paket (.json):</b> Ein fertig überarbeitetes Handbuch – oder auch nur einzelne Kapitel – kommt als eine Datei. Startseite → <b>„📥 QM-Paket / Kapitel hochladen“</b> (oder links unten „📥 Einlesen“) → Datei wählen → Übersicht prüfen → <b>„📦 Paket übernehmen“</b>. Geänderte Kapitel kommen als <b>Entwurf</b>, unveränderte werden übersprungen; die bisher gültigen Kapitel bleiben gültig, bis Sie freigeben.</p>
+    <p><b>Kapitel zur Überarbeitung herausgeben:</b></p><ol class="steps"><li>Startseite → <b>„📦 Kapitel zur Überarbeitung herunterladen“</b> (oder im Kapitel der Knopf „📦 Zur Überarbeitung herunterladen“).</li><li>Kapitel ankreuzen (ein Haken beim Kapitel nimmt seine SOPs mit) → <b>„📦 Herunterladen“</b>. Die Datei liegt im Ordner „Downloads“.</li><li>Die Datei überarbeiten lassen (z. B. von Claude).</li><li>Die zurückbekommene Datei wie oben hochladen, Entwürfe lesen und freigeben.</li></ol>
+    <p>Kleine Änderungen machen Sie weiterhin direkt im Programm: Kapitel öffnen → <b>✏️ Bearbeiten</b>.</p>`],
   si: ['Selbstinspektion', `<p style="margin-top:0">Nach <b>§ 2a ApBetrO</b> muss die Apotheke regelmäßig <b>Selbstinspektionen</b> durchführen und Korrekturmaßnahmen festlegen – üblich ist <b>einmal im Jahr</b> über alle Bereiche.</p>
     <ol class="steps"><li>Reiter <b>🔍 Selbstinspektion</b> → <b>„▶️ Neue Selbstinspektion beginnen“</b>. Bereiche abwählen, die es bei Ihnen nicht gibt.</li><li>Links einen <b>Bereich</b> wählen. Zu jeder Frage <b>✓ Ja</b>, <b>◐ Teilweise</b>, <b>✗ Nein</b> oder <b>– Entfällt</b> klicken; bei Bedarf eine Bemerkung schreiben. Nochmal klicken nimmt die Antwort zurück.</li>
     <li>Bei „Nein“ oder „Teilweise“: <b>„🛠️ Maßnahme anlegen“</b> – mit Verantwortlichem und Frist.</li><li>Sie können jederzeit aufhören; alles ist gespeichert. Später geht es an derselben Stelle weiter.</li><li>Zum Schluss <b>„✅ Abschließen“</b> und <b>„📄 Protokoll (PDF)“</b> speichern bzw. ausdrucken und unterschreiben.</li></ol>

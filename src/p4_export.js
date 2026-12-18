@@ -182,6 +182,9 @@ function downloadMenu(){
       <div class="row"><button class="btn" onclick="closeDlg();exportWord(${jsq(x.id)}${!x.v ? ',{draft:true}' : ''})">📄 Als Word</button><button class="btn" onclick="closeDlg();exportPdf(${jsq(x.id)}${!x.v ? ',{draft:true}' : ''})">🖨️ Als PDF / Drucken</button></div>` : ''}
     <h3 ${x ? '' : 'style="margin-top:0"'}>Ganzes Handbuch <span class="small muted">(alle freigegebenen Kapitel und SOPs)</span></h3>
     <div class="row"><button class="btn" onclick="closeDlg();exportAllWord()">📄 Als eine Word-Datei</button><button class="btn" onclick="closeDlg();exportAllPdf()">🖨️ Als PDF / Drucken</button><button class="btn ghost" onclick="closeDlg();exportAllZip()">🗂️ Alle Kapitel einzeln (ZIP)</button></div>
+    ${canEdit() ? `<h3>Zur Überarbeitung <span class="small muted">(QM-Paket – auch Entwürfe, Ablaufdiagramme bleiben bearbeitbar)</span></h3>
+    <p class="small muted" style="margin-top:0">Einzelne Kapitel oder das ganze Handbuch als <b>QM-Paket</b> herunterladen, überarbeiten lassen und danach mit „📥 Einlesen“ wieder hochladen. Geänderte Kapitel kommen als Entwurf zurück.</p>
+    <div class="row"><button class="btn" onclick="closeDlg();pakExportDlg(${x ? '[' + jsq(x.id) + ']' : ''})">📦 Kapitel als QM-Paket …</button><button class="btn ghost" onclick="closeDlg();importDlg()">📥 QM-Paket wieder hochladen</button></div>` : ''}
     <h3>Für den Amtsapotheker</h3>
     <p class="small muted" style="margin-top:0">Ein ZIP-Paket mit dem ganzen Handbuch, jedem Kapitel einzeln, dem Nachweis der Lesebestätigungen und der Änderungsübersicht (Versionen, Freigaben, Archiv).</p>
     ${data.varch.length ? `<label class="chk" style="margin-bottom:10px"><input type="checkbox" id="pkOld"> Frühere Versionen aus dem Archivordner mitliefern (${data.varch.length} ${data.varch.length === 1 ? 'Datei' : 'Dateien'})</label>` : ''}

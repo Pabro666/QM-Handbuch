@@ -49,7 +49,7 @@ function renderHb(){
       ${sops.length && tocOpen.has(c.id) ? `<ul class="sopl">${sops.map(s => `<li>${tocItem(s)}</li>`).join('')}</ul>` : ''}</li>`; }).join(''))(groupStarts(caps))}
     ${tocFiltered() ? '' : orphanSops().map(s => `<li><div class="crow"><span class="tg"></span>${tocItem(s)}</div></li>`).join('')}</ul>
     ${!caps.length ? '<p class="empty small">Noch keine Kapitel.</p>' : ''}
-    ${canEdit() ? `<div class="tools"><button class="btn ghost small" onclick="newDocDlg('kap')">➕ Neues Kapitel</button><button class="btn ghost small" onclick="importDlg()">📥 Einlesen (Word / QM-Paket)</button>${canRelease() ? '<button class="btn ghost small" onclick="orderDlg()">🔢 Nummern ändern</button>' : ''}</div>` : ''}
+    ${canEdit() ? `<div class="tools"><button class="btn ghost small" onclick="newDocDlg('kap')">➕ Neues Kapitel</button><button class="btn ghost small" onclick="importDlg()">📥 Einlesen (Word / QM-Paket)</button><button class="btn ghost small" onclick="pakExportDlg()">📦 Kapitel herunterladen (QM-Paket)</button>${canRelease() ? '<button class="btn ghost small" onclick="orderDlg()">🔢 Nummern ändern</button>' : ''}</div>` : ''}
   </aside>`;
   app().innerHTML = `<div class="hb">${toc}<section id="hbMain"></section></div>`;
   renderHbMain();
@@ -128,6 +128,7 @@ function docHtml(x){
       ${L && !arch ? `<button class="btn gold" onclick="editDoc(${jsq(x.id)})">✏️ Bearbeiten</button>${R && (x.draft || !x.v) ? `<button class="btn green" onclick="releaseDlg(${jsq(x.id)})">✅ Freigeben …</button>` : ''}` : ''}
       <button class="btn ghost" onclick="exportWord(${jsq(x.id)}${draftView ? ',{draft:true}' : ''})">📄 Word</button>
       <button class="btn ghost" onclick="exportPdf(${jsq(x.id)}${draftView ? ',{draft:true}' : ''})">🖨️ PDF / Drucken</button>
+      ${L && !arch ? `<button class="btn ghost" title="Dieses ${x.kind === 'sop' ? 'SOP' : 'Kapitel mit seinen SOPs'} als QM-Paket herunterladen (z. B. zur Überarbeitung) – danach mit „📥 Einlesen“ wieder hochladen" onclick="pakExportDlg([${jsq(x.id)}])">📦 Zur Überarbeitung herunterladen</button>` : ''}
       ${x.hist.length || x.v ? `<button class="btn ghost" onclick="versionsDlg(${jsq(x.id)})">🕘 Versionen (${x.hist.length + (x.v ? 1 : 0)})</button>` : ''}
       ${L && x.files.length ? `<button class="btn ghost" onclick="filesDlg(${jsq(x.id)})">📎 Original-Datei</button>` : ''}
       ${R && !arch && x.v && reviewState(x) ? `<button class="btn ghost" onclick="checkedDlg(${jsq(x.id)})">✔️ Geprüft – unverändert gültig</button>` : ''}

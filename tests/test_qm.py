@@ -732,6 +732,39 @@ async def main():
         check('Interne Audits' in await L.inner_text('#hl_audit'), "Anleitung: Thema „Interne Audits“")
         await L.evaluate("setView('reads')"); await L.wait_for_timeout(100)
 
+        # ---------- 2.3: Kapitel als QM-Paket herunterladen, überarbeiten, wieder hochladen
+        await L.evaluate("setView('hb'); cur=''; render()"); await L.wait_for_timeout(150)
+        check(await L.locator('#dashImp').count() == 1 and await L.locator('#dashExp').count() == 1, "Startseite: Knöpfe Hochladen / Zur Überarbeitung herunterladen")
+        r = await raw(L); kz1 = [x for x in r['docs'] if x['no'] == 'Z 1' and x['kind'] == 'kap'][0]; zs = [x for x in r['docs'] if x.get('parent') == kz1['id'] and x['status'] == 'aktiv']
+        await L.evaluate(f"openDoc({json.dumps(kz1['id'])})"); await L.wait_for_timeout(200)
+        await L.click("text=📦 Zur Überarbeitung herunterladen"); await L.wait_for_timeout(200)
+        check(await L.locator('.pxC:checked').count() == 1 + len(zs), f"Kapitel mit seinen SOPs vorausgewählt ({1 + len(zs)})")
+        await L.evaluate("document.querySelectorAll('.pxC').forEach(c=>c.checked=false)"); await L.check(f".pxC[value='{kz1['id']}']"); await L.wait_for_timeout(50)
+        check(await L.locator('.pxC:checked').count() == 1 + len(zs), "Haken beim Kapitel wählt seine SOPs mit")
+        await L.click("#dlgF >> text=📦 Herunterladen"); await L.wait_for_timeout(300)
+        nm, dat = await last_download(L); pk = json.loads(dat.decode())
+        d0 = [x for x in pk['docs'] if x['kind'] == 'kap'][0]
+        check(nm.startswith('QM-Paket') and nm.endswith('.json') and pk['app'] == 'luisen-qm-paket' and len(pk['docs']) == 1 + len(zs) and 'qm-flow' in d0['body'] and all(x.get('parentKey') == d0['key'] for x in pk['docs'] if x['kind'] == 'sop'), f"QM-Paket heruntergeladen mit Diagramm ({nm})")
+        # unverändert wieder hochladen → nichts passiert
+        await L.evaluate("importDlg()"); await L.set_input_files("#impFiles", files=[{'name': nm, 'mimeType': 'application/json', 'buffer': dat}]); await L.wait_for_timeout(500)
+        io_ = (await L.inner_text('#impOut')).replace('\n', ' ')
+        check('unverändert' in io_ and await L.locator('select.pakAct').first.input_value() == 'skip', "Unverändertes Kapitel wird erkannt und übersprungen")
+        await L.click('#impGo'); await L.wait_for_timeout(500)
+        check('Nichts zu übernehmen' in await L.inner_text('#dlg'), "Nichts geändert → nichts übernommen")
+        await L.evaluate("closeDlg()")
+        # geändert + neue SOP nur mit Kapitelnummer
+        pk['docs'][0]['body'] = pk['docs'][0]['body'].replace('Hallo', 'Hallo überarbeitet')
+        pk['docs'].append({'key': 's_new', 'kind': 'sop', 'no': 'Z 1.9', 'title': 'Neue Test-SOP', 'parentNo': 'Z 1', 'body': '<p>Neu</p><script>alert(1)</script>'})
+        await L.evaluate("importDlg()"); await L.set_input_files("#impFiles", files=[{'name': 'x.json', 'mimeType': 'application/json', 'buffer': json.dumps(pk).encode()}]); await L.wait_for_timeout(500)
+        io_ = (await L.inner_text('#impOut')).replace('\n', ' ')
+        check('1 geändert' in io_ and '1 neu' in io_, f"Übersicht: geändert / neu / unverändert ({io_[:160]})")
+        await L.click('#impGo'); await L.wait_for_timeout(800); await L.evaluate("closeDlg()")
+        r = await raw(L); k2x = [x for x in r['docs'] if x['id'] == kz1['id']][0]; ns = [x for x in r['docs'] if x['no'] == 'Z 1.9']
+        check('Hallo überarbeitet' in (k2x.get('draft') or {}).get('body', '') and k2x['v'] == kz1['v'], "Geändertes Kapitel kommt als Entwurf zurück, gültige Version bleibt")
+        check(len(ns) == 1 and ns[0]['parent'] == kz1['id'] and '<script' not in ns[0]['draft']['body'], "Neue SOP dem Kapitel zugeordnet (über die Nummer), gesäubert")
+        await L.evaluate("downloadMenu()"); await L.wait_for_timeout(100)
+        check('Zur Überarbeitung' in await L.inner_text('#dlgB'), "Herunterladen-Menü: Abschnitt „Zur Überarbeitung“"); await L.evaluate("closeDlg()")
+
         # ---------- Sicherung / beschädigte Datei
         bk = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Sicherungen__'))).json())()")
         check(len(bk) >= 1, f"Tägliche Sicherungskopie vorhanden {bk}")
