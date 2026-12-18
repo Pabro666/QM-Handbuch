@@ -213,7 +213,7 @@ window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '2.1';
+const APP_VERSION = '2.2';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -228,7 +228,7 @@ let dirHandle = null, demo = false, data = emptyData(), lastMod = 0;
 let role = lsGet('rolle'), connected = false, queue = Promise.resolve(), lastSaveOk = true;
 let view = 'hb', cur = '', showDraft = false, editing = null, search = '', readPerson = '', readFilter = 'offen', tocOpen = new Set(JSON.parse(lsGet('tocOpen') || '[]'));
 
-function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [] }; }
+function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [] }; }
 function lsGet(k){ try { return localStorage.getItem('qm_' + k); } catch(e){ return null; } }
 function lsSet(k, v){ try { v == null ? localStorage.removeItem('qm_' + k) : localStorage.setItem('qm_' + k, v); } catch(e){} }
 function ssGet(k){ try { return sessionStorage.getItem('qm_' + k); } catch(e){ return null; } }
@@ -265,6 +265,11 @@ function normData(d){
   if (!Array.isArray(d.siRuns)) d.siRuns = [];
   if (!Array.isArray(d.measures)) d.measures = [];
   d.siRuns.forEach(r => { r.areas ||= []; r.ans = r.ans && typeof r.ans === 'object' ? r.ans : {}; });
+  if (!Array.isArray(d.audits)) d.audits = [];
+  if (!Array.isArray(d.auditQ)) d.auditQ = [];
+  d.audits = d.audits.filter(r => r && typeof r === 'object' && r.id);
+  d.audits.forEach(r => { if (!Array.isArray(r.chapters)) r.chapters = []; if (!Array.isArray(r.people)) r.people = []; r.ticks = r.ticks && typeof r.ticks === 'object' ? r.ticks : {}; });
+  d.auditQ = d.auditQ.filter(q => q && typeof q.q === 'string');
   if (!Array.isArray(d.settings.groups)) d.settings.groups = [];
   d.docs.forEach(x => { x.hist ||= []; x.files ||= []; x.status ||= 'aktiv'; if (x.v == null) x.v = 0; if (x.readV == null) x.readV = x.v; });
   return d;
@@ -460,12 +465,12 @@ function enterApp(){
 function welcome(){
   dialog('Willkommen im QM-Handbuch', lead() ? `<p style="margin-top:0">Hier pflegen Sie das QM-Handbuch der Apotheke:</p>
     <ul><li><b>📘 Handbuch</b>: Kapitel und SOPs lesen, bearbeiten und freigeben. Jede Freigabe bekommt eine neue Version; alte Versionen bleiben erhalten.</li>
-    <li><b>✅ Lesebestätigung</b>: Übersicht, wer welches Kapitel gelesen hat.</li>
+    <li><b>📋 Interne Audits</b>: oben die internen Audits, darunter die Lesebestätigungen (wer welches Kapitel gelesen hat).</li>
     <li><b>⬇️ Herunterladen</b>: einzelne Kapitel oder das ganze Handbuch als Word oder PDF – auch als Paket für den Amtsapotheker.</li>
     <li><b>🗄️ Archiv</b>: Nicht mehr benötigte Kapitel werden archiviert, nicht gelöscht.</li></ul>
     ${S().pinHash ? '' : '<div class="hint">Tipp: Legen Sie unter ⚙️ Einstellungen eine <b>PIN</b> fest, damit nur die Leitung bearbeiten kann. Einzelnen Mitarbeitern können Sie dort ebenfalls Rechte zum Bearbeiten oder Freigeben geben.</div>'}`
     : `<p style="margin-top:0">Hier lesen Sie das QM-Handbuch der Apotheke. Am Ende jedes Kapitels bestätigen Sie mit einem Klick auf Ihren Namen, dass Sie es <b>gelesen und verstanden</b> haben.</p>
-    <p>Unter <b>✅ Lesebestätigung</b> sehen Sie, was Sie noch lesen sollten.</p>`,
+    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten.</p>`,
     [['Los geht’s', 'gold', closeDlg]]);
 }
 
@@ -533,6 +538,8 @@ function sanitizeHtml(html){
         if (f) { const e = document.createElement('div'); e.className = 'qm-flow'; e.setAttribute('data-flow', JSON.stringify(f)); dst.appendChild(e); }
         continue;
       }
+      // Automatische Mitarbeiterliste: nur den leeren Platzhalter behalten
+      if (tag === 'DIV' && n.classList && n.classList.contains('qm-staff')) { const e = document.createElement('div'); e.className = 'qm-staff'; dst.appendChild(e); continue; }
       tag = RENAME[tag] || tag;
       // Word-Einfügen: fett/kursiv über style
       const st = (n.getAttribute && n.getAttribute('style') || '').toLowerCase();
@@ -561,7 +568,7 @@ function sanitizeHtml(html){
   while (out.lastChild && isBlankNode(out.lastChild)) out.lastChild.remove();
   return out.innerHTML;
 }
-function isBlankNode(n){ if (n.nodeType === 3) return !n.nodeValue.trim(); if (n.nodeType !== 1) return true; if (n.classList && n.classList.contains('qm-flow')) return false; if (n.tagName === 'IMG' || n.tagName === 'HR' || n.tagName === 'TABLE') return false; return !n.textContent.trim() && !n.querySelector('img,table,hr'); }
+function isBlankNode(n){ if (n.nodeType === 3) return !n.nodeValue.trim(); if (n.nodeType !== 1) return true; if (n.classList && (n.classList.contains('qm-flow') || n.classList.contains('qm-staff'))) return false; if (n.tagName === 'IMG' || n.tagName === 'HR' || n.tagName === 'TABLE') return false; return !n.textContent.trim() && !n.querySelector('img,table,hr'); }
 function htmlText(html){ const d = document.createElement('div'); d.innerHTML = html || ''; return d.textContent || ''; }
 /* Texte aus Ablaufdiagrammen (für die Suche) */
 function flowsText(html){
@@ -1069,7 +1076,7 @@ async function buildDocx(sections, opt){
       body += `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2600"/><w:gridCol w:w="6400"/></w:tblGrid>` +
         s.meta.map(([k, v]) => `<w:tr><w:tc><w:tcPr><w:tcW w:w="2600" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="E9F1EB"/></w:tcPr>${para(run(k, { b: 1 }), 'Small')}</w:tc><w:tc><w:tcPr><w:tcW w:w="6400" w:type="dxa"/></w:tcPr>${para(run(v, {}), 'Small')}</w:tc></w:tr>`).join('') + '</w:tbl><w:p/>';
     }
-    const div = document.createElement('div'); const sh = sanitizeHtml(s.html || '');
+    const div = document.createElement('div'); let sh = sanitizeHtml(s.html || ''); if (sh.indexOf('qm-staff') >= 0 && typeof staffStatic === 'function') sh = sanitizeHtml(staffStatic(sh));
     div.innerHTML = sh.indexOf('qm-flow') >= 0 && typeof flowsForWord === 'function' ? sanitizeHtml(await flowsForWord(sh)) : sh;
     body += await blocks(div) || (s.html === undefined ? '' : para(run('(kein Inhalt)', { i: 1 })));
   }
@@ -1182,7 +1189,7 @@ function printDocHtml(x, opt, first){
   const s = docSection(x, opt);
   return `<section class="doc ${first ? 'first' : ''} ${x.kind === 'sop' ? 'sopdoc' : ''}">${opt && opt.grp ? `<div class="grph">${esc(opt.grp)}</div>` : ''}<h1 class="dt">${s.no ? `<span class="no">${esc(s.no)}</span>` : ''}${x.kind === 'sop' ? 'SOP: ' : ''}${esc(s.title)}</h1>
     <table class="meta">${s.meta.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
-    <div class="body">${(typeof flowsStatic === 'function' ? flowsStatic(sanitizeHtml(s.html)) : sanitizeHtml(s.html)) || '<p><i>(kein Inhalt)</i></p>'}</div></section>`;
+    <div class="body">${(() => { let h = sanitizeHtml(s.html); if (typeof staffStatic === 'function') h = staffStatic(h); return typeof flowsStatic === 'function' ? flowsStatic(h) : h; })() || '<p><i>(kein Inhalt)</i></p>'}</div></section>`;
 }
 function printHtml(title, inner){
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${printCss()}</style></head><body>${inner}</body></html>`;
@@ -1284,11 +1291,13 @@ async function exportPackage(withOld){
   const all = await buildDocx([wordCover(), ...hbSections(hbDocs())], { title: hbTitle() });
   const reads = await buildDocx([readsSection()], { title: 'Lesebestätigungen' });
   const ch = await buildDocx([changesSection()], { title: 'Änderungsübersicht' });
+  const au = data.audits.length && typeof auditsSection === 'function' ? await buildDocx([auditsSection()], { title: 'Interne Audits' }) : null;
   const ent = [
     { name: '1 ' + fileSafe(hbTitle()) + ' komplett.docx', data: new Uint8Array(await all.arrayBuffer()) },
     ...(await chaptersZipEntries('2 Kapitel einzeln/')),
     { name: '3 Nachweise/Lesebestätigungen.docx', data: new Uint8Array(await reads.arrayBuffer()) },
     { name: '3 Nachweise/Änderungsübersicht.docx', data: new Uint8Array(await ch.arrayBuffer()) },
+    ...(au ? [{ name: '3 Nachweise/Interne Audits.docx', data: new Uint8Array(await au.arrayBuffer()) }] : []),
     { name: 'Hinweis.txt', data: 'QM-Handbuch der ' + apoName() + '\r\nErstellt am ' + fmtTsT(Date.now()) + '\r\n\r\n1  Das ganze Handbuch in einer Word-Datei (mit Deckblatt und Inhaltsverzeichnis)\r\n2  Jedes Kapitel und jede SOP einzeln\r\n3  Nachweise: Lesebestätigungen der Mitarbeiter und Änderungsübersicht (Versionen, Freigaben, Archiv)\r\n' + (withOld ? '4  Frühere, abgelöste Versionen (Kopien aus dem Archivordner)\r\n' : '') }
   ];
   if (withOld && !demo) {
@@ -1528,7 +1537,7 @@ async function openVarch(id){
 /* ============================================================
    ANZEIGE
    ============================================================ */
-const VIEWS = [['hb', '📘 Handbuch'], ['reads', '✅ Lesebestätigung'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Anleitung'], ['settings', '⚙️ Einstellungen']];
+const VIEWS = [['hb', '📘 Handbuch'], ['reads', '📋 Interne Audits'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Anleitung'], ['settings', '⚙️ Einstellungen']];
 function updateTabs(){
   updateUserBtn();
   const n = openReadCount();
@@ -1550,6 +1559,7 @@ function render(){
   const sy = window.scrollY, tocEl = document.querySelector('.toc'), tocY = tocEl ? tocEl.scrollTop : 0;
   if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else { view = 'hb'; renderHb(); }
   if (typeof renderFlows === 'function') renderFlows(app());
+  if (typeof renderStaff === 'function') renderStaff(app());
   Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && app().contains(el)) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } });
   opened.forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
   if (act) { const el = document.getElementById(act); if (el) { el.focus(); if (el.setSelectionRange && el.type !== 'date') try { el.setSelectionRange(el.value.length, el.value.length); } catch(e){} } }
@@ -1587,6 +1597,7 @@ function renderHbMain(){
   const x = cur ? byId(cur) : null;
   el.innerHTML = x ? docHtml(x) : startHtml();
   if (typeof renderFlows === 'function') renderFlows(el);
+  if (typeof renderStaff === 'function') renderStaff(el);
 }
 function searchHtml(){
   const q = search.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
@@ -1730,7 +1741,7 @@ function editDoc(id){
       <select onchange="edCmd('formatBlock', this.value); this.value=''" title="Absatz-Art"><option value="">Absatz-Art …</option><option value="P">Normaler Text</option><option value="H2">Überschrift 1</option><option value="H3">Überschrift 2</option><option value="H4">Überschrift 3</option><option value="BLOCKQUOTE">Hinweis-Kasten</option></select>
       <span class="sep"></span><button onclick="edCmd('bold')" title="Fett (Strg+B)"><b>F</b></button><button onclick="edCmd('italic')" title="Kursiv (Strg+I)"><i>K</i></button><button onclick="edCmd('underline')" title="Unterstrichen (Strg+U)"><u>U</u></button>
       <span class="sep"></span><button onclick="edCmd('insertUnorderedList')" title="Aufzählung">• Liste</button><button onclick="edCmd('insertOrderedList')" title="Nummerierte Liste">1. Liste</button><button onclick="edCmd('outdent')" title="Einzug verringern">⇤</button><button onclick="edCmd('indent')" title="Einzug vergrößern">⇥</button>
-      <span class="sep"></span><button onclick="edFlow()" title="Ablaufdiagramm (Flussdiagramm) an der Schreibmarke einfügen">🔀 Ablaufdiagramm</button><button onclick="edTable()" title="Tabelle einfügen">▦ Tabelle</button><button onclick="edRow()" title="Zeile unter der aktuellen Tabellenzeile einfügen">+ Zeile</button><button onclick="edLink()" title="Link einfügen">🔗 Link</button><button onclick="document.getElementById('edImg').click()" title="Bild einfügen">🖼️ Bild</button><button onclick="edCmd('insertHorizontalRule')" title="Trennlinie">―</button>
+      <span class="sep"></span><button onclick="edFlow()" title="Ablaufdiagramm (Flussdiagramm) an der Schreibmarke einfügen">🔀 Ablaufdiagramm</button><button onclick="edStaff()" title="Mitarbeiterliste einfügen – wird automatisch aus ⚙️ Einstellungen → Mitarbeiter erstellt">👥 Mitarbeiterliste</button><button onclick="edTable()" title="Tabelle einfügen">▦ Tabelle</button><button onclick="edRow()" title="Zeile unter der aktuellen Tabellenzeile einfügen">+ Zeile</button><button onclick="edLink()" title="Link einfügen">🔗 Link</button><button onclick="document.getElementById('edImg').click()" title="Bild einfügen">🖼️ Bild</button><button onclick="edCmd('insertHorizontalRule')" title="Trennlinie">―</button>
       <span class="sep"></span><button onclick="edCmd('removeFormat')" title="Formatierung entfernen">⌫ Format</button><button onclick="edCmd('undo')" title="Rückgängig (Strg+Z)">↶</button><button onclick="edCmd('redo')" title="Wiederholen (Strg+Y)">↷</button>
       <span class="sep"></span><button onclick="document.getElementById('edWord').click()" title="Inhalt aus einer Word-Datei übernehmen (ersetzt den Text)">📥 Aus Word</button>
       <input type="file" id="edImg" accept="image/png,image/jpeg,image/gif" style="display:none" onchange="edImage(this)"><input type="file" id="edWord" accept=".docx" style="display:none" onchange="edFromWord(this)">
@@ -1742,11 +1753,12 @@ function editDoc(id){
   ed.innerHTML = sanitizeHtml(src.body || '');
   window.onFlowChanged = () => { edDirty = true; };
   if (typeof renderFlows === 'function') renderFlows(ed, { edit: true });
+  if (typeof renderStaff === 'function') renderStaff(ed, { edit: true });
   ed.addEventListener('input', () => edDirty = true);
   ed.addEventListener('paste', e => {
     const h = e.clipboardData && e.clipboardData.getData('text/html'), t = e.clipboardData && e.clipboardData.getData('text/plain');
     e.preventDefault();
-    if (h) { document.execCommand('insertHTML', false, sanitizeHtml(h)); if (typeof renderFlows === 'function') renderFlows(ed, { edit: true }); }
+    if (h) { document.execCommand('insertHTML', false, sanitizeHtml(h)); if (typeof renderFlows === 'function') renderFlows(ed, { edit: true }); if (typeof renderStaff === 'function') renderStaff(ed, { edit: true }); }
     else if (t) document.execCommand('insertText', false, t);
   });
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch(e){}
@@ -1985,8 +1997,8 @@ function renderArchiv(){
     ${log.length ? `<table class="lst"><tbody>${log.map(l => `<tr><td class="nw small">${fmtTsT(l.at)}</td><td>${esc(l.what)}</td><td class="small muted">${esc(l.who || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Noch keine Einträge.</p>'}</div>`;
 }
 
-/* ---------- ✅ Lesebestätigung ---------- */
-function renderReads(){
+/* ---------- ✅ Lesebestätigung (im Reiter „📋 Interne Audits“ unten, renderReads steht in p9) ---------- */
+function readsHtml(){
   const ppl = activePeople(), docs = orderedDocs(x => x.status === 'aktiv' && x.v > 0).filter(needsRead);
   if (readPerson && !personById(readPerson)) readPerson = '';
   const mine = readPerson ? openReadsOf(readPerson) : [];
@@ -1995,9 +2007,9 @@ function renderReads(){
     ${readPerson ? (mine.length ? `<table class="lst" style="margin-top:12px"><tbody>${mine.map(x => `<tr><td><a href="#" onclick="openDoc(${jsq(x.id)});setTimeout(()=>document.getElementById('readbox')?.scrollIntoView({behavior:'smooth'}),300);return false">${esc(docName(x))}</a></td><td class="small muted nw">Version ${x.v}${readState(x, readPerson) === 'o' ? ' – <b>neue Version</b>' : ''}</td><td><button class="btn small ghost" onclick="openDoc(${jsq(x.id)})">Lesen ›</button></td></tr>`).join('')}</tbody></table>`
       : `<div class="okbox">✓ ${esc(personById(readPerson).name)} hat alles gelesen. Vielen Dank!</div>`) : ''}`
     : `<p class="empty">Noch keine Mitarbeiter eingetragen.${lead() ? ' Bitte unter ⚙️ Einstellungen → Mitarbeiter anlegen.' : ''}</p>`}</div>`;
-  if (!lead()) { app().innerHTML = personPart; return; }
+  if (!lead()) return personPart;
   const rows = readFilter === 'offen' ? docs.filter(x => ppl.some(p => readState(x, p.id) !== 'y')) : docs;
-  app().innerHTML = `<div class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0;flex:1">✅ Übersicht Lesebestätigungen ${helpBtn('reads')}</h2>
+  return `<div class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0;flex:1">✅ Übersicht Lesebestätigungen ${helpBtn('reads')}</h2>
       <div class="sub row"><button class="btn small ${readFilter === 'offen' ? '' : 'ghost'}" onclick="readFilter='offen';render()">Nur mit offenen</button><button class="btn small ${readFilter === 'alle' ? '' : 'ghost'}" onclick="readFilter='alle';render()">Alle</button></div>
       <button class="btn ghost small" onclick="exportReadsWord()">📄 Nachweis (Word)</button><button class="btn ghost small" onclick="exportReadsPdf()">🖨️ PDF</button></div>
     ${!ppl.length ? '<p class="empty">Bitte zuerst unter ⚙️ Einstellungen → Mitarbeiter anlegen.</p>' : !docs.length ? '<p class="empty">Noch keine freigegebenen Kapitel, die gelesen werden müssen.</p>' : `
@@ -2045,9 +2057,9 @@ function renderSettings(){
       <div><label>QM-Beauftragte/r (Name oder Kürzel)</label><input id="sQmb" value="${esc(S().qmb || '')}" list="pplList" placeholder="z. B. Kürzel" onchange="setS('qmb', this.value)"><datalist id="pplList">${activePeople().map(p => `<option value="${esc(p.short ? p.name + ' (' + p.short + ')' : p.name)}">`).join('')}</datalist></div>
       <div><label>Überprüfung aller Kapitel alle … Monate</label><select id="sRev" onchange="setS('reviewMonths', this.value)">${[6, 12, 24, 36].map(m => `<option value="${m}" ${reviewMonths() === m ? 'selected' : ''}>${m} Monate</option>`).join('')}</select></div></div></div>
   <div class="card"><div class="row"><h2 style="margin:0;flex:1">👥 Mitarbeiter ${helpBtn('people')}</h2><button class="btn ghost small" onclick="peopleFromCal()">📅 Aus dem Kalender übernehmen</button><button class="btn gold small" onclick="personDlg()">➕ Mitarbeiter</button></div>
-    <p class="small muted">Diese Namen erscheinen bei der Lesebestätigung. Neue Mitarbeiter können Sie jederzeit ergänzen; wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die bisherigen Bestätigungen bleiben als Nachweis erhalten. Unter „✏️ Ändern“ können Sie einzelnen Mitarbeitern <b>Rechte</b> geben (Bearbeiten oder Bearbeiten und Freigeben). Sie melden sich dann an jedem PC mit ihrer persönlichen PIN über „🔑 Anmelden“ oben an.</p>
-    ${data.people.length ? `<table class="lst"><thead><tr><th>Name</th><th>Kürzel</th><th>Status</th><th>Rechte</th><th>Gelesen</th><th></th></tr></thead><tbody>${[...data.people].sort((a, b) => (a.off ? 1 : 0) - (b.off ? 1 : 0) || a.name.localeCompare(b.name, 'de')).map(p => { const open = p.off ? 0 : openReadsOf(p.id).length;
-      return `<tr ${p.off ? 'style="opacity:.55"' : ''}><td><b>${esc(p.name)}</b></td><td>${esc(p.short || '')}</td><td>${p.off ? 'ausgeschieden' : 'aktiv'}</td><td class="small">${p.perm && !p.off ? '🔑 ' + esc(PERM[p.perm] || '') : '<span class="muted">lesen</span>'}</td><td>${p.off ? '' : open ? `<span class="badge red">${open} offen</span>` : '<span class="badge green">alles</span>'}</td><td class="nw"><button class="btn ghost small" onclick="personDlg(${jsq(p.id)})">✏️ Ändern</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="empty">Noch keine Mitarbeiter.</p>'}</div>
+    <p class="small muted">Diese Namen erscheinen bei der Lesebestätigung, bei den internen Audits und in der Mitarbeiterliste im Handbuch (automatisch). Bitte bei jedem Mitarbeiter die <b>Position</b> eintragen (Apotheker/in, PTA, PKA, Sonstige). Neue Mitarbeiter können Sie jederzeit ergänzen; wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die bisherigen Bestätigungen bleiben als Nachweis erhalten. Unter „✏️ Ändern“ können Sie einzelnen Mitarbeitern <b>Rechte</b> geben (Bearbeiten oder Bearbeiten und Freigeben). Sie melden sich dann an jedem PC mit ihrer persönlichen PIN über „🔑 Anmelden“ oben an.</p>
+    ${data.people.length ? `<table class="lst"><thead><tr><th>Name</th><th>Kürzel</th><th>Position</th><th>Status</th><th>Rechte</th><th>Gelesen</th><th></th></tr></thead><tbody>${[...data.people].sort((a, b) => (a.off ? 1 : 0) - (b.off ? 1 : 0) || a.name.localeCompare(b.name, 'de')).map(p => { const open = p.off ? 0 : openReadsOf(p.id).length;
+      return `<tr ${p.off ? 'style="opacity:.55"' : ''}><td><b>${esc(p.name)}</b></td><td>${esc(p.short || '')}</td><td>${POS[p.pos] ? esc(POS[p.pos]) : '<span class="muted small">–</span>'}</td><td>${p.off ? 'ausgeschieden' : 'aktiv'}</td><td class="small">${p.perm && !p.off ? '🔑 ' + esc(PERM[p.perm] || '') : '<span class="muted">lesen</span>'}</td><td>${p.off ? '' : open ? `<span class="badge red">${open} offen</span>` : '<span class="badge green">alles</span>'}</td><td class="nw"><button class="btn ghost small" onclick="personDlg(${jsq(p.id)})">✏️ Ändern</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="empty">Noch keine Mitarbeiter.</p>'}</div>
   <div class="card"><h2>🔒 PIN für die Leitung</h2><p class="small muted" style="margin-top:0">Mit PIN kann nur die Leitung bearbeiten und freigeben. Die PIN ist ein Komfortschutz – keine echte Sicherheit.</p>
     <div class="row">${S().pinHash ? '<span class="badge green">PIN ist gesetzt</span><button class="btn ghost small" onclick="pinDlg()">PIN ändern</button><button class="btn danger small" onclick="pinOff()">PIN entfernen</button>' : '<span class="badge grey">keine PIN</span><button class="btn gold small" onclick="pinDlg()">PIN festlegen</button>'}</div></div>
   <div class="card"><h2>📚 Hauptkapitel (A, B, C …)</h2><p class="small muted" style="margin-top:0">Kapitel mit Nummern wie „A 1“, „B 2“ oder „C 10“ werden im Inhaltsverzeichnis unter ihrem Hauptkapitel zusammengefasst. Wenn Sie Ihre Datei „Inhaltsverzeichnis“ einlesen, werden die Namen automatisch übernommen.</p>
@@ -2146,13 +2158,15 @@ function setS(k, v){ mutate(d => { const t = String(v).trim(); if (t) d.settings
 function personDlg(id){
   const p = id ? personById(id) : { name: '', short: '', off: false }; if (!p) return;
   dialog(id ? '✏️ Mitarbeiter ändern' : '➕ Mitarbeiter', `<div class="grid" style="grid-template-columns:1fr 120px"><div><label>Name *</label><input id="pN" value="${esc(p.name)}" maxlength="60"></div><div><label>Kürzel</label><input id="pS" value="${esc(p.short || '')}" maxlength="6"></div></div>
+    <div style="margin-top:12px"><label>Position</label><select id="pP"><option value="">– keine Angabe –</option>${Object.entries(POS).map(([k, t]) => `<option value="${k}" ${p.pos === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <p class="small muted" style="margin:4px 0 0">Wird für die Mitarbeiterliste im Handbuch und für die internen Audits gebraucht (welche Kapitel wer gefragt wird).</p></div>
     <div style="margin-top:12px"><label>Rechte im QM-Handbuch</label><select id="pR" onchange="document.getElementById('pPinBox').style.display=this.value?'':'none'">${Object.entries(PERM).map(([k, t]) => `<option value="${k}" ${(p.perm || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div id="pPinBox" style="margin-top:10px;${p.perm ? '' : 'display:none'}"><label>Persönliche PIN ${p.pinHash ? '(leer lassen = bleibt unverändert)' : '(mindestens 4 Zeichen) *'}</label><input id="pPin" type="password" autocomplete="new-password">
       <p class="small muted" style="margin:6px 0 0">Mit Namen und dieser PIN meldet sich die Person an jedem PC oben über <b>„🔑 Anmelden“</b> an. Die PIN kann sie danach selbst ändern.</p></div>
-    ${id ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="pO" ${p.off ? 'checked' : ''}> Ausgeschieden (erscheint nicht mehr bei der Lesebestätigung, Nachweise bleiben)</label>` : ''}`,
+    ${id ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="pO" ${p.off ? 'checked' : ''}> Ausgeschieden (erscheint nicht mehr bei Lesebestätigung und Audits, Nachweise bleiben)</label>` : ''}`,
     [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', async () => {
       const n = document.getElementById('pN').value.trim(), s = document.getElementById('pS').value.trim().toUpperCase(), off = id ? document.getElementById('pO').checked : false;
-      const perm = document.getElementById('pR').value, pin = document.getElementById('pPin').value;
+      const perm = document.getElementById('pR').value, pin = document.getElementById('pPin').value, pos = document.getElementById('pP').value;
       if (!n) return document.getElementById('pN').focus();
       if (data.people.some(x => x.id !== id && x.name.toLowerCase() === n.toLowerCase())) return alertBox('Name doppelt', 'Diesen Namen gibt es schon.');
       if (perm && !pin && !p.pinHash) return alertBox('PIN fehlt', 'Wer Rechte bekommt, braucht eine persönliche PIN (mindestens 4 Zeichen).');
@@ -2163,7 +2177,7 @@ function personDlg(id){
         let x = id ? d.people.find(y => y.id === id) : null; if (id && !x) return false;
         if (!x) { x = { id: pid, name: n, short: s, off: false }; d.people.push(x); }
         const before = x.perm || '';
-        Object.assign(x, { name: n, short: s, off });
+        Object.assign(x, { name: n, short: s, off }); if (POS[pos]) x.pos = pos; else delete x.pos;
         if (perm) { x.perm = perm; if (ph) x.pinHash = ph; } else { delete x.perm; delete x.pinHash; }
         if (before !== perm) logAdd(d, 'Rechte für ' + n + ': ' + PERM[perm]);
       }).then(() => flash('✓ Gespeichert'));
@@ -2218,7 +2232,7 @@ function restoreDlg(){
       let d; try { d = normData(JSON.parse(await f.text())); if (d.app !== 'luisen-qm') throw new Error(); } catch(e){ return alertBox('Falsche Datei', 'Das ist keine Sicherung des QM-Handbuchs.'); }
       const n = new Date(); if (!await backupNow('sicherung-' + today() + '-' + pad(n.getHours()) + pad(n.getMinutes()) + '-vor-wiederherstellung.json')) return;
       closeDlg();
-      mutate(x => { const pin = x.settings.pinHash; for (const k of ['docs', 'reads', 'links', 'people', 'log', 'settings']) x[k] = d[k]; if (pin) x.settings.pinHash = pin; logAdd(x, 'Sicherung wiederhergestellt: ' + f.name); }).then(() => { cur = ''; flash('✓ Sicherung wiederhergestellt'); });
+      mutate(x => { const pin = x.settings.pinHash; for (const k of ['docs', 'reads', 'links', 'people', 'log', 'settings', 'varch', 'siRuns', 'measures', 'audits', 'auditQ']) x[k] = d[k]; if (pin) x.settings.pinHash = pin; logAdd(x, 'Sicherung wiederhergestellt: ' + f.name); }).then(() => { cur = ''; flash('✓ Sicherung wiederhergestellt'); });
     }]]);
 }
 
@@ -2983,7 +2997,7 @@ const SI_TEMPLATE = [{"id": "org", "title": "Organisation und Leitung", "items":
    ============================================================ */
 const SI_ANS = [['ja', '✓ Ja', 'y'], ['teil', '◐ Teilweise', 't'], ['nein', '✗ Nein', 'n'], ['na', '– Entfällt', 'x']];
 const SI_ANS_T = { ja: 'Ja', teil: 'Teilweise', nein: 'Nein', na: 'Entfällt' };
-const MS_SRC = { si: 'Selbstinspektion', fehler: 'Fehler / Beinahe-Fehler', besch: 'Kundenbeschwerde', amt: 'Begehung / Behörde', ring: 'Ringversuch', schul: 'Schulung / Unterweisung', sonst: 'Sonstiges' };
+const MS_SRC = { si: 'Selbstinspektion', audit: 'Internes Audit', fehler: 'Fehler / Beinahe-Fehler', besch: 'Kundenbeschwerde', amt: 'Begehung / Behörde', ring: 'Ringversuch', schul: 'Schulung / Unterweisung', sonst: 'Sonstiges' };
 const MS_ST = { offen: 'offen', erledigt: 'erledigt – Wirksamkeit prüfen', wirksam: 'abgeschlossen (wirksam)' };
 let siArea = '', siRunView = '', msFilter = 'offen', tocFilter = lsGet('tocFilter') || 'alle';
 
@@ -3179,7 +3193,7 @@ function msShow(id){ const m = data.measures.find(x => x.id === id); if (!m) ret
 function msDlg(id, pre){
   if (!canEdit()) return;
   const m = id ? data.measures.find(x => x.id === id) : null; pre = pre || {};
-  const v = m || { title: '', src: pre.src || 'sonst', who: '', due: addMonths(today(), 1), why: pre.q ? 'Selbstinspektion: ' + pre.q : '' };
+  const v = m || { title: '', src: pre.src || 'sonst', who: '', due: addMonths(today(), 1), why: pre.why || (pre.q ? 'Selbstinspektion: ' + pre.q : '') };
   dialog(m ? '✏️ Maßnahme bearbeiten' : '🛠️ Neue Maßnahme', `<label>Was ist zu tun? *</label><input id="mT" maxlength="200" value="${esc(v.title)}" placeholder="z. B. Kühlschrank-Thermometer kalibrieren lassen">
     <div class="grid g2" style="margin-top:10px"><div><label>Anlass</label><select id="mS">${Object.entries(MS_SRC).map(([k, t]) => `<option value="${k}" ${v.src === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div><label>Frist</label><input id="mD" type="date" value="${esc(v.due || '')}"></div>
@@ -3192,7 +3206,7 @@ function msDlg(id, pre){
       closeDlg();
       mutate(d => {
         if (m) { const y = d.measures.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Maßnahme geändert: ' + t); }
-        else { d.measures.push({ id: uid('m'), ...val, status: 'offen', created: Date.now(), createdBy: whoAmI(), ...(pre.run ? { run: pre.run, item: pre.item, siQ: pre.q } : {}) }); logAdd(d, 'Maßnahme angelegt: ' + t); }
+        else { d.measures.push({ id: uid('m'), ...val, status: 'offen', created: Date.now(), createdBy: whoAmI(), ...(pre.run ? { run: pre.run, item: pre.item, siQ: pre.q } : {}), ...(pre.audit ? { audit: pre.audit, ap: pre.ap, ad: pre.ad } : {}) }); logAdd(d, 'Maßnahme angelegt: ' + t); }
       }).then(() => { if (lastSaveOk) flash('✓ Maßnahme gespeichert'); });
     }]], true);
   setTimeout(() => document.getElementById('mT')?.focus(), 50);
@@ -3233,6 +3247,7 @@ function msPdf(){
 function tabBadge(k){
   if (k === 'mass') { const o = data.measures.filter(msOver).length, n = data.measures.filter(m => m.status === 'offen').length; return o ? ` <span class="count red" title="überfällige Maßnahmen">${o}</span>` : n ? ` <span class="count" title="offene Maßnahmen">${n}</span>` : ''; }
   if (k === 'si') { const s = siState(); return s === 'over' ? ' <span class="count red" title="Selbstinspektion fällig">!</span>' : s === 'run' ? ' <span class="count" title="Selbstinspektion läuft">…</span>' : ''; }
+  if (k === 'reads' && typeof audState === 'function') { const s = audState(); return s === 'late' ? ' <span class="count red" title="Internes Audit: Frist überschritten">!</span>' : s === 'due' && canRelease() ? ' <span class="count" title="Internes Audit noch nicht begonnen">!</span>' : ''; }
   return '';
 }
 function dashHtml(){
@@ -3244,7 +3259,8 @@ function dashHtml(){
   return `<div class="tiles">
     ${tile('🔍', 'Selbstinspektion', run ? siStats(run).pct + ' %' : st === 'never' ? '–' : fmtDate(nd), run ? 'läuft – weitermachen' : st === 'never' ? 'noch keine durchgeführt' : st === 'over' ? 'überfällig!' : 'nächste fällig', st === 'over' || st === 'never' ? 'bad' : st === 'soon' || st === 'run' ? 'mid' : 'good', "setView('si')")}
     ${tile('🛠️', 'Maßnahmen', mo.length, mov.length ? mov.length + ' überfällig' : me2.length ? me2.length + ' × Wirksamkeit prüfen' : 'offen', mov.length ? 'bad' : mo.length || me2.length ? 'mid' : 'good', "msFilter='offen';setView('mass')")}
-    ${tile('✅', 'Lesebestätigungen', rd, rd ? 'noch offen (alle Mitarbeiter)' : 'alles gelesen', rd ? 'mid' : 'good', "setView('reads')")}
+    ${(() => { const as = audState(), ar = audOpen()[0], ap = audPeriodOf(today()); return tile('📋', 'Interne Audits', ar ? audStats(ar).pct + ' %' : as === 'ok' ? '✓' : '–', ar ? 'läuft – ' + (audOpen().length > 1 ? audOpen().length + ' Audits' : esc(audTitle(ar).slice(0, 40))) : as === 'ok' ? 'Audit ' + esc(audPeriodLabel(ap)) + ' erledigt' : 'Audit ' + esc(audPeriodLabel(ap)) + ' noch offen', as === 'late' ? 'bad' : as === 'ok' ? 'good' : 'mid', "setView('reads')"); })()}
+    ${tile('✅', 'Lesebestätigungen', rd, rd ? 'noch offen (alle Mitarbeiter)' : 'alles gelesen', rd ? 'mid' : 'good', "setView('reads');setTimeout(()=>document.getElementById('lesebest')?.scrollIntoView(),50)")}
     ${tile('⏰', 'Überprüfung', due.length, due.length ? 'Kapitel fällig' : 'nichts fällig', due.some(x => reviewState(x) === 'over') ? 'bad' : due.length ? 'mid' : 'good', "tocFilter='review';lsSet('tocFilter','review');render()")}
     ${tile('✏️', 'Entwürfe', drafts.length, drafts.length ? 'warten auf Freigabe' : 'keine', drafts.length ? 'mid' : 'good', "tocFilter='draft';lsSet('tocFilter','draft');render()")}
   </div>${canRelease() && drafts.length > 1 ? `<div class="row" style="margin:-6px 0 14px"><button class="btn green small" onclick="bulkReleaseDlg()">✅ Mehrere Entwürfe auf einmal freigeben …</button></div>` : ''}`;
@@ -3301,6 +3317,7 @@ let pakList = null;
 async function pakRead(file){
   const out = document.getElementById('impOut');
   let p; try { p = JSON.parse(await file.text()); } catch(e){ out.innerHTML = '<div class="warn">Die Datei ist kein QM-Paket.</div>'; return; }
+  if (p && p.app === 'luisen-qm-auditfragen' && typeof audQImportDlg === 'function') { closeDlg(); return audQImportDlg(p); }
   if (!p || p.app !== 'luisen-qm-paket' || !Array.isArray(p.docs)) { out.innerHTML = '<div class="warn">Die Datei ist kein QM-Paket. (Eine Sicherungsdatei spielen Sie unter ⚙️ Einstellungen → „Sicherung zurückspielen“ ein.)</div>'; return; }
   const k = s => String(s || '').toLowerCase().replace(/\s+/g, '');
   pakList = { meta: p, groups: Array.isArray(p.groups) ? p.groups.filter(g => g && /^[A-Z]$/.test(g.key) && g.title) : [], items: p.docs.filter(x => x && (x.kind === 'kap' || x.kind === 'sop') && x.title).map((x, i) => {
@@ -3357,7 +3374,7 @@ function showHelp(k){ const h = HELP[k]; if (!h) return; dialog('❓ ' + h[0], h
 const HELP = {
   start: ['Überblick: Was kann das QM-Handbuch?', `<p style="margin-top:0">Das Programm ist das <b>Qualitätsmanagement-Handbuch</b> der Apotheke – am Bildschirm statt im Ordner. Oben sind die Reiter:</p><ul>
     <li><b>📘 Handbuch</b> – alle Kapitel und SOPs (Arbeitsanweisungen) mit Ablaufdiagrammen. Links das Inhaltsverzeichnis, rechts der Text.</li>
-    <li><b>✅ Lesebestätigung</b> – jede/r Mitarbeiter/in bestätigt, dass er/sie die gültige Fassung gelesen hat.</li>
+    <li><b>📋 Interne Audits</b> – oben die <b>internen Audits</b> (Mitarbeiter auditieren sich gegenseitig und haken Kapitel ab), darunter die <b>Lesebestätigungen</b> (jede/r bestätigt, dass er/sie die gültige Fassung gelesen hat).</li>
     <li><b>🔍 Selbstinspektion</b> – die jährliche Selbstüberprüfung nach § 2a ApBetrO mit fertigen Fragen und PDF-Protokoll (nur Leitung / Berechtigte).</li>
     <li><b>🛠️ Maßnahmen</b> – was verbessert werden muss, mit Verantwortlichem, Frist und Wirksamkeitsprüfung (nur Leitung / Berechtigte).</li>
     <li><b>🔗 Links</b> – wichtige Internetseiten (ABDA, AMK, Behörden …).</li>
@@ -3368,7 +3385,19 @@ const HELP = {
   hb: ['Handbuch lesen und suchen', `<ol class="steps" style="margin-top:0"><li>Links im <b>Inhaltsverzeichnis</b> ein Kapitel anklicken. Kapitel sind nach Hauptkapiteln (A, B, C …) geordnet.</li><li>Der kleine Pfeil <b>▸</b> klappt die <b>SOPs</b> eines Kapitels auf. Die SOPs stehen außerdem unten im Kapitel.</li>
     <li>Oben links im Feld <b>„🔍 Im Handbuch suchen“</b> ein Wort eingeben (z. B. „Rezeptur“) – alle Fundstellen erscheinen, auch in Ablaufdiagrammen.</li><li><b>📄 Word</b> und <b>🖨️ PDF / Drucken</b> geben das Kapitel aus – mit Kopf, Version und Seitenzahl.</li></ol>
     <p>Für die Leitung zeigt die Auswahl <b>„Anzeigen: …“</b> unter dem Suchfeld nur Entwürfe, nur Freigegebene oder nur Kapitel mit fälliger Überprüfung.</p>`],
-  reads: ['Lesebestätigung', `<ol class="steps" style="margin-top:0"><li>Reiter <b>✅ Lesebestätigung</b> öffnen und den <b>eigenen Namen</b> wählen.</li><li>Es erscheinen alle Kapitel, die man noch lesen muss. Kapitel öffnen, lesen, unten auf <b>„Gelesen und verstanden“</b> klicken.</li><li>Die Leitung sieht in der Übersicht, wer was noch nicht gelesen hat, und kann den <b>Nachweis</b> als Word/PDF herunterladen (z. B. für den Amtsapotheker).</li></ol>
+  audit: ['Interne Audits', `<p style="margin-top:0">Interne Audits (Selbstinspektion nach § 2a ApBetrO) prüfen, ob das QM-Handbuch im Alltag bekannt ist und so gelebt wird. Das Programm ist so gebaut, dass die <b>Mitarbeiter die Arbeit selbst machen</b> und die Leitung nur noch <b>prüft</b>.</p>
+    <p><b>Für die Leitung (ca. 5 Minuten):</b></p><ol class="steps"><li>Reiter <b>📋 Interne Audits</b> → <b>„▶️ Audit … starten“</b>. Kapitel und Positionen sind vorausgewählt – einfach <b>„▶️ Audit starten“</b> klicken.</li>
+    <li>Im Team ansagen: „Bitte bis … gegenseitig auditieren und abhaken.“ (Die Fragen-Checkliste kann man auch ausdrucken: 🖨️ Drucken.)</li>
+    <li>Ab und zu in die <b>„📊 Übersicht für die Leitung“</b> schauen: Wer hat was erledigt? Gibt es <b>Abweichungen</b>? Zu jeder Abweichung mit einem Klick eine <b>🛠️ Maßnahme</b> anlegen.</li>
+    <li>Zum Schluss <b>„✅ Prüfen und abschließen“</b> → dann <b>Unterschriftenliste</b> und <b>Auditbericht</b> drucken, unterschreiben lassen, in den Auditordner legen.</li></ol>
+    <p><b>Für die Mitarbeiter:</b></p><ol class="steps"><li>Reiter <b>📋 Interne Audits</b> → beim laufenden Audit auf den <b>eigenen Namen</b> klicken.</li>
+    <li>Ein Kollege (Auditor/in) stellt die Fragen zu einem Kapitel – sie stehen unter <b>„❓ Fragen zu diesem Kapitel“</b>, mit der richtigen Antwort („Soll“).</li>
+    <li>Danach <b>„✓ Abhaken“</b>: Auditor/in eintragen, Ergebnis „In Ordnung“ oder „Abweichung“ (mit kurzer Beschreibung). Mehrere Kapitel auf einmal: Kästchen ankreuzen → <b>„✓ Ausgewählte Kapitel abhaken“</b>.</li></ol>
+    <p><b>Rhythmus:</b> Regelaudits 1× jährlich, umstellbar auf 2× jährlich (Auswahl „Rhythmus“). Zusätzlich gibt es <b>außerplanmäßige Audits</b> und <b>Nachaudits</b> zu einzelnen Kapiteln (z. B. nach einem Fehler) – Knopf „➕ Außerplanmäßiges Audit“.</p>
+    <p><b>Neue Mitarbeiter:</b> Läuft ein Audit, erscheint ein Hinweis „Noch nicht in diesem Audit: … ➕ aufnehmen“. Ist das Audit schon abgeschlossen: <b>„👤 Audit für neue Mitarbeiter“</b>. Den eigenen Nachweis gibt es unter 🖨️ Drucken → <b>Einzelnachweis</b>.</p>
+    <p><b>Positionen:</b> Unter ⚙️ Einstellungen → Mitarbeiter jedem die Position geben (Apotheker/in, PTA, PKA, Sonstige). Beim Start eines Audits legen Sie je Kapitel fest, welche Positionen befragt werden (z. B. Rezeptur nur Apotheker/in und PTA). Das Programm merkt sich das fürs nächste Mal.</p>
+    <p><b>Auditfragen:</b> Knopf <b>„❓ Auditfragen“</b> → Datei „Auditfragen“ hochladen. Danach können Sie Fragen ergänzen (➕), ändern (✏️) und löschen (🗑️) und als Datei sichern.</p>`],
+  reads: ['Lesebestätigung', `<ol class="steps" style="margin-top:0"><li>Reiter <b>📋 Interne Audits</b> öffnen, nach unten zu <b>„✅ Lesebestätigungen“</b> gehen und den <b>eigenen Namen</b> wählen.</li><li>Es erscheinen alle Kapitel, die man noch lesen muss. Kapitel öffnen, lesen, unten auf <b>„Gelesen und verstanden“</b> klicken.</li><li>Die Leitung sieht in der Übersicht, wer was noch nicht gelesen hat, und kann den <b>Nachweis</b> als Word/PDF herunterladen (z. B. für den Amtsapotheker).</li></ol>
     <p>Wird ein Kapitel neu freigegeben, müssen es alle wieder bestätigen – außer die Leitung nimmt bei kleinen Korrekturen den Haken heraus.</p>`],
   edit: ['Bearbeiten und Entwürfe', `<ol class="steps" style="margin-top:0"><li>Kapitel öffnen → <b>✏️ Bearbeiten</b>.</li><li>Den Text ändern wie in Word. Oben in der Leiste: Überschriften, <b>F</b>ett, Listen, Tabelle, Bild, Link, <b>🔀 Ablaufdiagramm</b> und <b>📥 Aus Word</b>.</li>
     <li>Das Feld <b>„Rechtsgrundlage“</b> (z. B. „§ 4 ApBetrO“) erscheint oben im Kapitel.</li><li><b>💾 Entwurf speichern</b>: Die Änderung ist gespeichert, Mitarbeiter sehen aber weiter die gültige Version.</li><li>Gelb markierte Stellen <span class="ph">[bitte prüfen: …]</span> sind Lücken, die Sie ergänzen sollten. Danach die Markierung löschen (Text markieren → <b>⌫ Format</b>).</li></ol>
@@ -3389,15 +3418,16 @@ const HELP = {
     <p>Überfällige Maßnahmen sind rot und zählen oben am Reiter. <b>📄 Liste als PDF</b> dient als Nachweis. 🔒 Bitte keine Patientennamen oder Gesundheitsdaten eintragen.</p>`],
   links: ['Links', '<p style="margin-top:0">Wichtige Internetseiten zum Anklicken (z. B. AMK-Meldungen, Apothekerkammer). Die Leitung kann Links ergänzen, ändern und löschen.</p>'],
   archiv: ['Archiv und alte Versionen', `<p style="margin-top:0">Kapitel, die nicht mehr gelten, werden <b>archiviert</b> statt gelöscht – sie bleiben als Nachweis erhalten und können wiederhergestellt werden.</p><p>Zusätzlich liegt jede abgelöste Version als Word-Datei im Ordner <b>„Archiv alte Versionen“</b> (Aufbewahrung 5 Jahre, einstellbar unter ⚙️ Einstellungen). Abgelaufene Dateien löscht das Programm nicht von selbst – es zeigt sie an, und Sie entscheiden.</p>`],
-  download: ['Herunterladen und Ausdrucken', '<p style="margin-top:0">Startseite → <b>⬇️ Herunterladen</b>: das ganze Handbuch als eine Word-Datei oder PDF, alle Kapitel einzeln (ZIP) oder das <b>Paket für den Amtsapotheker</b> (Handbuch, Lesebestätigungen, Änderungsübersicht). Für PDF im Druckfenster „Als PDF speichern“ wählen.</p>'],
-  people: ['Mitarbeiter und Rechte', `<p style="margin-top:0">⚙️ Einstellungen → <b>👥 Mitarbeiter</b>: Namen und Kürzel eintragen (oder aus dem Kalender übernehmen). Wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die Bestätigungen bleiben erhalten.</p>
+  download: ['Herunterladen und Ausdrucken', '<p style="margin-top:0">Startseite → <b>⬇️ Herunterladen</b>: das ganze Handbuch als eine Word-Datei oder PDF, alle Kapitel einzeln (ZIP) oder das <b>Paket für den Amtsapotheker</b> (Handbuch, Lesebestätigungen, interne Audits, Änderungsübersicht). Für PDF im Druckfenster „Als PDF speichern“ wählen.</p>'],
+  people: ['Mitarbeiter und Rechte', `<p style="margin-top:0">⚙️ Einstellungen → <b>👥 Mitarbeiter</b>: Namen, Kürzel und <b>Position</b> (Apotheker/in, PTA, PKA, Sonstige) eintragen (oder aus dem Kalender übernehmen und danach mit ✏️ die Position ergänzen). Wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die Bestätigungen bleiben erhalten.</p>
+    <p><b>Mitarbeiterliste im Handbuch:</b> Im Editor fügt der Knopf <b>„👥 Mitarbeiterliste“</b> eine Tabelle ein, die sich <b>automatisch</b> aus dieser Liste füllt (Apothekenleitung, QM-Beauftragte/r, dann nach Position). Neue Mitarbeiter erscheinen dort von selbst.</p>
     <p>Mit <b>✏️</b> beim Namen kann die Leitung einzelnen Mitarbeitern <b>Rechte</b> geben: „Bearbeiten“ oder „Bearbeiten und Freigeben“, jeweils mit eigener PIN. Diese melden sich oben mit <b>🔑 Anmelden</b> an.</p>`],
   install: ['Als App installieren', `<ol class="steps" style="margin-top:0"><li>⚙️ Einstellungen → Karte <b>„📲 Als App installieren“</b> → großer Knopf <b>„📲 QM-Handbuch jetzt als App installieren“</b>.</li><li>Im kleinen Fenster von Edge auf <b>„Installieren“</b> klicken. Danach gibt es ein Symbol auf dem Desktop und im Startmenü.</li><li>Erscheint kein Fenster, ist die App meist schon installiert – oder die Seite einmal mit <b>F5</b> neu laden und den Knopf nochmal drücken.</li></ol>`],
   backup: ['Sicherung', '<p style="margin-top:0">Jede Änderung wird sofort gespeichert. Zusätzlich legt das Programm jeden Tag eine Kopie im Unterordner „Sicherungen“ an. Unter ⚙️ Einstellungen → <b>💾 Sicherung</b> können Sie eine Kopie von Hand anlegen oder eine Sicherung zurückspielen. Bitte die Dateien im Ordner nicht von Hand ändern.</p>'],
   faq: ['Häufige Fragen', `<p style="margin-top:0"><b>Ich sehe meine Änderung auf dem anderen PC nicht.</b> – Das Programm schaut alle 10 Sekunden nach. Notfalls F5 drücken.</p><p><b>Speichern hat nicht geklappt.</b> – Ist Laufwerk X: erreichbar? Explorer öffnen und X: einmal anklicken, dann nochmal versuchen.</p>
     <p><b>Ich kann nicht bearbeiten.</b> – Bearbeiten darf die Leitung und wer Rechte hat (oben „🔑 Anmelden“).</p><p><b>Das Programm ist neu – was ist anders?</b> – Oben erscheint dann „Neue Version ist da“. Updates kommen automatisch; Ihre Daten bleiben unverändert.</p>`]
 };
-const HELP_ORDER = ['start', 'hb', 'reads', 'edit', 'release', 'flow', 'import', 'si', 'mass', 'links', 'archiv', 'download', 'people', 'install', 'backup', 'faq'];
+const HELP_ORDER = ['start', 'hb', 'audit', 'reads', 'edit', 'release', 'flow', 'import', 'si', 'mass', 'links', 'archiv', 'download', 'people', 'install', 'backup', 'faq'];
 function renderHilfe(){
   app().innerHTML = `<div class="card"><h2 style="margin-bottom:4px">❓ Anleitung</h2><p class="muted" style="margin-top:0">Klicken Sie auf ein Thema, um es aufzuklappen. Im Programm führt das runde <span class="qhelp" style="cursor:default">?</span> neben einer Überschrift direkt zur passenden Erklärung.</p>
     ${HELP_ORDER.filter(k => HELP[k]).map((k, i) => `<details class="hlp" id="hl_${k}" ${i === 0 ? 'open' : ''}><summary>${esc(HELP[k][0])}</summary><div class="hlpb">${HELP[k][1]}</div></details>`).join('')}</div>
@@ -3417,13 +3447,589 @@ function renderHilfe(){
   .sichk{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px}.sicat{border-bottom:1px solid var(--line);padding:6px 0}.sicat summary{cursor:pointer}
   .ftabs{display:flex;gap:6px;flex-wrap:wrap}.ftabs button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 14px;cursor:pointer;font-family:inherit;font-size:14px;color:var(--navy)}.ftabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}.ftabs .n{opacity:.7;margin-left:3px}
   .card.ms.over{border-left:4px solid var(--red)}.flashy{box-shadow:0 0 0 3px var(--gold)}
-  .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}.tile{background:#fff;border:1px solid var(--line);border-top:4px solid #c9d4cc;border-radius:12px;padding:12px 14px;text-align:left;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;gap:2px;color:var(--text)}
+  .tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}.tile{background:#fff;border:1px solid var(--line);border-top:4px solid #c9d4cc;border-radius:12px;padding:12px 14px;text-align:left;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;gap:2px;color:var(--text)}
   .tile:hover{border-color:var(--gold)}.tile .ic{font-size:20px}.tile .tt{font-size:13px;color:var(--muted);font-weight:600}.tile .big{font-size:24px;font-weight:700;color:var(--navy)}.tile .sub{font-size:12.5px;color:var(--muted)}
   .tile.good{border-top-color:var(--green)}.tile.mid{border-top-color:var(--gold)}.tile.bad{border-top-color:var(--red)}.tile.bad .big{color:var(--red)}
   .tocf{font-size:13px;padding:5px 8px;margin:0 0 8px;width:100%}
   .refline{font-size:14px;color:var(--navy2);margin:-4px 0 10px}.refline b{color:var(--navy)}
   @media (max-width:1100px){.tiles{grid-template-columns:repeat(3,1fr)}} @media (max-width:700px){.tiles{grid-template-columns:1fr 1fr}.sichk{grid-template-columns:1fr}}`;
   const st = document.createElement('style'); st.textContent = ':root{--main:var(--navy);--main-l:#e6f0ea;--acc:var(--gold);--acc-l:#f7efdf;--acc-d:#86672c}' + css + (typeof FLOW_CSS === 'string' ? FLOW_CSS : ''); document.head.appendChild(st);
+})();
+
+/* ============================================================
+   📋 INTERNE AUDITS (seit 2.2)
+   Ablauf: Leitung startet ein Audit (1 Klick) → die Mitarbeiter
+   auditieren sich gegenseitig Kapitel für Kapitel und haken ab →
+   die Leitung prüft nur noch und schließt ab → Unterschriftenliste,
+   Auditbericht und Einzelnachweise drucken.
+   Daten: data.audits, data.auditQ, settings.auditPerYear, settings.auditRoles,
+   people[].pos
+   ============================================================ */
+const POS = { apo: 'Apotheker/in', pta: 'PTA', pka: 'PKA', sonst: 'Sonstige' };
+const POS_SH = { apo: 'Apo', pta: 'PTA', pka: 'PKA', sonst: 'Sonst.' };
+const POS_GRP = { apo: 'Apotheker/in', pta: 'PTA', pka: 'PKA', sonst: 'Mitarbeiter/in', '': 'Mitarbeiter/in' };
+const POS_KEYS = ['apo', 'pta', 'pka', 'sonst'];
+const AUD_KIND = { plan: 'Regelaudit', extra: 'Außerplanmäßiges Audit', nach: 'Nachaudit', neu: 'Audit für neue Mitarbeiter' };
+let audPerson = {};      // Runde → gewählte Person (nur Anzeige)
+let audSub = '';         // '' = Audits, 'fragen' = Auditfragen bearbeiten
+let audQFilter = '';
+let audImp = null;       // eingelesene Auditfragen-Datei (vor dem Übernehmen)
+
+/* ---------- Hilfen ---------- */
+function posOf(p){ return p && POS[p.pos] ? p.pos : ''; }
+function nk(s){ return String(s ?? '').toUpperCase().replace(/\s+/g, ''); }
+function audPerYear(){ return +S().auditPerYear === 2 ? 2 : 1; }
+function audPeriodOf(iso){ const y = +String(iso).slice(0, 4), m = +String(iso).slice(5, 7); return audPerYear() === 2 ? { year: y, half: m <= 6 ? 1 : 2 } : { year: y, half: 0 }; }
+function audPeriodLabel(p){ return p.half ? p.half + '. Halbjahr ' + p.year : String(p.year); }
+function audPeriodEnd(p){ return p.half === 1 ? p.year + '-06-30' : p.year + '-12-31'; }
+function audNextPeriod(p){ return !p.half ? { year: p.year + 1, half: 0 } : p.half === 1 ? { year: p.year, half: 2 } : { year: p.year + 1, half: 1 }; }
+/* Deckt ein Regelaudit den Zeitraum ab? (auch nach einem Wechsel zwischen 1× und 2× jährlich) */
+function audCovers(r, p){
+  if (r.kind !== 'plan' || r.year !== p.year) return false;
+  if (!p.half) return true;
+  if (r.half) return r.half === p.half;
+  return (+String(r.start || '').slice(5, 7) <= 6 ? 1 : 2) === p.half;
+}
+function audById(id){ return data.audits.find(r => r.id === id); }
+function audOpen(){ return data.audits.filter(r => !r.closedAt).sort((a, b) => String(a.start).localeCompare(String(b.start))); }
+function audTitle(r){
+  if (r.kind === 'plan') return 'Internes Audit ' + audPeriodLabel({ year: r.year, half: r.half || 0 });
+  if (r.kind === 'neu') return 'Audit für neue Mitarbeiter' + (r.people.length ? ': ' + r.people.map(x => (personById(x.id) || {}).name || '?').join(', ') : '');
+  return (r.kind === 'nach' ? 'Nachaudit' : 'Außerplanmäßiges Audit') + (r.reason ? ': ' + r.reason : '');
+}
+function audState(){   // 'run' | 'late' | 'ok' | 'due'
+  const p = audPeriodOf(today()), rs = data.audits.filter(r => audCovers(r, p));
+  const o = rs.find(r => !r.closedAt);
+  if (o) return o.due && o.due < today() ? 'late' : 'run';
+  return rs.length ? 'ok' : 'due';
+}
+function audChLabel(r, ch){ const x = !r.closedAt ? byId(ch.id) : null; return x && x.status === 'aktiv' ? docLabel(x) : (ch.no ? ch.no + ' ' : '') + ch.title; }
+function audChNo(r, ch){ const x = !r.closedAt ? byId(ch.id) : null; return x && x.status === 'aktiv' ? (x.no || '') : (ch.no || ''); }
+function audApplies(ch, p){ const pos = posOf(p); return !pos || !Array.isArray(ch.roles) || !ch.roles.length || ch.roles.includes(pos); }
+function audPeople(r){ return r.people.map(x => personById(x.id)).filter(Boolean); }
+function audTick(r, pid, cid){ return ((r.ticks || {})[pid] || {})[cid] || null; }
+function audStats(r){
+  let need = 0, done = 0, abw = 0; const per = {};
+  for (const p of audPeople(r)) {
+    let n = 0, dn = 0;
+    for (const ch of r.chapters) { if (!audApplies(ch, p)) continue; n++; const t = audTick(r, p.id, ch.id); if (t) { dn++; if (t.res === 'abw') abw++; } }
+    per[p.id] = { need: n, done: dn };
+    if (!p.off) { need += n; done += dn; }
+  }
+  return { need, done, abw, per, pct: need ? Math.round(done * 100 / need) : 100 };
+}
+function audQOf(no){ const k = nk(no); if (!k) return []; return data.auditQ.filter(q => { const qk = nk(q.no); return qk === k || qk.startsWith(k + '.'); }); }
+function audCaps(){ return data.docs.filter(x => x.kind === 'kap' && x.status === 'aktiv').sort(sortNo); }
+function audDevs(r){
+  const out = [];
+  for (const p of audPeople(r)) for (const ch of r.chapters) { const t = audTick(r, p.id, ch.id); if (t && t.res === 'abw') out.push({ p, ch, t, m: data.measures.find(m => m.audit === r.id && m.ap === p.id && m.ad === ch.id) }); }
+  return out;
+}
+function pplOptions(exceptId){ return activePeople().filter(p => p.id !== exceptId).map(p => `<option value="${esc(p.name + (p.short ? ' (' + p.short + ')' : ''))}">`).join(''); }
+
+/* ---------- Reiter „📋 Interne Audits“ ---------- */
+function renderReads(){
+  if (audSub === 'fragen' && canEdit()) { app().innerHTML = audQHtml(); return; }
+  audSub = '';
+  app().innerHTML = audHtml() + `<div class="secthd" id="lesebest">✅ Lesebestätigungen</div>` + readsHtml();
+}
+function audHtml(){
+  const R = canRelease(), p = audPeriodOf(today()), st = audState(), open = audOpen();
+  const closed = data.audits.filter(r => r.closedAt).sort((a, b) => b.closedAt - a.closedAt);
+  const stTxt = { run: 'läuft', late: 'läuft – <b style="color:var(--red)">Frist überschritten</b>', ok: '✓ durchgeführt', due: 'noch nicht begonnen – fällig bis ' + fmtDate(audPeriodEnd(p)) }[st];
+  const latestPlan = closed.find(r => r.kind === 'plan');
+  const newcomers = latestPlan && !open.some(r => r.kind === 'plan') ? activePeople().filter(x => !latestPlan.people.some(y => y.id === x.id) && !data.audits.some(o => o.kind === 'neu' && (o.createdAt || 0) >= (latestPlan.createdAt || 0) && o.people.some(y => y.id === x.id))) : [];
+  return `<div class="secthd">📋 Interne Audits</div>
+  <div class="card"><div class="row"><h2 style="margin:0;flex:1">📋 Interne Audits ${helpBtn('audit')}</h2>
+    ${R ? `<button class="btn gold" id="audStart" onclick="audStartDlg('plan')">▶️ ${data.audits.some(r => audCovers(r, p)) ? 'Nächstes Regelaudit starten' : 'Audit ' + esc(audPeriodLabel(p)) + ' starten'}</button>
+      <button class="btn ghost small" onclick="audStartDlg('extra')">➕ Außerplanmäßiges Audit</button><button class="btn ghost small" onclick="audStartDlg('neu')">👤 Audit für neue Mitarbeiter</button>` : ''}
+    ${canEdit() ? `<button class="btn ghost small" id="audQBtn" onclick="audSub='fragen';render();window.scrollTo(0,0)">❓ Auditfragen (${data.auditQ.length})</button>` : ''}</div>
+    <p class="small muted" style="margin-bottom:6px">So einfach geht's: Die Mitarbeiter <b>auditieren sich gegenseitig</b>. Ein Kollege stellt die Fragen zu einem Kapitel, danach wird das Kapitel beim Namen der befragten Person <b>abgehakt</b>. Die Leitung prüft am Ende nur die Übersicht und schließt das Audit ab. Zum Schluss die <b>Unterschriftenliste</b> drucken und unterschreiben lassen.</p>
+    <div class="row small" style="gap:14px"><span>Regelaudit <b>${esc(audPeriodLabel(p))}</b>: ${stTxt}</span>
+      ${R ? `<label class="nw">Rhythmus: <select id="audFreq" data-nokeep="1" onchange="setAudPerYear(this.value)"><option value="1" ${audPerYear() === 1 ? 'selected' : ''}>1× jährlich</option><option value="2" ${audPerYear() === 2 ? 'selected' : ''}>2× jährlich (halbjährlich)</option></select></label>` : `<span class="muted">Rhythmus: ${audPerYear() === 2 ? '2× jährlich' : '1× jährlich'}</span>`}</div>
+    ${!data.auditQ.length && canEdit() ? `<div class="warn">Es sind noch <b>keine Auditfragen</b> hinterlegt. Bitte auf <b>„❓ Auditfragen“</b> klicken und die Datei „Auditfragen“ hochladen.</div>` : ''}
+    ${newcomers.length && R ? `<div class="okbox">👤 Neu seit dem letzten Audit: <b>${newcomers.map(x => esc(x.name)).join(', ')}</b>. <button class="btn small green" onclick="audStartDlg('neu',{people:${esc(JSON.stringify(newcomers.map(x => x.id)))}})">Audit für neue Mitarbeiter anlegen</button></div>` : ''}
+  </div>
+  ${open.length ? open.map(audRunHtml).join('') : `<div class="card"><p class="empty">Zurzeit läuft kein Audit.${R ? ' Zum Starten oben auf „▶️ … starten“ klicken.' : ''}</p></div>`}
+  ${closed.length ? `<div class="card"><details id="audClosed"><summary><b>🗂️ Abgeschlossene Audits (${closed.length})</b></summary>
+    <table class="lst" style="margin-top:8px"><tbody>${closed.map(r => { const s = audStats(r);
+      return `<tr><td><b>${esc(audTitle(r))}</b><div class="small muted">${esc(AUD_KIND[r.kind] || '')} · abgeschlossen am ${fmtTs(r.closedAt)}${r.closedBy ? ' von ' + esc(r.closedBy) : ''}</div></td>
+      <td class="nw small">${s.done} von ${s.need} erledigt${s.abw ? ` · <span class="badge red">${s.abw} Abweichung${s.abw > 1 ? 'en' : ''}</span>` : ' · <span class="badge green">keine Abweichung</span>'}</td>
+      <td class="nw"><button class="btn ghost small" onclick="audPrintDlg(${jsq(r.id)})">🖨️ Drucken</button>${lead() ? `<button class="btn ghost small" onclick="audReopen(${jsq(r.id)})">↩️ Wieder öffnen</button>` : ''}</td></tr>`; }).join('')}</tbody></table></details></div>` : ''}`;
+}
+function audRunHtml(r){
+  const R = canRelease(), s = audStats(r), ppl = audPeople(r).filter(p => !p.off);
+  if (audPerson[r.id] && !ppl.some(p => p.id === audPerson[r.id])) delete audPerson[r.id];
+  const sel = audPerson[r.id] ? personById(audPerson[r.id]) : null;
+  const missing = r.kind === 'plan' ? activePeople().filter(p => !r.people.some(x => x.id === p.id)) : [];
+  const late = r.due && r.due < today();
+  return `<div class="card aud" id="aud_${esc(r.id)}"><div class="row"><div style="flex:1"><h2 style="margin:0">${esc(audTitle(r))}</h2>
+      <div class="small muted">${esc(AUD_KIND[r.kind] || '')} · begonnen am ${fmtDate(r.start)}${r.due ? ' · <span ' + (late ? 'style="color:var(--red);font-weight:700"' : '') + '>fertig bis ' + fmtDate(r.due) + '</span>' : ''} · ${r.chapters.length} Kapitel · ${ppl.length} Mitarbeiter</div></div>
+    <button class="btn ghost small" onclick="audPrintDlg(${jsq(r.id)})">🖨️ Drucken</button>
+    ${R ? `<button class="btn ghost small" onclick="audStartDlg(${jsq(r.kind)},{edit:${jsq(r.id)}})">⚙️ Ändern</button><button class="btn green small" onclick="audCloseDlg(${jsq(r.id)})">✅ Prüfen und abschließen</button>` : ''}
+    ${lead() ? `<button class="btn danger small" title="Audit löschen" onclick="audDel(${jsq(r.id)})">🗑️</button>` : ''}</div>
+    <div class="row" style="margin:10px 0 4px"><div class="bar" style="flex:1"><i style="width:${s.pct}%"></i></div><span class="small nw"><b>${s.done}</b> von ${s.need} Kapitel-Audits erledigt (${s.pct} %)${s.abw ? ` · <span class="badge red">${s.abw} Abweichung${s.abw > 1 ? 'en' : ''}</span>` : ''}</span></div>
+    ${r.reason && r.kind !== 'plan' ? `<p class="small" style="margin:4px 0"><b>Anlass:</b> ${esc(r.reason)}</p>` : ''}
+    ${missing.length && canEdit() ? `<div class="okbox small">👤 Noch nicht in diesem Audit: ${missing.map(p => `<b>${esc(p.name)}</b> <button class="btn small green" onclick="audAddPerson(${jsq(r.id)},${jsq(p.id)})">➕ aufnehmen</button>`).join(' ')}<br><span class="muted">Zum Beispiel neue Mitarbeiter, die mitten im Jahr dazukommen. Sie bekommen dieselben Kapitel und einen eigenen Nachweis (🖨️ Drucken → Einzelnachweis).</span></div>` : ''}
+    <p class="small muted" style="margin:12px 0 6px">Wer wird auditiert? <b>Bitte auf den eigenen Namen klicken:</b></p>
+    <div class="chips">${ppl.map(p => { const x = s.per[p.id] || { need: 0, done: 0 }, full = x.done >= x.need;
+      return `<button class="chip ${sel && sel.id === p.id ? 'sel' : full ? 'ok' : ''}" onclick="audPerson[${jsq(r.id)}]=${jsq(p.id)};render()">${esc(p.name)} <span class="small">${full ? '✓' : x.done + '/' + x.need}</span></button>`; }).join('') || '<span class="muted">Keine Teilnehmer.</span>'}</div>
+    ${sel ? audListHtml(r, sel) : ''}
+    ${R ? audMatrixHtml(r) : ''}
+  </div>`;
+}
+function audListHtml(r, p){
+  const chs = r.chapters.filter(ch => audApplies(ch, p)), rp = r.people.find(x => x.id === p.id) || {};
+  if (!chs.length) return `<p class="empty">Für ${esc(p.name)} sind in diesem Audit keine Kapitel vorgesehen.</p>`;
+  const openN = chs.filter(ch => !audTick(r, p.id, ch.id)).length;
+  return `<div class="audlist" id="audl_${esc(r.id)}">
+    <div class="row" style="margin:14px 0 6px"><h3 style="margin:0;flex:1">Kapitel für ${esc(p.name)}${posOf(p) ? ' <span class="small muted">(' + esc(POS[posOf(p)]) + ')</span>' : ''}${rp.late ? ' <span class="badge draft">nachträglich aufgenommen am ' + fmtTs(rp.added) + '</span>' : ''}</h3>
+      ${openN ? `<label class="chk small nw"><input type="checkbox" data-nokeep="1" onclick="document.querySelectorAll('#audl_${esc(r.id)} .audC').forEach(c=>c.checked=this.checked)"> alle offenen auswählen</label>` : `<span class="badge green">✓ alles auditiert</span>`}</div>
+    ${chs.map(ch => { const t = audTick(r, p.id, ch.id), qs = audQOf(audChNo(r, ch)), did = 'audq_' + r.id + '_' + p.id + '_' + ch.id;
+      return `<div class="audch ${t ? (t.res === 'abw' ? 'abw' : 'ok') : ''}">
+        <div class="audrow">${t ? `<span class="audst">${t.res === 'abw' ? '⚠️' : '✅'}</span>` : `<input type="checkbox" class="audC" data-nokeep="1" value="${esc(ch.id)}" title="auswählen">`}
+          <span class="audt">${esc(audChLabel(r, ch))}</span>
+          <span class="small ${t ? '' : 'muted'} audinfo">${t ? `${t.res === 'abw' ? '<b style="color:var(--red)">Abweichung</b> · ' : ''}${fmtDate(t.date)} · Auditor/in: ${esc(t.by)}` : 'noch offen'}</span>
+          ${t ? `<button class="btn ghost small" title="Haken zurücknehmen" onclick="audUntick(${jsq(r.id)},${jsq(p.id)},${jsq(ch.id)})">↩️</button>` : `<button class="btn green small" onclick="audTickDlg(${jsq(r.id)},${jsq(p.id)},[${jsq(ch.id)}])">✓ Abhaken</button>`}</div>
+        ${t && t.note ? `<div class="small audnote">📝 ${esc(t.note)}</div>` : ''}
+        <details id="${esc(did)}" class="audq"><summary>❓ ${qs.length ? qs.length + ' Frage' + (qs.length > 1 ? 'n' : '') + ' zu diesem Kapitel' : 'keine Fragen hinterlegt – Kapitel gemeinsam durchgehen'}</summary>
+          ${qs.length ? `<ol>${qs.map(q => `<li><b>${esc(q.q)}</b>${q.hint ? `<div class="small muted">Soll: ${esc(q.hint)}</div>` : ''}</li>`).join('')}</ol>` : ''}
+          ${byId(ch.id) && byId(ch.id).status === 'aktiv' ? `<p class="small" style="margin:4px 0 0"><a href="#" onclick="openDoc(${jsq(ch.id)});return false">📘 Kapitel im Handbuch öffnen</a></p>` : ''}</details>
+      </div>`; }).join('')}
+    ${openN ? `<div class="row" style="margin-top:10px"><button class="btn gold" onclick="audTickSel(${jsq(r.id)},${jsq(p.id)})">✓ Ausgewählte Kapitel abhaken</button><span class="small muted">Tipp: Mehrere Kapitel ankreuzen und auf einmal abhaken.</span></div>` : ''}
+  </div>`;
+}
+function audMatrixHtml(r){
+  const ppl = audPeople(r).filter(p => !p.off || Object.keys((r.ticks || {})[p.id] || {}).length), devs = audDevs(r);
+  return `<details class="audmx" id="audmx_${esc(r.id)}"><summary><b>📊 Übersicht für die Leitung</b> <span class="small muted">(wer hat welches Kapitel? Abweichungen)</span></summary>
+    ${r.chapters.length && ppl.length ? `<div class="mx" style="margin-top:8px"><table><thead><tr><th class="dn">Kapitel</th>${ppl.map(p => `<th title="${esc(p.name)}">${esc(p.short || p.name.slice(0, 3))}</th>`).join('')}</tr></thead><tbody>
+      ${r.chapters.map(ch => `<tr><td class="dn" title="${esc(audChLabel(r, ch))}">${esc(audChLabel(r, ch))}</td>${ppl.map(p => { if (!audApplies(ch, p)) return '<td class="n" title="nicht vorgesehen">·</td>'; const t = audTick(r, p.id, ch.id);
+        return t ? `<td class="${t.res === 'abw' ? 'o' : 'y'}" title="${esc(p.name)}: ${fmtDate(t.date)}, Auditor/in ${esc(t.by)}${t.note ? ' – ' + esc(t.note) : ''}">${t.res === 'abw' ? '⚠' : '✓'}</td>` : `<td title="${esc(p.name)}: offen">–</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="small muted">✓ auditiert · ⚠ Abweichung · – noch offen · · für diese Position nicht vorgesehen</p>` : '<p class="empty">Keine Kapitel oder Teilnehmer.</p>'}
+    <h3>⚠️ Abweichungen (${devs.length})</h3>
+    ${devs.length ? `<table class="lst"><tbody>${devs.map(d => `<tr><td><b>${esc(audChLabel(r, d.ch))}</b><div class="small">${esc(d.p.name)} · ${fmtDate(d.t.date)} · Auditor/in ${esc(d.t.by)}</div><div class="small">📝 ${esc(d.t.note || '')}</div></td>
+      <td class="nw">${d.m ? `<a href="#" onclick="msShow(${jsq(d.m.id)});return false">🛠️ ${esc(d.m.title)}</a> <span class="badge ${d.m.status === 'offen' ? 'red' : 'green'}">${esc(MS_ST[d.m.status] || d.m.status)}</span>` : `<button class="btn gold small" onclick="audMs(${jsq(r.id)},${jsq(d.p.id)},${jsq(d.ch.id)})">🛠️ Maßnahme anlegen</button>`}</td></tr>`).join('')}</tbody></table>` : '<p class="small muted">Keine Abweichungen. 👍</p>'}
+  </details>`;
+}
+
+/* ---------- Abhaken ---------- */
+function audTickSel(rid, pid){
+  const ids = [...document.querySelectorAll('#audl_' + rid + ' .audC:checked')].map(c => c.value);
+  if (!ids.length) return alertBox('Nichts ausgewählt', 'Bitte zuerst bei den Kapiteln links das Kästchen anklicken – oder direkt beim Kapitel auf „✓ Abhaken“.');
+  audTickDlg(rid, pid, ids);
+}
+function audTickDlg(rid, pid, ids){
+  const r = audById(rid), p = personById(pid); if (!r || !p || r.closedAt) return;
+  const chs = r.chapters.filter(ch => ids.includes(ch.id));
+  const last = lsGet('audBy') || '';
+  dialog('✓ Als auditiert abhaken', `<p style="margin-top:0">Auditierte Person: <b>${esc(p.name)}</b><br>${chs.length === 1 ? 'Kapitel' : chs.length + ' Kapitel'}: ${chs.map(ch => esc(audChLabel(r, ch))).join(' · ')}</p>
+    <div class="grid g2"><div><label>Auditor/in (wer hat die Fragen gestellt?) *</label><input id="atBy" list="atPpl" maxlength="80" value="${esc(last && last.indexOf(p.name) < 0 ? last : '')}" placeholder="Name oder Kürzel"><datalist id="atPpl">${pplOptions(p.id)}</datalist></div>
+      <div><label>Datum</label><input id="atD" type="date" value="${today()}" max="${today()}"></div></div>
+    <label style="margin-top:12px">Ergebnis</label>
+    <label class="chk"><input type="radio" name="atR" value="ok" checked> <span>✅ <b>In Ordnung</b> – Inhalte bekannt und werden so umgesetzt</span></label>
+    <label class="chk"><input type="radio" name="atR" value="abw"> <span>⚠️ <b>Abweichung</b> – etwas wird anders gemacht, ist unklar oder fehlt</span></label>
+    <label style="margin-top:10px">Bemerkung <span class="small muted">(bei Abweichung bitte kurz beschreiben)</span></label><textarea id="atN" rows="2" maxlength="600"></textarea>
+    <p class="small muted" style="margin-bottom:0">🔒 Bitte keine Patientennamen oder Gesundheitsdaten eintragen.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['✓ Abhaken', 'green', () => {
+      const by = document.getElementById('atBy').value.trim(), date = document.getElementById('atD').value || today(), res = document.querySelector('input[name="atR"]:checked').value, note = document.getElementById('atN').value.trim();
+      if (!by) return document.getElementById('atBy').focus();
+      const low = by.toLowerCase();
+      if (low === p.name.toLowerCase() || (p.short && (low === p.short.toLowerCase() || low === (p.name + ' (' + p.short + ')').toLowerCase()))) return alertBox('Bitte einen Kollegen eintragen', 'Beim Audit stellt ein <b>Kollege</b> die Fragen – man auditiert sich nicht selbst. Bitte tragen Sie als Auditor/in die Person ein, die Sie befragt hat.');
+      if (res === 'abw' && !note) { document.getElementById('atN').focus(); return flash('Bitte die Abweichung kurz beschreiben'); }
+      if (date > today()) return flash('Das Datum darf nicht in der Zukunft liegen');
+      lsSet('audBy', by); closeDlg();
+      mutate(d => {
+        const x = d.audits.find(y => y.id === rid); if (!x || x.closedAt) return false;
+        x.ticks ||= {}; x.ticks[pid] ||= {};
+        let n = 0; for (const id of ids) if (x.chapters.some(c => c.id === id)) { x.ticks[pid][id] = { at: Date.now(), date, by: by.slice(0, 80), res, ...(note ? { note: note.slice(0, 600) } : {}), pc: PC }; n++; }
+        if (!n) return false;
+        logAdd(d, audTitle(x) + ': ' + p.name + ' – ' + n + ' Kapitel auditiert' + (res === 'abw' ? ' (Abweichung)' : '') + ', Auditor/in ' + by);
+      }).then(() => { if (lastSaveOk) flash(res === 'abw' ? '✓ Gespeichert – die Leitung sieht die Abweichung' : '✓ Abgehakt'); });
+    }]], true);
+  setTimeout(() => { const el = document.getElementById('atBy'); if (el && !el.value) el.focus(); }, 50);
+}
+function audUntick(rid, pid, cid){
+  const r = audById(rid), p = personById(pid); if (!r || !p || r.closedAt) return;
+  const ch = r.chapters.find(c => c.id === cid); if (!ch) return;
+  dialog('↩️ Haken zurücknehmen?', `<p style="margin-top:0">Bei <b>${esc(p.name)}</b> wird „${esc(audChLabel(r, ch))}“ wieder auf „offen“ gesetzt.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['↩️ Zurücknehmen', 'danger', () => { closeDlg();
+      mutate(d => { const x = d.audits.find(y => y.id === rid); if (!x || x.closedAt || !x.ticks || !x.ticks[pid] || !x.ticks[pid][cid]) return false; delete x.ticks[pid][cid]; logAdd(d, audTitle(x) + ': Haken zurückgenommen – ' + p.name + ', ' + (ch.no || ch.title)); });
+    }]]);
+}
+function audAddPerson(rid, pid){
+  const p = personById(pid); if (!p || !canEdit()) return;
+  mutate(d => { const x = d.audits.find(y => y.id === rid); if (!x || x.closedAt || x.people.some(y => y.id === pid)) return false; x.people.push({ id: pid, added: Date.now(), late: true }); logAdd(d, audTitle(x) + ': ' + p.name + ' nachträglich aufgenommen'); })
+    .then(() => { if (lastSaveOk) { audPerson[rid] = pid; render(); flash('✓ ' + p.name + ' ist jetzt im Audit'); } });
+}
+function audMs(rid, pid, cid){
+  const r = audById(rid), p = personById(pid); if (!r || !p) return;
+  const ch = r.chapters.find(c => c.id === cid), t = audTick(r, pid, cid); if (!ch || !t) return;
+  msDlg(null, { src: 'audit', audit: rid, ap: pid, ad: cid, why: 'Internes Audit (' + audTitle(r) + '), Kapitel ' + audChLabel(r, ch) + ': ' + (t.note || 'Abweichung') });
+}
+function setAudPerYear(v){ mutate(d => { if (+v === 2) d.settings.auditPerYear = 2; else delete d.settings.auditPerYear; logAdd(d, 'Interne Audits: ' + (+v === 2 ? '2× jährlich' : '1× jährlich')); }).then(() => flash('✓ Gespeichert')); }
+
+/* ---------- Audit starten / ändern ---------- */
+function audStartDlg(kind, opt){
+  if (!canRelease()) return;
+  opt = opt || {};
+  const ed = opt.edit ? audById(opt.edit) : null; if (opt.edit && (!ed || ed.closedAt)) return;
+  if (ed) kind = ed.kind;
+  const caps = audCaps();
+  if (!caps.length) return alertBox('Noch keine Kapitel', 'Im Handbuch gibt es noch keine Kapitel. Bitte zuerst das QM-Handbuch einlesen.');
+  if (!activePeople().length) return alertBox('Noch keine Mitarbeiter', 'Bitte zuerst unter ⚙️ Einstellungen → Mitarbeiter die Mitarbeiter eintragen.');
+  const AR = S().auditRoles || {};
+  const base = kind === 'neu' ? (opt.base ? audById(opt.base) : [...data.audits].filter(r => r.kind === 'plan').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0]) : null;
+  // Kapitel vorbelegen
+  const pre = {};
+  for (const c of caps) {
+    let inc, roles;
+    if (ed) { const e = ed.chapters.find(x => x.id === c.id); inc = !!e; roles = e ? e.roles : null; }
+    else if (kind === 'plan') { const a = AR[nk(c.no) || c.id]; inc = !(Array.isArray(a) && !a.length); roles = Array.isArray(a) && a.length ? a : null; }
+    else if (kind === 'neu' && base) { const e = base.chapters.find(x => x.id === c.id); inc = !!e; roles = e ? e.roles : null; }
+    else if (kind === 'neu') { const a = AR[nk(c.no) || c.id]; inc = !(Array.isArray(a) && !a.length); roles = Array.isArray(a) && a.length ? a : null; }
+    else inc = (opt.chapters || []).includes(c.id);
+    pre[c.id] = { inc, roles: roles && roles.length ? roles : POS_KEYS };
+  }
+  // Zeitraum für Regelaudits
+  let periods = [];
+  if (kind === 'plan' && !ed) { let p = audPeriodOf(today()); for (let i = 0; i < 6 && periods.length < 2; i++) { if (!data.audits.some(r => audCovers(r, p))) periods.push(p); p = audNextPeriod(p); } }
+  if (kind === 'plan' && !ed && !periods.length) return alertBox('Schon geplant', 'Für die nächsten Zeiträume gibt es bereits Regelaudits.');
+  const prePpl = ed ? ed.people.map(x => x.id) : opt.people || (kind === 'neu' ? [] : activePeople().map(p => p.id));
+  const dueDef = ed ? ed.due : kind === 'plan' ? audPeriodEnd(periods[0]) : addMonths(today(), 1);
+  const title = ed ? '⚙️ Audit ändern' : kind === 'plan' ? '▶️ Regelaudit starten' : kind === 'neu' ? '👤 Audit für neue Mitarbeiter' : '➕ Außerplanmäßiges Audit';
+  dialog(title, `${kind === 'plan' && !ed ? `<p style="margin-top:0">Die Kapitel und Positionen sind wie beim letzten Mal vorausgewählt. Sie müssen normalerweise <b>nichts ändern</b> – einfach unten auf „Audit starten“ klicken.</p>` : ''}
+    ${kind === 'neu' && !ed ? `<p style="margin-top:0">Für Mitarbeiter, die nach dem Regelaudit neu dazugekommen sind. Sie bekommen dieselben Kapitel wie beim letzten Regelaudit und einen eigenen Nachweis.</p>` : ''}
+    ${kind === 'extra' && !ed ? `<p style="margin-top:0">Zum Beispiel nach einem Fehler, einer Beschwerde, einer Gesetzesänderung oder zur Kontrolle, ob eine Maßnahme gewirkt hat (Nachaudit). Wählen Sie nur die <b>betroffenen Kapitel</b>.</p>` : ''}
+    <div class="grid g2">
+      ${kind === 'plan' ? (ed ? `<div><label>Zeitraum</label><input value="${esc(audPeriodLabel({ year: ed.year, half: ed.half || 0 }))}" disabled></div>` : `<div><label>Zeitraum</label><select id="asPer" onchange="const o=this.selectedOptions[0];document.getElementById('asDue').value=o.dataset.end">${periods.map((p, i) => `<option value="${p.year}|${p.half}" data-end="${audPeriodEnd(p)}" ${i === 0 ? 'selected' : ''}>${esc(audPeriodLabel(p))}</option>`).join('')}</select></div>`)
+        : (kind === 'extra' || kind === 'nach') ? `<div><label>Art</label><select id="asKind"><option value="extra" ${kind === 'extra' ? 'selected' : ''}>Außerplanmäßiges Audit</option><option value="nach" ${kind === 'nach' ? 'selected' : ''}>Nachaudit (Wirksamkeit einer Maßnahme prüfen)</option></select></div>` : '<div></div>'}
+      <div><label>Fertig bis</label><input id="asDue" type="date" value="${esc(dueDef || '')}"></div></div>
+    ${kind !== 'plan' ? `<label style="margin-top:10px">Anlass ${kind === 'neu' ? '' : '*'}</label><input id="asWhy" maxlength="200" value="${esc(ed ? ed.reason || '' : kind === 'neu' ? 'Einarbeitung neuer Mitarbeiter' : opt.reason || '')}" placeholder="${kind === 'neu' ? '' : 'z. B. Verwechslung bei der Abgabe am 12.03.'}">` : ''}
+    <h3 style="margin:14px 0 4px">Kapitel <span class="small muted">– und welche Positionen dazu befragt werden</span></h3>
+    <div class="row small" style="margin-bottom:4px"><a href="#" onclick="document.querySelectorAll('.asC').forEach(c=>c.checked=true);return false">alle</a><a href="#" onclick="document.querySelectorAll('.asC').forEach(c=>c.checked=false);return false">keine</a></div>
+    <div class="asbox"><table class="lst astab"><thead><tr><th></th><th>Kapitel</th>${POS_KEYS.map(k => `<th class="c" title="${esc(POS[k])}">${esc(POS_SH[k])}</th>`).join('')}</tr></thead><tbody>
+      ${caps.map(c => `<tr><td><input type="checkbox" class="asC" value="${esc(c.id)}" ${pre[c.id].inc ? 'checked' : ''}></td><td>${esc(docLabel(c))}${!c.v ? ' <span class="badge draft">noch nicht freigegeben</span>' : ''}</td>
+        ${POS_KEYS.map(k => `<td class="c"><input type="checkbox" class="asR" data-c="${esc(c.id)}" value="${k}" ${pre[c.id].roles.includes(k) ? 'checked' : ''} title="${esc(POS[k])}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="small muted" style="margin:4px 0 0">Apo = Apotheker/in, PTA, PKA, Sonst. = Sonstige. Mitarbeiter ohne eingetragene Position bekommen alle angekreuzten Kapitel. Die Position stellen Sie unter ⚙️ Einstellungen → Mitarbeiter ein.</p>
+    <h3 style="margin:14px 0 4px">Teilnehmer</h3>
+    <div class="row small" style="margin-bottom:4px"><a href="#" onclick="document.querySelectorAll('.asP').forEach(c=>c.checked=true);return false">alle</a><a href="#" onclick="document.querySelectorAll('.asP').forEach(c=>c.checked=false);return false">keine</a></div>
+    <div class="sichk">${activePeople().map(p => `<label class="chk small"><input type="checkbox" class="asP" value="${esc(p.id)}" ${prePpl.includes(p.id) ? 'checked' : ''}> <span>${esc(p.name)}${posOf(p) ? ' <span class="muted">(' + esc(POS[posOf(p)]) + ')</span>' : ''}</span></label>`).join('')}</div>`,
+    [['Abbrechen', 'ghost', closeDlg], [ed ? '💾 Speichern' : '▶️ Audit starten', 'gold', () => {
+      const chs = caps.filter(c => document.querySelector('.asC[value="' + c.id + '"]').checked).map(c => {
+        const roles = [...document.querySelectorAll('.asR[data-c="' + c.id + '"]:checked')].map(x => x.value);
+        return { id: c.id, no: c.no || '', title: c.title, roles: roles.length === POS_KEYS.length ? [] : roles };
+      });
+      const ppl = [...document.querySelectorAll('.asP:checked')].map(x => x.value);
+      if (!chs.length) return alertBox('Bitte Kapitel wählen', 'Bitte mindestens ein Kapitel ankreuzen.');
+      if (chs.some(c => !c.roles.length && [...document.querySelectorAll('.asR[data-c="' + c.id + '"]:checked')].length === 0)) return alertBox('Bitte Positionen prüfen', 'Bei einem angekreuzten Kapitel ist keine Position ausgewählt. Bitte mindestens eine Position ankreuzen (oder das Kapitel abwählen).');
+      if (!ppl.length) return alertBox('Bitte Teilnehmer wählen', 'Bitte mindestens einen Mitarbeiter ankreuzen.');
+      const due = document.getElementById('asDue').value, whyEl = document.getElementById('asWhy'), why = whyEl ? whyEl.value.trim() : '';
+      const k2 = document.getElementById('asKind') ? document.getElementById('asKind').value : kind;
+      if ((k2 === 'extra' || k2 === 'nach') && !why) return whyEl.focus();
+      let per = null;
+      if (kind === 'plan' && !ed) { const [y, h] = document.getElementById('asPer').value.split('|').map(Number); per = { year: y, half: h }; }
+      // Positionen je Kapitel für das nächste Regelaudit merken
+      const roleMap = {}; if (k2 === 'plan' || k2 === 'neu') for (const c of caps) { const e = chs.find(x => x.id === c.id); roleMap[nk(c.no) || c.id] = e ? (e.roles.length ? e.roles : null) : []; }
+      closeDlg();
+      const now = Date.now(); let newId = '';
+      mutate(d => {
+        if ((k2 === 'plan' || k2 === 'neu') && Object.keys(roleMap).length) { const m = d.settings.auditRoles && typeof d.settings.auditRoles === 'object' ? d.settings.auditRoles : {}; for (const [k, v] of Object.entries(roleMap)) { if (v === null) delete m[k]; else m[k] = v; } d.settings.auditRoles = m; }
+        if (ed) {
+          const x = d.audits.find(y => y.id === ed.id); if (!x || x.closedAt) return false;
+          x.chapters = chs; x.due = due; if (x.kind !== 'plan') { x.kind = k2; x.reason = why; }
+          const old = new Set(x.people.map(y => y.id));
+          x.people = [...x.people.filter(y => ppl.includes(y.id)), ...ppl.filter(id => !old.has(id)).map(id => ({ id, added: now, late: true }))];
+          logAdd(d, 'Audit geändert: ' + audTitle(x)); return;
+        }
+        if (per && d.audits.some(r => audCovers(r, per))) return false;
+        newId = uid('a');
+        const x = { id: newId, kind: k2, ...(per ? { year: per.year, half: per.half } : {}), start: today(), due, ...(why ? { reason: why } : {}), chapters: chs, people: ppl.map(id => ({ id, added: now })), ticks: {}, createdAt: now, createdBy: whoAmI() };
+        d.audits.push(x); logAdd(d, 'Audit gestartet: ' + audTitle(x) + ' (' + chs.length + ' Kapitel, ' + ppl.length + ' Mitarbeiter)');
+      }).then(() => { if (lastSaveOk) { flash(ed ? '✓ Gespeichert' : '✓ Audit gestartet – die Mitarbeiter können jetzt abhaken'); if (newId) setTimeout(() => document.getElementById('aud_' + newId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100); } });
+    }]], true);
+}
+
+/* ---------- Abschließen / Wieder öffnen / Löschen ---------- */
+function audCloseDlg(rid){
+  const r = audById(rid); if (!r || r.closedAt || !canRelease()) return;
+  const s = audStats(r), devs = audDevs(r), noMs = devs.filter(d => !d.m);
+  const miss = audPeople(r).filter(p => !p.off).map(p => [p, (s.per[p.id] || { need: 0, done: 0 })]).filter(([, x]) => x.done < x.need);
+  const def = (s.abw ? 'Audit durchgeführt. ' + s.abw + (s.abw > 1 ? ' Abweichungen' : ' Abweichung') + ' festgestellt; Korrektur- und Vorbeugemaßnahmen siehe Maßnahmenliste.' : 'Audit durchgeführt. Keine Abweichungen festgestellt.') + (miss.length ? ' Nicht alle Kapitel wurden auditiert (siehe Bericht).' : '');
+  dialog('✅ Audit prüfen und abschließen', `<p style="margin-top:0"><b>${esc(audTitle(r))}</b><br>${s.done} von ${s.need} Kapitel-Audits erledigt (${s.pct} %) · ${s.abw} Abweichung${s.abw === 1 ? '' : 'en'}</p>
+    ${miss.length ? `<div class="warn"><b>Noch nicht vollständig:</b> ${miss.map(([p, x]) => esc(p.name) + ' (' + (x.need - x.done) + ' offen)').join(', ')}.<br>Sie können trotzdem abschließen – die offenen Kapitel stehen dann im Bericht als „nicht auditiert“.</div>` : '<div class="okbox">✓ Alle Kapitel wurden auditiert.</div>'}
+    ${noMs.length ? `<div class="warn">⚠️ ${noMs.length} Abweichung${noMs.length > 1 ? 'en haben' : ' hat'} noch <b>keine Maßnahme</b>. Tipp: Abbrechen → „📊 Übersicht für die Leitung“ → „🛠️ Maßnahme anlegen“.</div>` : ''}
+    <div class="grid g2"><div><label>Geprüft und abgeschlossen von *</label><input id="acBy" value="${esc(relByDefault())}" maxlength="80"></div><div></div></div>
+    <label style="margin-top:10px">Ergebnis / Bewertung (steht im Auditbericht)</label><textarea id="acS" rows="3" maxlength="2000">${esc(def)}</textarea>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="acOk"> <span>Ich habe die Ergebnisse geprüft.</span></label>`,
+    [['Abbrechen', 'ghost', closeDlg], ['✅ Abschließen', 'green', () => {
+      const by = document.getElementById('acBy').value.trim(), sum = document.getElementById('acS').value.trim();
+      if (!by) return document.getElementById('acBy').focus();
+      if (!document.getElementById('acOk').checked) return flash('Bitte bestätigen: „Ich habe die Ergebnisse geprüft.“');
+      lsSet('lastBy', by); closeDlg();
+      mutate(d => {
+        const x = d.audits.find(y => y.id === rid); if (!x || x.closedAt) return false;
+        x.chapters.forEach(c => { const doc = d.docs.find(y => y.id === c.id); if (doc && doc.status === 'aktiv') { c.no = doc.no || ''; c.title = doc.title; } });
+        Object.assign(x, { closedAt: Date.now(), closedBy: by, summary: sum, complete: !miss.length });
+        logAdd(d, 'Audit abgeschlossen: ' + audTitle(x));
+      }).then(() => { if (lastSaveOk) { flash('✓ Audit abgeschlossen'); setTimeout(() => audPrintDlg(rid, true), 300); } });
+    }]], true);
+}
+function audReopen(rid){
+  const r = audById(rid); if (!r || !lead()) return;
+  dialog('↩️ Audit wieder öffnen?', `<p style="margin-top:0">„${esc(audTitle(r))}“ wird wieder geöffnet, damit noch Kapitel abgehakt oder Haken korrigiert werden können. Danach bitte erneut abschließen.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['↩️ Wieder öffnen', 'gold', () => { closeDlg(); mutate(d => { const x = d.audits.find(y => y.id === rid); if (!x) return false; delete x.closedAt; delete x.closedBy; delete x.complete; logAdd(d, 'Audit wieder geöffnet: ' + audTitle(x)); }); }]]);
+}
+function audDel(rid){
+  const r = audById(rid); if (!r || !lead()) return;
+  const n = Object.values(r.ticks || {}).reduce((a, t) => a + Object.keys(t).length, 0);
+  dialog('🗑️ Audit löschen?', `<p style="margin-top:0">„${esc(audTitle(r))}“ wird <b>endgültig gelöscht</b>${n ? ' – mit <b>' + n + ' Haken</b> der Mitarbeiter' : ''}. Nur für versehentlich angelegte Audits!</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['🗑️ Löschen', 'danger', () => { closeDlg(); mutate(d => { const b = d.audits.length; d.audits = d.audits.filter(x => x.id !== rid); if (d.audits.length === b) return false; logAdd(d, 'Audit gelöscht: ' + audTitle(r)); }); }]]);
+}
+
+/* ---------- Drucken ---------- */
+function audPrintDlg(rid, after){
+  const r = audById(rid); if (!r) return;
+  const ppl = audPeople(r).filter(p => !p.off || Object.keys((r.ticks || {})[p.id] || {}).length);
+  dialog('🖨️ Audit drucken', `${after ? '<div class="okbox" style="margin-top:0">✓ Das Audit ist abgeschlossen. Bitte jetzt die <b>Unterschriftenliste</b> und den <b>Auditbericht</b> drucken und in den Auditordner legen.</div>' : `<p style="margin-top:0"><b>${esc(audTitle(r))}</b></p>`}
+    <div class="audpr">
+      <button class="btn gold" id="apSig" onclick="closeDlg();audPrint(${jsq(rid)},'sig')">📝 Unterschriftenliste<small>Jeder Mitarbeiter unterschreibt, dass er auditiert wurde</small></button>
+      <button class="btn ghost" id="apRep" onclick="closeDlg();audPrint(${jsq(rid)},'rep')">📄 Auditbericht<small>Übersicht, Abweichungen, Maßnahmen, Bewertung</small></button>
+      <button class="btn ghost" id="apChk" onclick="closeDlg();audPrint(${jsq(rid)},'chk')">❓ Fragen-Checkliste<small>zum Ausfüllen auf Papier</small></button>
+    </div>
+    <h3 style="margin:14px 0 4px">👤 Einzelnachweis</h3><p class="small muted" style="margin:0 0 6px">Ein Blatt je Mitarbeiter mit allen Kapiteln und Unterschriftsfeldern – z. B. für neue Mitarbeiter.</p>
+    <div class="row"><select id="apPer" style="flex:1"><option value="">Alle Mitarbeiter (je eine Seite)</option>${ppl.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="btn ghost" id="apOne" onclick="const v=document.getElementById('apPer').value;closeDlg();audPrint(${jsq(rid)},'one',v)">🖨️ Einzelnachweis</button></div>`,
+    [['Schließen', 'ghost', closeDlg]]);
+}
+const AUD_PCSS = `<style>
+  @page land{size:A4 landscape;margin:14mm 14mm 18mm 14mm}
+  .land{page:land}
+  .body table.au{width:100%;font-size:9.5pt} .body table.au td,.body table.au th{padding:3px 6px}
+  .body table.sig td.s{height:13mm;width:30%} .body table.sig td{vertical-align:middle}
+  .body table.amx{font-size:8.5pt} .body table.amx th,.body table.amx td{text-align:center;padding:2px 3px} .body table.amx td.l,.body table.amx th.l{text-align:left}
+  .body table.amx td.y{color:#166534;font-weight:700} .body table.amx td.o{color:#b91c1c;font-weight:700;background:#fdecea} .body table.amx td.n{color:#aaa}
+  .sigrow{display:flex;gap:16mm;margin-top:16mm;break-inside:avoid} .sigrow div{flex:1;border-top:1px solid #333;padding-top:2mm;font-size:9pt;color:#444}
+  .stmt{border:1.5px solid #b8975a;background:#faf6ee;padding:6px 10px;margin:8px 0 10px;font-size:10.5pt}
+  .chkbox{display:inline-block;width:4mm;height:4mm;border:1px solid #333}
+  .body .note{height:9mm}
+</style>`;
+function audMeta(r){
+  return [['Apotheke', apoName()], ['Audit', audTitle(r)], ['Art', AUD_KIND[r.kind] || ''], ...(r.reason && r.kind !== 'plan' ? [['Anlass', r.reason]] : []),
+    ['Begonnen', fmtDate(r.start) + (r.createdBy ? ' von ' + r.createdBy : '')], ['Fertig bis', fmtDate(r.due)],
+    ['Status', r.closedAt ? 'abgeschlossen am ' + fmtTs(r.closedAt) + (r.closedBy ? ' von ' + r.closedBy : '') : 'läuft (Stand ' + fmtTsT(Date.now()) + ')']];
+}
+function metaTable(rows){ return `<table class="meta">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`; }
+function audPrint(rid, what, pid){
+  const r = audById(rid); if (!r) return;
+  const s = audStats(r), ppl = audPeople(r).filter(p => !p.off || Object.keys((r.ticks || {})[p.id] || {}).length);
+  const fn = { sig: 'Unterschriftenliste', rep: 'Auditbericht', chk: 'Audit-Checkliste', one: 'Audit-Nachweis' }[what];
+  let html = '';
+  if (what === 'sig') {
+    html = `<section class="doc first land"><h1 class="dt">Unterschriftenliste internes Audit</h1>${metaTable(audMeta(r))}
+      <div class="stmt">Mit meiner Unterschrift bestätige ich, dass ich zu den aufgeführten Kapiteln des QM-Handbuchs <b>auditiert</b> wurde (Selbstinspektion nach § 2a ApBetrO).</div>
+      <div class="body"><table class="au sig"><thead><tr><th>Nr.</th><th>Name</th><th>Position</th><th>Auditierte Kapitel</th><th>Datum</th><th>Unterschrift</th></tr></thead><tbody>
+      ${ppl.map((p, i) => { const chs = r.chapters.filter(ch => audApplies(ch, p)), dn = chs.filter(ch => audTick(r, p.id, ch.id)), op = chs.filter(ch => !audTick(r, p.id, ch.id)), rp = r.people.find(x => x.id === p.id) || {};
+        const last = dn.map(ch => audTick(r, p.id, ch.id).date).sort().pop();
+        return `<tr><td>${i + 1}</td><td><b>${esc(p.name)}</b>${p.short ? ' (' + esc(p.short) + ')' : ''}${rp.late ? '<br><span style="font-size:8pt">nachträglich aufgenommen am ' + fmtTs(rp.added) + '</span>' : ''}${p.off ? '<br><span style="font-size:8pt">ausgeschieden</span>' : ''}</td><td>${esc(POS[posOf(p)] || '')}</td>
+          <td style="font-size:8.5pt">${dn.length} von ${chs.length}: ${esc(dn.map(ch => audChNo(r, ch) || ch.title).join(', ')) || '–'}${op.length ? '<br><b>offen:</b> ' + esc(op.map(ch => audChNo(r, ch) || ch.title).join(', ')) : ''}</td><td class="nw">${last ? fmtDate(last) : ''}</td><td class="s"></td></tr>`; }).join('')}</tbody></table>
+      <div class="sigrow"><div>Datum</div><div>Unterschrift Apothekenleitung</div><div>Unterschrift QM-Beauftragte/r</div></div></div></section>`;
+  } else if (what === 'rep') {
+    const devs = audDevs(r), auds = [...new Set(Object.values(r.ticks || {}).flatMap(t => Object.values(t).map(x => x.by)))].sort();
+    const miss = []; for (const p of ppl) for (const ch of r.chapters) if (audApplies(ch, p) && !audTick(r, p.id, ch.id) && !p.off) miss.push([p, ch]);
+    html = `<section class="doc first land"><h1 class="dt">Auditbericht – internes Audit</h1>${metaTable([...audMeta(r), ['Teilnehmer', ppl.length + ' Mitarbeiter'], ['Auditoren', auds.join(', ') || '–'], ['Ergebnis', s.done + ' von ' + s.need + ' Kapitel-Audits erledigt (' + s.pct + ' %), ' + s.abw + (s.abw === 1 ? ' Abweichung' : ' Abweichungen')]])}
+      <div class="body"><h2>Bewertung</h2><p>${esc(r.summary || (r.closedAt ? '' : 'Das Audit läuft noch.')) || '–'}</p>
+      <h2>Übersicht</h2><table class="amx"><thead><tr><th class="l">Kapitel</th>${ppl.map(p => `<th>${esc(p.short || p.name.slice(0, 3))}</th>`).join('')}</tr></thead><tbody>
+      ${r.chapters.map(ch => `<tr><td class="l">${esc(audChLabel(r, ch))}</td>${ppl.map(p => { if (!audApplies(ch, p)) return '<td class="n">·</td>'; const t = audTick(r, p.id, ch.id); return t ? `<td class="${t.res === 'abw' ? 'o' : 'y'}">${t.res === 'abw' ? '⚠' : '✓'}</td>` : '<td>–</td>'; }).join('')}</tr>`).join('')}</tbody></table>
+      <p style="font-size:8.5pt">✓ auditiert · ⚠ Abweichung · – nicht auditiert · · für diese Position nicht vorgesehen. Kürzel: ${ppl.map(p => esc((p.short || p.name.slice(0, 3)) + ' = ' + p.name)).join('; ')}</p>
+      <h2>Abweichungen und Maßnahmen</h2>${devs.length ? `<table class="au"><thead><tr><th>Kapitel</th><th>Mitarbeiter</th><th>Feststellung</th><th>Auditor/in, Datum</th><th>Maßnahme</th></tr></thead><tbody>${devs.map(d => `<tr><td>${esc(audChLabel(r, d.ch))}</td><td>${esc(d.p.name)}</td><td>${esc(d.t.note || '')}</td><td>${esc(d.t.by)}, ${fmtDate(d.t.date)}</td><td>${d.m ? esc(d.m.title) + '<br><span style="font-size:8.5pt">' + esc(MS_ST[d.m.status] || '') + (d.m.due ? ', Frist ' + fmtDate(d.m.due) : '') + (d.m.who ? ', ' + esc(d.m.who) : '') + '</span>' : '<i>noch keine</i>'}</td></tr>`).join('')}</tbody></table>` : '<p>Keine Abweichungen festgestellt.</p>'}
+      ${miss.length ? `<h2>Nicht auditiert</h2><p>${miss.map(([p, ch]) => esc(p.name + ': ' + (audChNo(r, ch) || ch.title))).join(' · ')}</p>` : ''}
+      <div class="sigrow"><div>Datum</div><div>Unterschrift Apothekenleitung</div><div>Unterschrift QM-Beauftragte/r</div></div></div></section>`;
+  } else if (what === 'one') {
+    const list = pid ? ppl.filter(p => p.id === pid) : ppl;
+    if (!list.length) return alertBox('Keine Teilnehmer', 'In diesem Audit sind keine Mitarbeiter.');
+    html = list.map((p, i) => { const rp = r.people.find(x => x.id === p.id) || {}, chs = r.chapters.filter(ch => audApplies(ch, p));
+      return `<section class="doc ${i === 0 ? 'first' : ''}"><h1 class="dt">Audit-Nachweis: ${esc(p.name)}</h1>${metaTable([['Mitarbeiter/in', p.name + (p.short ? ' (' + p.short + ')' : '')], ['Position', POS[posOf(p)] || '–'], ['Apotheke', apoName()], ['Audit', audTitle(r)], ...(rp.late ? [['Hinweis', 'Nachträglich in das Audit aufgenommen am ' + fmtTs(rp.added) + ' (z. B. neu eingestellt)']] : []), ['Stand', fmtTsT(Date.now())]])}
+        <div class="body"><table class="au"><thead><tr><th>Kapitel</th><th>Datum</th><th>Auditor/in</th><th>Ergebnis</th><th>Bemerkung</th></tr></thead><tbody>
+        ${chs.map(ch => { const t = audTick(r, p.id, ch.id); return `<tr><td>${esc(audChLabel(r, ch))}</td><td class="nw">${t ? fmtDate(t.date) : ''}</td><td>${t ? esc(t.by) : ''}</td><td>${t ? (t.res === 'abw' ? '⚠ Abweichung' : '✓ in Ordnung') : 'offen'}</td><td>${t && t.note ? esc(t.note) : ''}</td></tr>`; }).join('')}</tbody></table>
+        <div class="stmt">Ich bestätige, dass ich zu den oben aufgeführten Kapiteln des QM-Handbuchs auditiert wurde.</div>
+        <div class="sigrow"><div>Datum, Unterschrift ${esc(p.name)}</div><div>Unterschrift Auditor/in</div><div>Unterschrift Apothekenleitung / QMB</div></div></div></section>`; }).join('');
+  } else if (what === 'chk') {
+    html = audChecklistHtml(r.chapters.map(ch => ({ id: ch.id, label: audChLabel(r, ch), no: audChNo(r, ch) })), audTitle(r));
+  }
+  const nm = fn + ' ' + audTitle(r) + (what === 'one' && pid ? ' ' + (personById(pid) || {}).name : '');
+  pdfHint(() => doPrint(fileSafe(nm), AUD_PCSS + html));
+}
+function audChecklistHtml(chs, title){
+  return `<section class="doc first"><h1 class="dt">Audit-Checkliste${title ? ': ' + esc(title) : ''}</h1>
+    <table class="meta"><tr><td>Apotheke</td><td>${esc(apoName())}</td></tr><tr><td>Auditierte Person</td><td>&nbsp;</td></tr><tr><td>Auditor/in</td><td>&nbsp;</td></tr><tr><td>Datum</td><td>&nbsp;</td></tr></table>
+    <div class="body">${chs.map(c => { const qs = audQOf(c.no);
+      return `<h2>${esc(c.label)}</h2>${qs.length ? `<table class="au"><thead><tr><th style="width:5%">Nr.</th><th style="width:38%">Frage</th><th style="width:37%">Soll-Antwort / Hinweis</th><th style="width:5%">✓</th><th>Bemerkung</th></tr></thead><tbody>${qs.map((q, i) => `<tr><td>${i + 1}</td><td>${esc(q.q)}</td><td style="font-size:8.5pt">${esc(q.hint || '')}</td><td><span class="chkbox"></span></td><td class="note"></td></tr>`).join('')}</tbody></table>` : '<p><i>Keine Fragen hinterlegt – Kapitel gemeinsam durchgehen.</i></p>'}`; }).join('')}
+    <div class="sigrow"><div>Unterschrift auditierte Person</div><div>Unterschrift Auditor/in</div></div></div></section>`;
+}
+
+/* Nachweis für das Paket an den Amtsapotheker (Word) */
+function auditsSection(){
+  const rs = [...data.audits].sort((a, b) => String(b.start).localeCompare(String(a.start)));
+  let html = '<h2>Übersicht</h2>' + htmlTable(['Audit', 'Art', 'Begonnen', 'Abgeschlossen', 'Erledigt', 'Abweichungen'], rs.map(r => { const s = audStats(r); return [audTitle(r), AUD_KIND[r.kind] || '', fmtDate(r.start), r.closedAt ? fmtTs(r.closedAt) + (r.closedBy ? ' (' + r.closedBy + ')' : '') : 'läuft', s.done + ' von ' + s.need, String(s.abw)]; }));
+  for (const r of rs) {
+    const ppl = audPeople(r).filter(p => !p.off || Object.keys((r.ticks || {})[p.id] || {}).length), devs = audDevs(r);
+    html += '<h2>' + esc(audTitle(r)) + '</h2>' + (r.summary ? '<p><b>Bewertung:</b> ' + esc(r.summary) + '</p>' : '')
+      + htmlTable(['Mitarbeiter', 'Position', 'Auditierte Kapitel', 'Offen'], ppl.map(p => { const chs = r.chapters.filter(ch => audApplies(ch, p)); return [p.name + (p.off ? ' (ausgeschieden)' : ''), POS[posOf(p)] || '', chs.filter(ch => audTick(r, p.id, ch.id)).map(ch => audChNo(r, ch) || ch.title).join(', '), chs.filter(ch => !audTick(r, p.id, ch.id)).map(ch => audChNo(r, ch) || ch.title).join(', ')]; }))
+      + (devs.length ? '<h3>Abweichungen</h3>' + htmlTable(['Kapitel', 'Mitarbeiter', 'Feststellung', 'Auditor/in', 'Maßnahme'], devs.map(d => [audChLabel(r, d.ch), d.p.name, d.t.note || '', d.t.by + ', ' + fmtDate(d.t.date), d.m ? d.m.title + ' (' + (MS_ST[d.m.status] || '') + ')' : '–'])) : '');
+  }
+  return { title: 'Nachweis interne Audits', meta: [['Apotheke', apoName()], ['Stand', fmtTsT(Date.now())], ['Rhythmus', audPerYear() === 2 ? '2× jährlich' : '1× jährlich']], html };
+}
+
+/* ---------- ❓ Auditfragen verwalten ---------- */
+function audQHtml(){
+  const caps = audCaps(), known = new Set(caps.map(c => nk(c.no)));
+  const capsWith = caps.filter(c => c.no);
+  const orphan = data.auditQ.filter(q => { const k = nk(q.no); return !capsWith.some(c => k === nk(c.no) || k.startsWith(nk(c.no) + '.')); });
+  if (audQFilter && audQFilter !== '_' && !capsWith.some(c => c.id === audQFilter)) audQFilter = '';
+  const show = audQFilter === '_' ? [] : audQFilter ? capsWith.filter(c => c.id === audQFilter) : capsWith;
+  const qRow = q => `<li id="aq_${esc(q.id)}"><div class="row" style="align-items:flex-start"><div style="flex:1"><b>${esc(q.q)}</b>${q.hint ? `<div class="small muted">Soll: ${esc(q.hint)}</div>` : ''}${!known.has(nk(q.no)) ? `<div class="small muted">Nr. ${esc(q.no || '–')}</div>` : ''}</div>
+    <button class="btn ghost small" title="Bearbeiten" onclick="audQDlg(${jsq(q.id)})">✏️</button><button class="btn ghost small" title="Löschen" onclick="audQDel(${jsq(q.id)})">🗑️</button></div></li>`;
+  return `<div class="card"><div class="row"><button class="btn ghost small" onclick="audSub='';render()">‹ Zurück zu den Audits</button><h2 style="margin:0;flex:1">❓ Auditfragen ${helpBtn('audit')}</h2>
+      <button class="btn gold small" id="aqUp" onclick="audQUpload()">📥 Datei „Auditfragen“ hochladen</button><button class="btn ghost small" onclick="audQDlg()">➕ Frage</button>
+      <button class="btn ghost small" onclick="audQExport()" ${data.auditQ.length ? '' : 'disabled'}>💾 Als Datei sichern</button><button class="btn ghost small" onclick="pdfHint(()=>doPrint('Auditfragen',AUD_PCSS+audChecklistHtml(audCaps().map(c=>({id:c.id,label:docLabel(c),no:c.no})),'')))" ${data.auditQ.length ? '' : 'disabled'}>🖨️ Drucken</button></div>
+    <p class="small muted">Zu jedem Kapitel ein paar Fragen, die der Auditor beim Audit stellt – mit der richtigen Antwort („Soll“). Sie können Fragen jederzeit <b>ergänzen (➕), ändern (✏️) und löschen (🗑️)</b>. Insgesamt <b>${data.auditQ.length}</b> Fragen.</p>
+    <select id="aqF" data-nokeep="1" onchange="audQFilter=this.value;render()"><option value="">Alle Kapitel anzeigen</option>${capsWith.map(c => `<option value="${esc(c.id)}" ${audQFilter === c.id ? 'selected' : ''}>${esc(docLabel(c))} (${audQOf(c.no).length})</option>`).join('')}${orphan.length ? `<option value="_" ${audQFilter === '_' ? 'selected' : ''}>Ohne passendes Kapitel (${orphan.length})</option>` : ''}</select></div>
+  ${!data.auditQ.length ? `<div class="card"><p class="empty">Noch keine Fragen. Bitte oben auf <b>„📥 Datei „Auditfragen“ hochladen“</b> klicken – oder einzelne Fragen mit „➕ Frage“ anlegen.</p></div>` : ''}
+  ${data.auditQ.length ? show.map(c => { const qs = audQOf(c.no); return `<div class="card aqcap"><div class="row"><h3 style="margin:0;flex:1">${esc(docLabel(c))} <span class="small muted">(${qs.length})</span></h3><button class="btn ghost small" onclick="audQDlg('',${jsq(c.no)})">➕ Frage zu diesem Kapitel</button></div>
+      ${qs.length ? `<ol class="aqlist">${qs.map(qRow).join('')}</ol>` : '<p class="small muted">Keine Fragen.</p>'}</div>`; }).join('') : ''}
+  ${orphan.length && (!audQFilter || audQFilter === '_') ? `<div class="card aqcap"><h3 style="margin-top:0">Ohne passendes Kapitel (${orphan.length})</h3><p class="small muted">Diese Fragen gehören zu einer Kapitelnummer, die es im Handbuch (noch) nicht gibt. Mit ✏️ einem Kapitel zuordnen oder löschen.</p><ol class="aqlist">${orphan.map(qRow).join('')}</ol></div>` : ''}`;
+}
+function audQDlg(id, no){
+  if (!canEdit()) return;
+  const q = id ? data.auditQ.find(x => x.id === id) : null; if (id && !q) return;
+  const caps = audCaps().filter(c => c.no), cur = q ? q.no : no || '';
+  const inList = caps.some(c => nk(c.no) === nk(cur));
+  dialog(q ? '✏️ Auditfrage ändern' : '➕ Neue Auditfrage', `<label>Kapitel *</label><select id="aqNo">${!inList && cur ? `<option value="${esc(cur)}" selected>${esc(cur)} (nicht im Handbuch)</option>` : ''}${!cur ? '<option value="">– bitte wählen –</option>' : ''}${caps.map(c => `<option value="${esc(c.no)}" ${nk(c.no) === nk(cur) ? 'selected' : ''}>${esc(docLabel(c))}</option>`).join('')}</select>
+    <label style="margin-top:10px">Frage *</label><textarea id="aqQ" rows="2" maxlength="500" placeholder="z. B. Wo steht der Notfallkoffer?">${esc(q ? q.q : '')}</textarea>
+    <label style="margin-top:10px">Soll-Antwort / Hinweis für den Auditor</label><textarea id="aqH" rows="3" maxlength="1500" placeholder="Was sollte die richtige Antwort sein?">${esc(q ? q.hint || '' : '')}</textarea>`,
+    [['Abbrechen', 'ghost', closeDlg], ['💾 Speichern', 'gold', () => {
+      const n = normNo(document.getElementById('aqNo').value), t = document.getElementById('aqQ').value.trim(), h = document.getElementById('aqH').value.trim();
+      if (!n) return document.getElementById('aqNo').focus(); if (!t) return document.getElementById('aqQ').focus();
+      closeDlg();
+      mutate(d => {
+        if (q) { const x = d.auditQ.find(y => y.id === id); if (!x) return false; Object.assign(x, { no: n, q: t, hint: h }); logAdd(d, 'Auditfrage geändert (' + n + ')'); }
+        else { // hinter der letzten Frage desselben Kapitels einsortieren
+          const k = nk(n); let at = -1; d.auditQ.forEach((y, i) => { if (nk(y.no) === k || nk(y.no).startsWith(k + '.')) at = i; });
+          const x = { id: uid('q'), no: n, q: t, hint: h }; if (at >= 0) d.auditQ.splice(at + 1, 0, x); else d.auditQ.push(x);
+          logAdd(d, 'Auditfrage angelegt (' + n + ')');
+        }
+      }).then(() => { if (lastSaveOk) flash('✓ Gespeichert'); });
+    }]], true);
+  setTimeout(() => document.getElementById('aqQ')?.focus(), 50);
+}
+function audQDel(id){
+  const q = data.auditQ.find(x => x.id === id); if (!q || !canEdit()) return;
+  dialog('🗑️ Frage löschen?', `<p style="margin-top:0">„${esc(q.q)}“</p>`, [['Abbrechen', 'ghost', closeDlg], ['🗑️ Löschen', 'danger', () => { closeDlg(); mutate(d => { const b = d.auditQ.length; d.auditQ = d.auditQ.filter(x => x.id !== id); if (d.auditQ.length === b) return false; logAdd(d, 'Auditfrage gelöscht (' + q.no + ')'); }); }]]);
+}
+function audQExport(){
+  const out = { app: 'luisen-qm-auditfragen', format: 1, created: today(), title: 'Auditfragen – ' + apoName(), items: data.auditQ.map(q => ({ no: q.no, q: q.q, hint: q.hint || '' })) };
+  saveBlob(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }), fileSafe('Auditfragen ' + today()) + '.json');
+  flash('✓ Die Datei „Auditfragen“ wird heruntergeladen (Ordner „Downloads“).');
+}
+function audQUpload(){
+  if (!canEdit()) return;
+  audImp = null;
+  dialog('📥 Datei „Auditfragen“ hochladen', `<ol class="steps" style="margin-top:0"><li>Unten auf <b>„Datei auswählen“</b> klicken.</li><li>Die Datei <b>Auditfragen….json</b> wählen (meist im Ordner „Downloads“) und auf „Öffnen“ klicken.</li></ol>
+    <input type="file" id="aqFile" accept=".json,application/json" onchange="audQRead(this.files[0])"><div id="aqOut"></div>`, [['Abbrechen', 'ghost', closeDlg]], true);
+}
+async function audQRead(file){
+  const out = document.getElementById('aqOut'); if (!file || !out) return;
+  let p; try { p = JSON.parse(await file.text()); } catch(e){ p = null; }
+  audQShow(p, out);
+}
+function audQParse(p){
+  if (!p || p.app !== 'luisen-qm-auditfragen' || !Array.isArray(p.items)) return null;
+  return p.items.filter(x => x && typeof x.q === 'string' && x.q.trim()).slice(0, 5000).map(x => ({ no: normNo(x.no), q: String(x.q).trim().slice(0, 500), hint: String(x.hint || '').trim().slice(0, 1500) }));
+}
+function audQShow(p, out){
+  const items = audQParse(p);
+  if (!items) { out.innerHTML = '<div class="warn">Das ist keine Datei „Auditfragen“. Bitte die richtige Datei wählen.</div>'; return; }
+  if (!items.length) { out.innerHTML = '<div class="warn">Die Datei enthält keine Fragen.</div>'; return; }
+  audImp = items;
+  const caps = audCaps().filter(c => c.no), nos = [...new Set(items.map(x => x.no))];
+  const miss = nos.filter(n => !caps.some(c => nk(n) === nk(c.no) || nk(n).startsWith(nk(c.no) + '.')));
+  out.innerHTML = `<div class="okbox"><b>${items.length} Fragen</b> zu <b>${nos.length} Kapiteln</b>${p.created ? ' (Stand ' + esc(fmtDate(p.created)) + ')' : ''}.</div>
+    ${miss.length ? `<div class="warn small">Zu diesen Nummern gibt es (noch) kein Kapitel im Handbuch: ${esc(miss.join(', '))}. Die Fragen werden trotzdem übernommen und erscheinen, sobald es das Kapitel gibt.</div>` : ''}
+    ${data.auditQ.length ? `<p style="margin-bottom:4px">Im Programm sind schon <b>${data.auditQ.length}</b> Fragen. Was soll passieren?</p>
+      <label class="chk"><input type="radio" name="aqM" value="add" checked> <span><b>Ergänzen</b> – nur neue Fragen hinzufügen (gleiche werden übersprungen)</span></label>
+      <label class="chk"><input type="radio" name="aqM" value="rep"> <span><b>Ersetzen</b> – alle bisherigen Fragen löschen und durch die Datei ersetzen</span></label>` : ''}`;
+  document.getElementById('dlgF').innerHTML = `<button class="btn ghost" onclick="closeDlg()">Abbrechen</button><button class="btn gold" id="aqGo" onclick="audQDo()">📥 Fragen übernehmen</button>`;
+}
+function audQImportDlg(p){
+  audImp = null;
+  dialog('📥 Datei „Auditfragen“', '<div id="aqOut"></div>', [['Abbrechen', 'ghost', closeDlg]], true);
+  audQShow(p, document.getElementById('aqOut'));
+}
+function audQDo(){
+  if (!audImp || !canEdit()) return;
+  const mode = (document.querySelector('input[name="aqM"]:checked') || { value: 'rep' }).value, items = audImp; audImp = null;
+  closeDlg(); let n = 0;
+  mutate(d => {
+    if (mode === 'rep') d.auditQ = [];
+    const have = new Set(d.auditQ.map(q => nk(q.no) + '|' + q.q.trim().toLowerCase()));
+    for (const x of items) { const k = nk(x.no) + '|' + x.q.toLowerCase(); if (have.has(k)) continue; have.add(k); d.auditQ.push({ id: uid('q'), ...x }); n++; }
+    logAdd(d, 'Auditfragen eingelesen: ' + n + (mode === 'rep' ? ' (ersetzt)' : ' (ergänzt)'));
+  }).then(() => { if (lastSaveOk) { audSub = 'fragen'; view = 'reads'; render(); flash('✓ ' + n + ' Fragen übernommen'); } });
+}
+
+/* ---------- 👥 Automatische Mitarbeiterliste im Handbuch (<div class="qm-staff">) ---------- */
+function staffMatch(txt){
+  const t = String(txt || '').trim().toLowerCase(); if (!t) return null;
+  return activePeople().find(p => p.name.toLowerCase() === t || (p.short && (p.short.toLowerCase() === t || t.indexOf('(' + p.short.toLowerCase() + ')') >= 0)) || t.indexOf(p.name.toLowerCase()) === 0) || null;
+}
+function staffTableHtml(){
+  const rows = [], al = S().owner || '', qmb = S().qmb || '';
+  const alP = staffMatch(al), qmP = staffMatch(qmb);
+  rows.push(['Apothekenleitung (AL)', alP ? alP.name : al || '—', alP ? alP.short || '' : '']);
+  rows.push(['QM-Beauftragte/r (QMB)', qmP ? qmP.name : qmb || '—', qmP ? qmP.short || '' : '']);
+  for (const k of [...POS_KEYS, '']) activePeople().filter(p => posOf(p) === k).forEach(p => rows.push([POS_GRP[k], p.name, p.short || '']));
+  return `<table class="qmstafft"><thead><tr><th>Funktion</th><th>Name</th><th>Kürzel</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table><p class="qmstaffnote"><i>Automatisch aus der Mitarbeiterliste (Stand ${fmtDate(today())}).</i></p>`;
+}
+function renderStaff(root, opt){
+  if (!root) return;
+  root.querySelectorAll('div.qm-staff').forEach(el => {
+    el.innerHTML = staffTableHtml() + (opt && opt.edit ? '<p class="qmstaffed">👥 Wird automatisch aus ⚙️ Einstellungen → Mitarbeiter erstellt – hier nicht bearbeitbar.</p>' : '');
+    if (opt && opt.edit) el.setAttribute('contenteditable', 'false');
+  });
+}
+function staffStatic(html){
+  if (String(html || '').indexOf('qm-staff') < 0) return html;
+  const t = document.createElement('template'); t.innerHTML = html;
+  t.content.querySelectorAll('div.qm-staff').forEach(el => { const w = document.createElement('template'); w.innerHTML = staffTableHtml(); el.replaceWith(w.content); });
+  return t.innerHTML;
+}
+function edStaff(){
+  const ed = document.getElementById('edBody'); if (!ed) return;
+  saveSel(); ed.focus(); restoreSel();
+  const mark = 'qs' + Date.now(), blk = '<div class="qm-staff" id="' + mark + '">Mitarbeiterliste</div><p><br></p>';
+  if (!savedRange) ed.insertAdjacentHTML('beforeend', blk); else document.execCommand('insertHTML', false, blk);
+  let el = document.getElementById(mark);
+  if (!el || !el.classList.contains('qm-staff')) { if (el) el.remove(); ed.insertAdjacentHTML('beforeend', blk); el = document.getElementById(mark); }
+  if (el) el.removeAttribute('id');
+  renderStaff(ed, { edit: true }); edDirty = true;
+  flash('✓ Mitarbeiterliste eingefügt – sie aktualisiert sich automatisch');
+}
+
+(function(){
+  const css = `.secthd{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--gold);margin:22px 4px 8px;border-bottom:2px solid #e6dcc8;padding-bottom:4px}.secthd:first-child{margin-top:4px}
+  .audlist{margin-top:6px}.audch{border:1px solid var(--line);border-left:4px solid #c9d4cc;border-radius:8px;padding:6px 10px;margin:6px 0;background:#fff}
+  .audch.ok{border-left-color:var(--green);background:#f6fbf7}.audch.abw{border-left-color:var(--red);background:#fff7f6}
+  .audrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.audrow input[type=checkbox]{width:20px;height:20px;margin:0}.audst{width:20px;text-align:center}
+  .audt{flex:1;font-weight:600;min-width:200px}.audinfo{white-space:nowrap}.audnote{margin:4px 0 0 30px;color:#7a1d14}
+  .audq{margin:4px 0 0 30px}.audq summary{cursor:pointer;font-size:13px;color:var(--navy2)}.audq ol{margin:6px 0;padding-left:22px}.audq li{margin:4px 0}
+  .audmx{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}.audmx summary{cursor:pointer}
+  .asbox{max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:8px}.astab{margin:0}.astab th{position:sticky;top:0;background:#f6f9f6;z-index:1}.astab td,.astab th{padding:3px 8px}.astab .c{text-align:center;width:48px}
+  .audpr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.audpr .btn{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:12px;height:auto;white-space:normal}.audpr small{font-weight:400;font-size:12px;opacity:.85;margin-top:3px}
+  .aqlist{margin:6px 0 0;padding-left:24px}.aqlist li{padding:6px 0;border-bottom:1px solid #f0ece4}
+  div.qm-staff{margin:10px 0}div.qm-staff[contenteditable=false]{outline:2px dashed #c9d4cc;outline-offset:4px;border-radius:6px;user-select:none}
+  .qmstafft{border-collapse:collapse;min-width:60%}.qmstafft td,.qmstafft th{border:1px solid #c9d4cc;padding:5px 10px;text-align:left}.qmstafft th{background:#e9f1eb}
+  .qmstaffnote{font-size:12px;color:var(--muted);margin:4px 0 0}.qmstaffed{font-size:12px;color:var(--gold);margin:4px 0 0}
+  @media (max-width:800px){.audpr{grid-template-columns:1fr}}`;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 })();
 
 /* ============================================================

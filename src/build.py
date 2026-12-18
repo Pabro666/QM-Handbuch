@@ -7,7 +7,7 @@ assert p2.startswith('<script>') and p2.endswith('</script>'); p2 = p2[len('<scr
 si = json.loads((q/'si_templates.json').read_text())
 js = (p2 + "\nconst LOGO = 'data:image/jpeg;base64," + logo + "';\n" + (q/'p3_docx.js').read_text() + '\n' + (q/'p4_export.js').read_text() + '\n'
       + (q/'p5_views.js').read_text() + '\n' + (q/'p7_flow.js').read_text() + '\n'
-      + 'const SI_TEMPLATE = ' + json.dumps(si, ensure_ascii=False).replace('</', '<\\/') + ';\n' + (q/'p8_si.js').read_text() + '\n')
+      + 'const SI_TEMPLATE = ' + json.dumps(si, ensure_ascii=False).replace('</', '<\\/') + ';\n' + (q/'p8_si.js').read_text() + '\n' + (q/'p9_audit.js').read_text() + '\n')
 p6 = (q/'p6_rest.js').read_text(); i = p6.index('</script>')
 js += p6[:i]
 html = (q/'p1_head.html').read_text() + '<script>' + js + p6[i:]

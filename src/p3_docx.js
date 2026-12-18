@@ -22,6 +22,8 @@ function sanitizeHtml(html){
         if (f) { const e = document.createElement('div'); e.className = 'qm-flow'; e.setAttribute('data-flow', JSON.stringify(f)); dst.appendChild(e); }
         continue;
       }
+      // Automatische Mitarbeiterliste: nur den leeren Platzhalter behalten
+      if (tag === 'DIV' && n.classList && n.classList.contains('qm-staff')) { const e = document.createElement('div'); e.className = 'qm-staff'; dst.appendChild(e); continue; }
       tag = RENAME[tag] || tag;
       // Word-Einfügen: fett/kursiv über style
       const st = (n.getAttribute && n.getAttribute('style') || '').toLowerCase();
@@ -50,7 +52,7 @@ function sanitizeHtml(html){
   while (out.lastChild && isBlankNode(out.lastChild)) out.lastChild.remove();
   return out.innerHTML;
 }
-function isBlankNode(n){ if (n.nodeType === 3) return !n.nodeValue.trim(); if (n.nodeType !== 1) return true; if (n.classList && n.classList.contains('qm-flow')) return false; if (n.tagName === 'IMG' || n.tagName === 'HR' || n.tagName === 'TABLE') return false; return !n.textContent.trim() && !n.querySelector('img,table,hr'); }
+function isBlankNode(n){ if (n.nodeType === 3) return !n.nodeValue.trim(); if (n.nodeType !== 1) return true; if (n.classList && (n.classList.contains('qm-flow') || n.classList.contains('qm-staff'))) return false; if (n.tagName === 'IMG' || n.tagName === 'HR' || n.tagName === 'TABLE') return false; return !n.textContent.trim() && !n.querySelector('img,table,hr'); }
 function htmlText(html){ const d = document.createElement('div'); d.innerHTML = html || ''; return d.textContent || ''; }
 /* Texte aus Ablaufdiagrammen (für die Suche) */
 function flowsText(html){
@@ -558,7 +560,7 @@ async function buildDocx(sections, opt){
       body += `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2600"/><w:gridCol w:w="6400"/></w:tblGrid>` +
         s.meta.map(([k, v]) => `<w:tr><w:tc><w:tcPr><w:tcW w:w="2600" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="E9F1EB"/></w:tcPr>${para(run(k, { b: 1 }), 'Small')}</w:tc><w:tc><w:tcPr><w:tcW w:w="6400" w:type="dxa"/></w:tcPr>${para(run(v, {}), 'Small')}</w:tc></w:tr>`).join('') + '</w:tbl><w:p/>';
     }
-    const div = document.createElement('div'); const sh = sanitizeHtml(s.html || '');
+    const div = document.createElement('div'); let sh = sanitizeHtml(s.html || ''); if (sh.indexOf('qm-staff') >= 0 && typeof staffStatic === 'function') sh = sanitizeHtml(staffStatic(sh));
     div.innerHTML = sh.indexOf('qm-flow') >= 0 && typeof flowsForWord === 'function' ? sanitizeHtml(await flowsForWord(sh)) : sh;
     body += await blocks(div) || (s.html === undefined ? '' : para(run('(kein Inhalt)', { i: 1 })));
   }

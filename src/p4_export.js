@@ -56,7 +56,7 @@ function printDocHtml(x, opt, first){
   const s = docSection(x, opt);
   return `<section class="doc ${first ? 'first' : ''} ${x.kind === 'sop' ? 'sopdoc' : ''}">${opt && opt.grp ? `<div class="grph">${esc(opt.grp)}</div>` : ''}<h1 class="dt">${s.no ? `<span class="no">${esc(s.no)}</span>` : ''}${x.kind === 'sop' ? 'SOP: ' : ''}${esc(s.title)}</h1>
     <table class="meta">${s.meta.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
-    <div class="body">${(typeof flowsStatic === 'function' ? flowsStatic(sanitizeHtml(s.html)) : sanitizeHtml(s.html)) || '<p><i>(kein Inhalt)</i></p>'}</div></section>`;
+    <div class="body">${(() => { let h = sanitizeHtml(s.html); if (typeof staffStatic === 'function') h = staffStatic(h); return typeof flowsStatic === 'function' ? flowsStatic(h) : h; })() || '<p><i>(kein Inhalt)</i></p>'}</div></section>`;
 }
 function printHtml(title, inner){
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${printCss()}</style></head><body>${inner}</body></html>`;
@@ -158,11 +158,13 @@ async function exportPackage(withOld){
   const all = await buildDocx([wordCover(), ...hbSections(hbDocs())], { title: hbTitle() });
   const reads = await buildDocx([readsSection()], { title: 'Lesebestätigungen' });
   const ch = await buildDocx([changesSection()], { title: 'Änderungsübersicht' });
+  const au = data.audits.length && typeof auditsSection === 'function' ? await buildDocx([auditsSection()], { title: 'Interne Audits' }) : null;
   const ent = [
     { name: '1 ' + fileSafe(hbTitle()) + ' komplett.docx', data: new Uint8Array(await all.arrayBuffer()) },
     ...(await chaptersZipEntries('2 Kapitel einzeln/')),
     { name: '3 Nachweise/Lesebestätigungen.docx', data: new Uint8Array(await reads.arrayBuffer()) },
     { name: '3 Nachweise/Änderungsübersicht.docx', data: new Uint8Array(await ch.arrayBuffer()) },
+    ...(au ? [{ name: '3 Nachweise/Interne Audits.docx', data: new Uint8Array(await au.arrayBuffer()) }] : []),
     { name: 'Hinweis.txt', data: 'QM-Handbuch der ' + apoName() + '\r\nErstellt am ' + fmtTsT(Date.now()) + '\r\n\r\n1  Das ganze Handbuch in einer Word-Datei (mit Deckblatt und Inhaltsverzeichnis)\r\n2  Jedes Kapitel und jede SOP einzeln\r\n3  Nachweise: Lesebestätigungen der Mitarbeiter und Änderungsübersicht (Versionen, Freigaben, Archiv)\r\n' + (withOld ? '4  Frühere, abgelöste Versionen (Kopien aus dem Archivordner)\r\n' : '') }
   ];
   if (withOld && !demo) {

@@ -1,7 +1,7 @@
 /* ============================================================
    ANZEIGE
    ============================================================ */
-const VIEWS = [['hb', '📘 Handbuch'], ['reads', '✅ Lesebestätigung'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Anleitung'], ['settings', '⚙️ Einstellungen']];
+const VIEWS = [['hb', '📘 Handbuch'], ['reads', '📋 Interne Audits'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Anleitung'], ['settings', '⚙️ Einstellungen']];
 function updateTabs(){
   updateUserBtn();
   const n = openReadCount();
@@ -23,6 +23,7 @@ function render(){
   const sy = window.scrollY, tocEl = document.querySelector('.toc'), tocY = tocEl ? tocEl.scrollTop : 0;
   if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else { view = 'hb'; renderHb(); }
   if (typeof renderFlows === 'function') renderFlows(app());
+  if (typeof renderStaff === 'function') renderStaff(app());
   Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && app().contains(el)) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } });
   opened.forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
   if (act) { const el = document.getElementById(act); if (el) { el.focus(); if (el.setSelectionRange && el.type !== 'date') try { el.setSelectionRange(el.value.length, el.value.length); } catch(e){} } }
@@ -60,6 +61,7 @@ function renderHbMain(){
   const x = cur ? byId(cur) : null;
   el.innerHTML = x ? docHtml(x) : startHtml();
   if (typeof renderFlows === 'function') renderFlows(el);
+  if (typeof renderStaff === 'function') renderStaff(el);
 }
 function searchHtml(){
   const q = search.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
@@ -203,7 +205,7 @@ function editDoc(id){
       <select onchange="edCmd('formatBlock', this.value); this.value=''" title="Absatz-Art"><option value="">Absatz-Art …</option><option value="P">Normaler Text</option><option value="H2">Überschrift 1</option><option value="H3">Überschrift 2</option><option value="H4">Überschrift 3</option><option value="BLOCKQUOTE">Hinweis-Kasten</option></select>
       <span class="sep"></span><button onclick="edCmd('bold')" title="Fett (Strg+B)"><b>F</b></button><button onclick="edCmd('italic')" title="Kursiv (Strg+I)"><i>K</i></button><button onclick="edCmd('underline')" title="Unterstrichen (Strg+U)"><u>U</u></button>
       <span class="sep"></span><button onclick="edCmd('insertUnorderedList')" title="Aufzählung">• Liste</button><button onclick="edCmd('insertOrderedList')" title="Nummerierte Liste">1. Liste</button><button onclick="edCmd('outdent')" title="Einzug verringern">⇤</button><button onclick="edCmd('indent')" title="Einzug vergrößern">⇥</button>
-      <span class="sep"></span><button onclick="edFlow()" title="Ablaufdiagramm (Flussdiagramm) an der Schreibmarke einfügen">🔀 Ablaufdiagramm</button><button onclick="edTable()" title="Tabelle einfügen">▦ Tabelle</button><button onclick="edRow()" title="Zeile unter der aktuellen Tabellenzeile einfügen">+ Zeile</button><button onclick="edLink()" title="Link einfügen">🔗 Link</button><button onclick="document.getElementById('edImg').click()" title="Bild einfügen">🖼️ Bild</button><button onclick="edCmd('insertHorizontalRule')" title="Trennlinie">―</button>
+      <span class="sep"></span><button onclick="edFlow()" title="Ablaufdiagramm (Flussdiagramm) an der Schreibmarke einfügen">🔀 Ablaufdiagramm</button><button onclick="edStaff()" title="Mitarbeiterliste einfügen – wird automatisch aus ⚙️ Einstellungen → Mitarbeiter erstellt">👥 Mitarbeiterliste</button><button onclick="edTable()" title="Tabelle einfügen">▦ Tabelle</button><button onclick="edRow()" title="Zeile unter der aktuellen Tabellenzeile einfügen">+ Zeile</button><button onclick="edLink()" title="Link einfügen">🔗 Link</button><button onclick="document.getElementById('edImg').click()" title="Bild einfügen">🖼️ Bild</button><button onclick="edCmd('insertHorizontalRule')" title="Trennlinie">―</button>
       <span class="sep"></span><button onclick="edCmd('removeFormat')" title="Formatierung entfernen">⌫ Format</button><button onclick="edCmd('undo')" title="Rückgängig (Strg+Z)">↶</button><button onclick="edCmd('redo')" title="Wiederholen (Strg+Y)">↷</button>
       <span class="sep"></span><button onclick="document.getElementById('edWord').click()" title="Inhalt aus einer Word-Datei übernehmen (ersetzt den Text)">📥 Aus Word</button>
       <input type="file" id="edImg" accept="image/png,image/jpeg,image/gif" style="display:none" onchange="edImage(this)"><input type="file" id="edWord" accept=".docx" style="display:none" onchange="edFromWord(this)">
@@ -215,11 +217,12 @@ function editDoc(id){
   ed.innerHTML = sanitizeHtml(src.body || '');
   window.onFlowChanged = () => { edDirty = true; };
   if (typeof renderFlows === 'function') renderFlows(ed, { edit: true });
+  if (typeof renderStaff === 'function') renderStaff(ed, { edit: true });
   ed.addEventListener('input', () => edDirty = true);
   ed.addEventListener('paste', e => {
     const h = e.clipboardData && e.clipboardData.getData('text/html'), t = e.clipboardData && e.clipboardData.getData('text/plain');
     e.preventDefault();
-    if (h) { document.execCommand('insertHTML', false, sanitizeHtml(h)); if (typeof renderFlows === 'function') renderFlows(ed, { edit: true }); }
+    if (h) { document.execCommand('insertHTML', false, sanitizeHtml(h)); if (typeof renderFlows === 'function') renderFlows(ed, { edit: true }); if (typeof renderStaff === 'function') renderStaff(ed, { edit: true }); }
     else if (t) document.execCommand('insertText', false, t);
   });
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch(e){}
@@ -458,8 +461,8 @@ function renderArchiv(){
     ${log.length ? `<table class="lst"><tbody>${log.map(l => `<tr><td class="nw small">${fmtTsT(l.at)}</td><td>${esc(l.what)}</td><td class="small muted">${esc(l.who || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Noch keine Einträge.</p>'}</div>`;
 }
 
-/* ---------- ✅ Lesebestätigung ---------- */
-function renderReads(){
+/* ---------- ✅ Lesebestätigung (im Reiter „📋 Interne Audits“ unten, renderReads steht in p9) ---------- */
+function readsHtml(){
   const ppl = activePeople(), docs = orderedDocs(x => x.status === 'aktiv' && x.v > 0).filter(needsRead);
   if (readPerson && !personById(readPerson)) readPerson = '';
   const mine = readPerson ? openReadsOf(readPerson) : [];
@@ -468,9 +471,9 @@ function renderReads(){
     ${readPerson ? (mine.length ? `<table class="lst" style="margin-top:12px"><tbody>${mine.map(x => `<tr><td><a href="#" onclick="openDoc(${jsq(x.id)});setTimeout(()=>document.getElementById('readbox')?.scrollIntoView({behavior:'smooth'}),300);return false">${esc(docName(x))}</a></td><td class="small muted nw">Version ${x.v}${readState(x, readPerson) === 'o' ? ' – <b>neue Version</b>' : ''}</td><td><button class="btn small ghost" onclick="openDoc(${jsq(x.id)})">Lesen ›</button></td></tr>`).join('')}</tbody></table>`
       : `<div class="okbox">✓ ${esc(personById(readPerson).name)} hat alles gelesen. Vielen Dank!</div>`) : ''}`
     : `<p class="empty">Noch keine Mitarbeiter eingetragen.${lead() ? ' Bitte unter ⚙️ Einstellungen → Mitarbeiter anlegen.' : ''}</p>`}</div>`;
-  if (!lead()) { app().innerHTML = personPart; return; }
+  if (!lead()) return personPart;
   const rows = readFilter === 'offen' ? docs.filter(x => ppl.some(p => readState(x, p.id) !== 'y')) : docs;
-  app().innerHTML = `<div class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0;flex:1">✅ Übersicht Lesebestätigungen ${helpBtn('reads')}</h2>
+  return `<div class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0;flex:1">✅ Übersicht Lesebestätigungen ${helpBtn('reads')}</h2>
       <div class="sub row"><button class="btn small ${readFilter === 'offen' ? '' : 'ghost'}" onclick="readFilter='offen';render()">Nur mit offenen</button><button class="btn small ${readFilter === 'alle' ? '' : 'ghost'}" onclick="readFilter='alle';render()">Alle</button></div>
       <button class="btn ghost small" onclick="exportReadsWord()">📄 Nachweis (Word)</button><button class="btn ghost small" onclick="exportReadsPdf()">🖨️ PDF</button></div>
     ${!ppl.length ? '<p class="empty">Bitte zuerst unter ⚙️ Einstellungen → Mitarbeiter anlegen.</p>' : !docs.length ? '<p class="empty">Noch keine freigegebenen Kapitel, die gelesen werden müssen.</p>' : `
@@ -518,9 +521,9 @@ function renderSettings(){
       <div><label>QM-Beauftragte/r (Name oder Kürzel)</label><input id="sQmb" value="${esc(S().qmb || '')}" list="pplList" placeholder="z. B. Kürzel" onchange="setS('qmb', this.value)"><datalist id="pplList">${activePeople().map(p => `<option value="${esc(p.short ? p.name + ' (' + p.short + ')' : p.name)}">`).join('')}</datalist></div>
       <div><label>Überprüfung aller Kapitel alle … Monate</label><select id="sRev" onchange="setS('reviewMonths', this.value)">${[6, 12, 24, 36].map(m => `<option value="${m}" ${reviewMonths() === m ? 'selected' : ''}>${m} Monate</option>`).join('')}</select></div></div></div>
   <div class="card"><div class="row"><h2 style="margin:0;flex:1">👥 Mitarbeiter ${helpBtn('people')}</h2><button class="btn ghost small" onclick="peopleFromCal()">📅 Aus dem Kalender übernehmen</button><button class="btn gold small" onclick="personDlg()">➕ Mitarbeiter</button></div>
-    <p class="small muted">Diese Namen erscheinen bei der Lesebestätigung. Neue Mitarbeiter können Sie jederzeit ergänzen; wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die bisherigen Bestätigungen bleiben als Nachweis erhalten. Unter „✏️ Ändern“ können Sie einzelnen Mitarbeitern <b>Rechte</b> geben (Bearbeiten oder Bearbeiten und Freigeben). Sie melden sich dann an jedem PC mit ihrer persönlichen PIN über „🔑 Anmelden“ oben an.</p>
-    ${data.people.length ? `<table class="lst"><thead><tr><th>Name</th><th>Kürzel</th><th>Status</th><th>Rechte</th><th>Gelesen</th><th></th></tr></thead><tbody>${[...data.people].sort((a, b) => (a.off ? 1 : 0) - (b.off ? 1 : 0) || a.name.localeCompare(b.name, 'de')).map(p => { const open = p.off ? 0 : openReadsOf(p.id).length;
-      return `<tr ${p.off ? 'style="opacity:.55"' : ''}><td><b>${esc(p.name)}</b></td><td>${esc(p.short || '')}</td><td>${p.off ? 'ausgeschieden' : 'aktiv'}</td><td class="small">${p.perm && !p.off ? '🔑 ' + esc(PERM[p.perm] || '') : '<span class="muted">lesen</span>'}</td><td>${p.off ? '' : open ? `<span class="badge red">${open} offen</span>` : '<span class="badge green">alles</span>'}</td><td class="nw"><button class="btn ghost small" onclick="personDlg(${jsq(p.id)})">✏️ Ändern</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="empty">Noch keine Mitarbeiter.</p>'}</div>
+    <p class="small muted">Diese Namen erscheinen bei der Lesebestätigung, bei den internen Audits und in der Mitarbeiterliste im Handbuch (automatisch). Bitte bei jedem Mitarbeiter die <b>Position</b> eintragen (Apotheker/in, PTA, PKA, Sonstige). Neue Mitarbeiter können Sie jederzeit ergänzen; wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die bisherigen Bestätigungen bleiben als Nachweis erhalten. Unter „✏️ Ändern“ können Sie einzelnen Mitarbeitern <b>Rechte</b> geben (Bearbeiten oder Bearbeiten und Freigeben). Sie melden sich dann an jedem PC mit ihrer persönlichen PIN über „🔑 Anmelden“ oben an.</p>
+    ${data.people.length ? `<table class="lst"><thead><tr><th>Name</th><th>Kürzel</th><th>Position</th><th>Status</th><th>Rechte</th><th>Gelesen</th><th></th></tr></thead><tbody>${[...data.people].sort((a, b) => (a.off ? 1 : 0) - (b.off ? 1 : 0) || a.name.localeCompare(b.name, 'de')).map(p => { const open = p.off ? 0 : openReadsOf(p.id).length;
+      return `<tr ${p.off ? 'style="opacity:.55"' : ''}><td><b>${esc(p.name)}</b></td><td>${esc(p.short || '')}</td><td>${POS[p.pos] ? esc(POS[p.pos]) : '<span class="muted small">–</span>'}</td><td>${p.off ? 'ausgeschieden' : 'aktiv'}</td><td class="small">${p.perm && !p.off ? '🔑 ' + esc(PERM[p.perm] || '') : '<span class="muted">lesen</span>'}</td><td>${p.off ? '' : open ? `<span class="badge red">${open} offen</span>` : '<span class="badge green">alles</span>'}</td><td class="nw"><button class="btn ghost small" onclick="personDlg(${jsq(p.id)})">✏️ Ändern</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="empty">Noch keine Mitarbeiter.</p>'}</div>
   <div class="card"><h2>🔒 PIN für die Leitung</h2><p class="small muted" style="margin-top:0">Mit PIN kann nur die Leitung bearbeiten und freigeben. Die PIN ist ein Komfortschutz – keine echte Sicherheit.</p>
     <div class="row">${S().pinHash ? '<span class="badge green">PIN ist gesetzt</span><button class="btn ghost small" onclick="pinDlg()">PIN ändern</button><button class="btn danger small" onclick="pinOff()">PIN entfernen</button>' : '<span class="badge grey">keine PIN</span><button class="btn gold small" onclick="pinDlg()">PIN festlegen</button>'}</div></div>
   <div class="card"><h2>📚 Hauptkapitel (A, B, C …)</h2><p class="small muted" style="margin-top:0">Kapitel mit Nummern wie „A 1“, „B 2“ oder „C 10“ werden im Inhaltsverzeichnis unter ihrem Hauptkapitel zusammengefasst. Wenn Sie Ihre Datei „Inhaltsverzeichnis“ einlesen, werden die Namen automatisch übernommen.</p>
@@ -619,13 +622,15 @@ function setS(k, v){ mutate(d => { const t = String(v).trim(); if (t) d.settings
 function personDlg(id){
   const p = id ? personById(id) : { name: '', short: '', off: false }; if (!p) return;
   dialog(id ? '✏️ Mitarbeiter ändern' : '➕ Mitarbeiter', `<div class="grid" style="grid-template-columns:1fr 120px"><div><label>Name *</label><input id="pN" value="${esc(p.name)}" maxlength="60"></div><div><label>Kürzel</label><input id="pS" value="${esc(p.short || '')}" maxlength="6"></div></div>
+    <div style="margin-top:12px"><label>Position</label><select id="pP"><option value="">– keine Angabe –</option>${Object.entries(POS).map(([k, t]) => `<option value="${k}" ${p.pos === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <p class="small muted" style="margin:4px 0 0">Wird für die Mitarbeiterliste im Handbuch und für die internen Audits gebraucht (welche Kapitel wer gefragt wird).</p></div>
     <div style="margin-top:12px"><label>Rechte im QM-Handbuch</label><select id="pR" onchange="document.getElementById('pPinBox').style.display=this.value?'':'none'">${Object.entries(PERM).map(([k, t]) => `<option value="${k}" ${(p.perm || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div id="pPinBox" style="margin-top:10px;${p.perm ? '' : 'display:none'}"><label>Persönliche PIN ${p.pinHash ? '(leer lassen = bleibt unverändert)' : '(mindestens 4 Zeichen) *'}</label><input id="pPin" type="password" autocomplete="new-password">
       <p class="small muted" style="margin:6px 0 0">Mit Namen und dieser PIN meldet sich die Person an jedem PC oben über <b>„🔑 Anmelden“</b> an. Die PIN kann sie danach selbst ändern.</p></div>
-    ${id ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="pO" ${p.off ? 'checked' : ''}> Ausgeschieden (erscheint nicht mehr bei der Lesebestätigung, Nachweise bleiben)</label>` : ''}`,
+    ${id ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="pO" ${p.off ? 'checked' : ''}> Ausgeschieden (erscheint nicht mehr bei Lesebestätigung und Audits, Nachweise bleiben)</label>` : ''}`,
     [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', async () => {
       const n = document.getElementById('pN').value.trim(), s = document.getElementById('pS').value.trim().toUpperCase(), off = id ? document.getElementById('pO').checked : false;
-      const perm = document.getElementById('pR').value, pin = document.getElementById('pPin').value;
+      const perm = document.getElementById('pR').value, pin = document.getElementById('pPin').value, pos = document.getElementById('pP').value;
       if (!n) return document.getElementById('pN').focus();
       if (data.people.some(x => x.id !== id && x.name.toLowerCase() === n.toLowerCase())) return alertBox('Name doppelt', 'Diesen Namen gibt es schon.');
       if (perm && !pin && !p.pinHash) return alertBox('PIN fehlt', 'Wer Rechte bekommt, braucht eine persönliche PIN (mindestens 4 Zeichen).');
@@ -636,7 +641,7 @@ function personDlg(id){
         let x = id ? d.people.find(y => y.id === id) : null; if (id && !x) return false;
         if (!x) { x = { id: pid, name: n, short: s, off: false }; d.people.push(x); }
         const before = x.perm || '';
-        Object.assign(x, { name: n, short: s, off });
+        Object.assign(x, { name: n, short: s, off }); if (POS[pos]) x.pos = pos; else delete x.pos;
         if (perm) { x.perm = perm; if (ph) x.pinHash = ph; } else { delete x.perm; delete x.pinHash; }
         if (before !== perm) logAdd(d, 'Rechte für ' + n + ': ' + PERM[perm]);
       }).then(() => flash('✓ Gespeichert'));
@@ -691,6 +696,6 @@ function restoreDlg(){
       let d; try { d = normData(JSON.parse(await f.text())); if (d.app !== 'luisen-qm') throw new Error(); } catch(e){ return alertBox('Falsche Datei', 'Das ist keine Sicherung des QM-Handbuchs.'); }
       const n = new Date(); if (!await backupNow('sicherung-' + today() + '-' + pad(n.getHours()) + pad(n.getMinutes()) + '-vor-wiederherstellung.json')) return;
       closeDlg();
-      mutate(x => { const pin = x.settings.pinHash; for (const k of ['docs', 'reads', 'links', 'people', 'log', 'settings']) x[k] = d[k]; if (pin) x.settings.pinHash = pin; logAdd(x, 'Sicherung wiederhergestellt: ' + f.name); }).then(() => { cur = ''; flash('✓ Sicherung wiederhergestellt'); });
+      mutate(x => { const pin = x.settings.pinHash; for (const k of ['docs', 'reads', 'links', 'people', 'log', 'settings', 'varch', 'siRuns', 'measures', 'audits', 'auditQ']) x[k] = d[k]; if (pin) x.settings.pinHash = pin; logAdd(x, 'Sicherung wiederhergestellt: ' + f.name); }).then(() => { cur = ''; flash('✓ Sicherung wiederhergestellt'); });
     }]]);
 }

@@ -459,7 +459,7 @@ async def main():
         nd = await L.evaluate("orderedDocs(visible).filter(x => x.draft || !x.v).length")
         check(await L.locator(".toc .it").count() == nd, f"Inhaltsverzeichnis-Filter 'Entwürfe' ({nd})")
         await L.select_option("#tocF", "alle"); await L.evaluate("cur=''; render()"); await L.wait_for_timeout(150)
-        check(await L.locator(".tiles .tile").count() == 5, "Startseite: Übersicht mit 5 Kacheln")
+        check(await L.locator(".tiles .tile").count() == 6, "Startseite: Übersicht mit 6 Kacheln")
         check(await T.locator(".tab[data-view=si]").count() == 0 and await T.locator(".tab[data-view=mass]").count() == 0 and await T.locator(".tab[data-view=hilfe]").count() == 1, "Mitarbeiter: keine Selbstinspektion/Maßnahmen, aber Anleitung")
 
         # ---------- 2.0: Selbstinspektion
@@ -547,6 +547,190 @@ async def main():
         for v in ['si', 'mass', 'hilfe']:
             await L.evaluate(f"setView('{v}')"); await L.wait_for_timeout(100); await L.screenshot(path=os.path.join(HERE, f'screenshot_{v}.png'), full_page=True)
         await L.evaluate(f"setView('hb'); openDoc({json.dumps(kz[0]['id'])})"); await L.wait_for_timeout(200); await L.screenshot(path=os.path.join(HERE, 'screenshot_flow.png'), full_page=True)
+
+        # ---------- 2.2: Positionen, automatische Mitarbeiterliste, interne Audits, Auditfragen
+        await sync(L, T); await T.evaluate("sessionStorage.removeItem('qm_user'); render()")
+        r = await raw(L); ids = {x['name'].split()[0]: x['id'] for x in r['people']}
+        if any(x.get('off') for x in r['people'] if x['name'] == 'Bert Beispiel'):
+            await L.evaluate(f"personDlg({json.dumps(ids['Bert'])})"); await L.uncheck("#pO"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(350); r = await raw(L)
+        act = [x for x in r['people'] if not x.get('off')]
+        check(all(n in ids for n in ['Anna', 'Bert', 'Cleo', 'Dora']) and len(act) >= 4, f"Testpersonen vorhanden ({[x['name'] for x in act]})")
+        for nm, po in [('Anna', 'apo'), ('Bert', 'pta'), ('Cleo', 'pka')]:
+            await L.evaluate(f"personDlg({json.dumps(ids[nm])})"); await L.select_option("#pP", po); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(350)
+        r = await raw(L); po = {x['name'].split()[0]: x.get('pos') for x in r['people']}
+        check(po['Anna'] == 'apo' and po['Bert'] == 'pta' and po['Cleo'] == 'pka' and po['Dora'] is None, f"Positionen gespeichert {po}")
+        await L.evaluate("setView('settings')"); await L.wait_for_timeout(150); st = await L.inner_text('#app')
+        check('Position' in st and 'Apotheker/in' in st and 'PKA' in st, "Position in der Mitarbeiterliste (Einstellungen)")
+        # Mitarbeiterliste im Handbuch
+        await L.evaluate(f"setView('hb'); editDoc({json.dumps(k1['id'])})"); await L.wait_for_timeout(300)
+        await L.evaluate("(()=>{ const ed = document.getElementById('edBody'); ed.focus(); const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); })()")
+        await L.click("text=👥 Mitarbeiterliste"); await L.wait_for_timeout(200)
+        et = await L.inner_text('#edBody')
+        check('Anna Muster' in et and 'Apotheker/in' in et and 'PTA' in et and await L.locator('#edBody div.qm-staff[contenteditable=false] table').count() == 1, "Editor: Mitarbeiterliste eingefügt (automatisch gefüllt)")
+        await L.click("text=💾 Entwurf speichern"); await L.wait_for_timeout(600)
+        r = await raw(L); dk = [x for x in r['docs'] if x['id'] == k1['id']][0]; body = (dk.get('draft') or {}).get('body', '')
+        check('<div class="qm-staff"></div>' in body and 'Anna Muster' not in body, "Gespeichert wird nur der Platzhalter (keine Namen im Text)")
+        check(await L.evaluate("sanitizeHtml('<div class=\"qm-staff\"><script>alert(1)</script><img src=x onerror=alert(2)>X</div>')") == '<div class="qm-staff"></div>', "Mitarbeiterliste: Platzhalter wird gesäubert")
+        st1 = await L.evaluate(f"staffStatic({json.dumps(body)})")
+        check('Bert Beispiel' in st1 and 'Cleo Test' in st1 and 'Funktion' in st1, "Druck: Mitarbeiterliste als Tabelle")
+        b64 = await L.evaluate("""(async(h)=>{ const bl = await buildDocx([{ title: 'T', meta: [], html: h }], { title: 'T' }); const u = new Uint8Array(await bl.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); })""", body)
+        check_docx(base64.b64decode(b64), "Word: Mitarbeiterliste", ['Anna Muster', 'Bert Beispiel', 'Apotheker/in'])
+        await L.evaluate(f"personDlg({json.dumps(ids['Dora'])})"); await L.select_option("#pP", "sonst"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(350)
+        check('Dora Probe' in await L.evaluate(f"staffStatic({json.dumps(body)})") and 'Mitarbeiter/in' in await L.evaluate(f"staffStatic({json.dumps(body)})"), "Mitarbeiterliste aktualisiert sich automatisch")
+        # Reiter
+        await L.evaluate("setView('reads')"); await L.wait_for_timeout(200)
+        tabt = await L.inner_text(".tab[data-view=reads]"); at = await L.inner_text('#app')
+        check('Interne Audits' in tabt and 'Lesebestätigung' not in tabt, f"Reiter heißt „Interne Audits“ ({tabt.strip()})")
+        check(await L.evaluate("[...document.querySelectorAll('#app .secthd')].map(e=>e.textContent).join('|')") == '📋 Interne Audits|✅ Lesebestätigungen' and 'Was muss ich noch lesen' in at, "Oben Audits, darunter Lesebestätigungen")
+        check(await L.locator(".tab[data-view=reads] .count").count() >= 1, "Reiter zeigt: Audit fällig")
+        # Auditfragen hochladen / bearbeiten
+        aq = {'app': 'luisen-qm-auditfragen', 'format': 1, 'created': '2026-12-18', 'title': 'Testfragen', 'items': [
+            {'no': k1['no'], 'q': 'Wo liegt das Testhandbuch?', 'hint': 'Im Testordner.'}, {'no': k1['no'], 'q': 'Wer prüft <b>das</b>?', 'hint': 'Anna'},
+            {'no': 'X 99', 'q': 'Frage ohne Kapitel?', 'hint': ''}, {'no': 'X 1', 'q': '   ', 'hint': 'leer'}]}
+        await L.click("#audQBtn"); await L.wait_for_timeout(150); await L.click("#aqUp"); await L.wait_for_timeout(150)
+        await L.set_input_files("#aqFile", files=[{'name': 'Auditfragen.json', 'mimeType': 'application/json', 'buffer': json.dumps(aq).encode()}]); await L.wait_for_timeout(400)
+        check('3 Fragen' in await L.inner_text('#aqOut') and 'X 99' in await L.inner_text('#aqOut'), "Auditfragen-Datei erkannt (leere Frage ignoriert, fehlendes Kapitel gemeldet)")
+        await L.click("#aqGo"); await L.wait_for_timeout(500)
+        r = await raw(L); check(len(r['auditQ']) == 3 and r['auditQ'][1]['q'] == 'Wer prüft <b>das</b>?', "Auditfragen übernommen")
+        check(await L.locator('#app b:has-text("Wer prüft <b>das</b>?")').count() == 1, "Fragen werden als Text (nicht als HTML) angezeigt")
+        await L.evaluate("audQUpload()"); await L.set_input_files("#aqFile", files=[{'name': 'Auditfragen.json', 'mimeType': 'application/json', 'buffer': json.dumps(aq).encode()}]); await L.wait_for_timeout(300)
+        await L.click("#aqGo"); await L.wait_for_timeout(500)
+        check(len((await raw(L))['auditQ']) == 3, "Nochmal hochladen (Ergänzen): keine doppelten Fragen")
+        await L.evaluate("setView('hb'); importDlg()"); await L.wait_for_timeout(150)
+        await L.set_input_files("#impFiles", files=[{'name': 'Auditfragen.json', 'mimeType': 'application/json', 'buffer': json.dumps(aq).encode()}]); await L.wait_for_timeout(500)
+        check(await L.locator('#aqOut').count() == 1 and '3 Fragen' in await L.inner_text('#aqOut'), "Auditfragen auch über „📥 Einlesen“ erkannt")
+        await L.evaluate("closeDlg(); setView('reads'); audSub='fragen'; render()"); await L.wait_for_timeout(150)
+        q0 = (await raw(L))['auditQ'][0]
+        await L.click(f"#aq_{q0['id']} >> text=✏️"); await L.fill("#aqQ", "Wo liegt das geänderte Testhandbuch?"); await L.click("#dlgF >> text=💾 Speichern"); await L.wait_for_timeout(400)
+        orphan = [x for x in (await raw(L))['auditQ'] if x['no'] == 'X 99'][0]
+        await L.click(f"#aq_{orphan['id']} >> text=🗑️"); await L.click("#dlgF >> text=🗑️ Löschen"); await L.wait_for_timeout(400)
+        await L.evaluate(f"audQDlg('', {json.dumps(k1['no'])})"); await L.fill("#aqQ", "Neue Testfrage?"); await L.fill("#aqH", "Soll-Test"); await L.click("#dlgF >> text=💾 Speichern"); await L.wait_for_timeout(400)
+        r = await raw(L); qs = [x['q'] for x in r['auditQ']]
+        check(qs == ['Wo liegt das geänderte Testhandbuch?', 'Wer prüft <b>das</b>?', 'Neue Testfrage?'], f"Fragen ändern, löschen, ergänzen {qs}")
+        await L.evaluate("audQExport()"); nm, dat = await last_download(L); ex = json.loads(dat.decode())
+        check(nm.startswith('Auditfragen') and ex['app'] == 'luisen-qm-auditfragen' and len(ex['items']) == 3, "Auditfragen als Datei sichern")
+        # Regelaudit starten (Dora zunächst nicht dabei, PKA nicht zu Kapitel k1)
+        await L.evaluate("audSub=''; render()"); await L.wait_for_timeout(100)
+        await L.click("#audStart"); await L.wait_for_timeout(200)
+        ncap = await L.evaluate("audCaps().length")
+        check(await L.locator(".asC").count() == ncap and await L.locator(".asC:checked").count() == ncap and '2026' in await L.inner_text("#asPer"), "Start: alle Kapitel vorausgewählt, Zeitraum 2026")
+        await L.uncheck(f".asR[data-c='{k1['id']}'][value=pka]"); await L.uncheck(f".asP[value='{ids['Dora']}']")
+        await L.click("#dlgF >> text=▶️ Audit starten"); await L.wait_for_timeout(600)
+        r = await raw(L); au = r['audits']; a1 = au[0] if au else {}
+        ch1 = [c for c in a1.get('chapters', []) if c['id'] == k1['id']]
+        check(len(au) == 1 and a1['kind'] == 'plan' and a1['year'] == 2026 and len(a1['chapters']) == ncap and ch1 and ch1[0]['roles'] == ['apo', 'pta', 'sonst'] and ids['Dora'] not in [x['id'] for x in a1['people']], "Regelaudit gestartet (Kapitel, Positionen, Teilnehmer)")
+        check(r['settings'].get('auditRoles', {}).get(k1['no'].replace(' ', '').upper()) == ['apo', 'pta', 'sonst'], "Positionen je Kapitel fürs nächste Mal gemerkt")
+        await L.evaluate("audStartDlg('plan')"); await L.wait_for_timeout(150)
+        check('2026' not in await L.inner_text("#asPer") and '2027' in await L.inner_text("#asPer"), "Zeitraum 2026 kann nicht doppelt gestartet werden")
+        await L.evaluate("closeDlg()")
+        rid = a1['id']
+        # Mitarbeiter-PC: abhaken
+        await sync(T); await T.evaluate("setView('reads')"); await T.wait_for_timeout(200)
+        check(await T.locator('#audStart').count() == 0 and await T.locator('#audQBtn').count() == 0, "Team-PC: kein Starten/Fragen bearbeiten, aber Audit sichtbar")
+        await T.click(f"#aud_{rid} .chip:has-text('Anna Muster')"); await T.wait_for_timeout(200)
+        check(await T.locator(f"#audl_{rid} .audch").count() == ncap, "Anna (Apothekerin): alle Kapitel in der Liste")
+        qt = await T.inner_text(f"#audl_{rid}")
+        check('3 Fragen zu diesem Kapitel' in qt, "Fragen je Kapitel werden angezeigt")
+        await T.evaluate(f"audTickDlg({json.dumps(rid)}, {json.dumps(ids['Anna'])}, [{json.dumps(k1['id'])}])"); await T.wait_for_timeout(150)
+        await T.fill("#atBy", "Anna Muster"); await T.click("#dlgF >> text=✓ Abhaken"); await T.wait_for_timeout(200)
+        check('Kollege' in await T.inner_text('#dlgB'), "Man kann sich nicht selbst auditieren")
+        await T.evaluate(f"audTickDlg({json.dumps(rid)}, {json.dumps(ids['Anna'])}, [{json.dumps(k1['id'])}])"); await T.wait_for_timeout(150)
+        await T.fill("#atBy", "Bert Beispiel"); await T.click("#dlgF >> text=✓ Abhaken"); await T.wait_for_timeout(600)
+        r = await raw(T); tk = r['audits'][0]['ticks'].get(ids['Anna'], {}).get(k1['id'])
+        check(tk and tk['by'] == 'Bert Beispiel' and tk['res'] == 'ok' and tk['date'] == '2026-12-18', f"Kapitel abgehakt mit Auditor und Datum {tk}")
+        await T.evaluate("render()"); await T.wait_for_timeout(150)
+        n_open = await T.locator(f"#audl_{rid} .audC").count()
+        await T.check(f"#audl_{rid} input[data-nokeep][type=checkbox]:not(.audC)"); await T.click("text=✓ Ausgewählte Kapitel abhaken"); await T.wait_for_timeout(150)
+        await T.fill("#atBy", "Bert Beispiel"); await T.check("input[name=atR][value=abw]"); await T.click("#dlgF >> text=✓ Abhaken"); await T.wait_for_timeout(200)
+        check(await T.locator('#dlg.show, #dlgB:visible').count() >= 1 and await T.locator('#atN').count() == 1, "Abweichung ohne Beschreibung wird nicht gespeichert")
+        await T.fill("#atN", "Testabweichung beim Ablauf"); await T.click("#dlgF >> text=✓ Abhaken"); await T.wait_for_timeout(600)
+        r = await raw(T); ta = r['audits'][0]['ticks'][ids['Anna']]
+        check(len(ta) == ncap and sum(1 for v in ta.values() if v['res'] == 'abw') == n_open and n_open == ncap - 1, f"Mehrere Kapitel auf einmal abgehakt (Abweichung, {n_open})")
+        await T.click(f"#aud_{rid} .chip:has-text('Cleo Test')"); await T.wait_for_timeout(200)
+        check(await T.locator(f"#audl_{rid} .audch").count() == ncap - 1, "Cleo (PKA): Kapitel ohne PKA fehlt")
+        await T.evaluate(f"audTickDlg({json.dumps(rid)}, {json.dumps(ids['Cleo'])}, [{json.dumps(a1['chapters'][-1]['id'])}])"); await T.fill("#atBy", "Anna Muster"); await T.click("#dlgF >> text=✓ Abhaken"); await T.wait_for_timeout(500)
+        await T.click(f"#audl_{rid} >> text=↩️"); await T.click("#dlgF >> text=↩️ Zurücknehmen"); await T.wait_for_timeout(500)
+        check(not (await raw(T))['audits'][0]['ticks'].get(ids['Cleo']), "Haken zurücknehmen")
+        # Neuer Mitarbeiter mitten im Audit
+        await sync(L); await L.evaluate("render()"); await L.wait_for_timeout(150)
+        check('Noch nicht in diesem Audit' in await L.inner_text(f"#aud_{rid}") and 'Dora Probe' in await L.inner_text(f"#aud_{rid}"), "Hinweis: Dora ist noch nicht im Audit")
+        await L.click(f"#aud_{rid} >> text=➕ aufnehmen"); await L.wait_for_timeout(500)
+        dp = [x for x in (await raw(L))['audits'][0]['people'] if x['id'] == ids['Dora']]
+        check(dp and dp[0].get('late') and dp[0].get('added'), "Neue Mitarbeiterin nachträglich aufgenommen (markiert)")
+        # Leitung: Übersicht, Maßnahme aus Abweichung
+        await L.evaluate(f"document.getElementById('audmx_{rid}').open = true"); mx = await L.inner_text(f"#audmx_{rid}")
+        check('⚠' in mx and 'Testabweichung' in mx, "Übersicht für die Leitung mit Abweichungen")
+        await L.click(f"#audmx_{rid} >> text=🛠️ Maßnahme anlegen >> nth=0"); await L.wait_for_timeout(150)
+        check('Internes Audit' in await L.input_value('#mY') and await L.input_value('#mS') == 'audit', "Maßnahme aus Abweichung vorbelegt")
+        await L.fill("#mT", "Testmaßnahme aus Audit"); await L.click("#dlgF >> text=💾 Speichern"); await L.wait_for_timeout(500)
+        r = await raw(L); ma = [m for m in r['measures'] if m['title'] == 'Testmaßnahme aus Audit']
+        check(ma and ma[0].get('audit') == rid and ma[0].get('ap') == ids['Anna'], "Maßnahme mit der Abweichung verknüpft")
+        await L.evaluate("setView('reads')"); await L.wait_for_timeout(150); await L.evaluate(f"document.getElementById('audmx_{rid}').open = true")
+        check('Testmaßnahme aus Audit' in await L.inner_text(f"#audmx_{rid}"), "Übersicht zeigt die Maßnahme")
+        # Drucken
+        await L.evaluate(f"audPrint({json.dumps(rid)}, 'sig')"); await L.wait_for_timeout(200); ph = await L.evaluate("window.__lastPrint.html")
+        check('Unterschriftenliste' in ph and 'auditiert' in ph and 'Anna Muster' in ph and 'Dora Probe' in ph and 'nachträglich' in ph and 'class="s"' in ph and 'landscape' in ph, "Druck: Unterschriftenliste mit Unterschriftsfeldern")
+        prints = {'sig': ph}
+        for w in ['rep', 'chk']:
+            await L.evaluate(f"audPrint({json.dumps(rid)}, '{w}')"); await L.wait_for_timeout(200); prints[w] = await L.evaluate("window.__lastPrint.html")
+        check('Auditbericht' in prints['rep'] and 'Testabweichung beim Ablauf' in prints['rep'] and 'Testmaßnahme aus Audit' in prints['rep'] and 'Bert Beispiel' in prints['rep'], "Druck: Auditbericht (Übersicht, Abweichungen, Maßnahmen)")
+        check('Neue Testfrage?' in prints['chk'] and 'Soll-Test' in prints['chk'] and 'Wer prüft &lt;b&gt;das&lt;/b&gt;?' in prints['chk'], "Druck: Fragen-Checkliste (sicher maskiert)")
+        await L.evaluate(f"audPrint({json.dumps(rid)}, 'one', {json.dumps(ids['Dora'])})"); await L.wait_for_timeout(200); prints['one'] = await L.evaluate("window.__lastPrint.html")
+        check('Audit-Nachweis: Dora Probe' in prints['one'] and 'Nachträglich' in prints['one'] and 'Unterschrift' in prints['one'], "Druck: Einzelnachweis für neue Mitarbeiterin")
+        await L.evaluate(f"audPrint({json.dumps(rid)}, 'one', '')"); await L.wait_for_timeout(200)
+        check((await L.evaluate("window.__lastPrint.html")).count('Audit-Nachweis:') == len(a1['people']) + 1, "Druck: Einzelnachweise für alle (je eine Seite)")
+        os.makedirs(os.path.join(HERE, 'out'), exist_ok=True)
+        for w, h in prints.items():
+            with open(os.path.join(HERE, 'out', f'audit_{w}.html'), 'w') as f: f.write(h)
+        # Abschließen
+        await L.click(f"#aud_{rid} >> text=✅ Prüfen und abschließen"); await L.wait_for_timeout(150)
+        check('Noch nicht vollständig' in await L.inner_text('#dlgB'), "Abschließen warnt: noch nicht vollständig")
+        await L.click("#dlgF >> text=✅ Abschließen"); await L.wait_for_timeout(300)
+        check(not (await raw(L))['audits'][0].get('closedAt'), "Ohne Bestätigung „geprüft“ kein Abschluss")
+        await L.check('#acOk'); await L.click("#dlgF >> text=✅ Abschließen"); await L.wait_for_timeout(800)
+        r = await raw(L); a1 = r['audits'][0]
+        check(a1.get('closedAt') and a1.get('closedBy') and 'Abweichung' in a1.get('summary', '') and a1.get('complete') is False, "Audit abgeschlossen (Bewertung gespeichert)")
+        check(await L.locator('#apSig').count() == 1, "Nach dem Abschluss: Druckfenster für Unterschriftenliste")
+        await L.evaluate("closeDlg()")
+        await sync(T); await T.evaluate(f"audTickDlg({json.dumps(rid)}, {json.dumps(ids['Bert'])}, [{json.dumps(k1['id'])}])"); await T.wait_for_timeout(150)
+        check(await T.locator('#atBy').count() == 0, "Abgeschlossenes Audit: kein Abhaken mehr möglich")
+        await L.evaluate("setView('reads')"); await L.evaluate("document.getElementById('audClosed').open = true"); await L.click("text=↩️ Wieder öffnen"); await L.click("#dlgF >> text=↩️ Wieder öffnen"); await L.wait_for_timeout(500)
+        check(not (await raw(L))['audits'][0].get('closedAt'), "Leitung kann wieder öffnen")
+        await L.evaluate(f"audCloseDlg({json.dumps(rid)})"); await L.check('#acOk'); await L.click("#dlgF >> text=✅ Abschließen"); await L.wait_for_timeout(800); await L.evaluate("closeDlg()")
+        check(await L.evaluate("audState()") == 'ok', "Regelaudit 2026 erledigt")
+        # Rhythmus 2× jährlich
+        await L.evaluate("setView('reads')"); await L.select_option('#audFreq', '2'); await L.wait_for_timeout(500)
+        check((await raw(L))['settings'].get('auditPerYear') == 2 and await L.evaluate("JSON.stringify(audPeriodOf('2027-03-01'))") == '{"year":2027,"half":1}' and await L.evaluate("audState()") == 'ok', "Einstellung 2× jährlich (Halbjahre)")
+        await L.evaluate("audStartDlg('plan')"); await L.wait_for_timeout(150)
+        check('1. Halbjahr 2027' in await L.inner_text('#asPer'), "Nächstes Regelaudit: 1. Halbjahr 2027")
+        await L.evaluate("closeDlg()")
+        # Außerplanmäßiges Audit zu einzelnen Kapiteln
+        await L.evaluate("audStartDlg('extra')"); await L.wait_for_timeout(150)
+        check(await L.locator('.asC:checked').count() == 0, "Außerplanmäßig: keine Kapitel vorausgewählt")
+        await L.check(f".asC[value='{k1['id']}']"); await L.click("#dlgF >> text=▶️ Audit starten"); await L.wait_for_timeout(300)
+        check(len((await raw(L))['audits']) == 1, "Außerplanmäßig: Anlass ist Pflicht")
+        await L.fill('#asWhy', 'Testanlass Fehler'); await L.click("#dlgF >> text=▶️ Audit starten"); await L.wait_for_timeout(600)
+        r = await raw(L); ex = [x for x in r['audits'] if x['kind'] == 'extra']
+        check(ex and len(ex[0]['chapters']) == 1 and ex[0]['reason'] == 'Testanlass Fehler' and await L.evaluate("audState()") == 'ok', "Außerplanmäßiges Audit zu einem Kapitel")
+        # Audit für neue Mitarbeiter nach dem Regelaudit
+        await L.evaluate(f"audStartDlg('neu', {{people: [{json.dumps(ids['Dora'])}]}})"); await L.wait_for_timeout(150)
+        check(await L.locator('.asC:checked').count() == ncap and await L.locator('.asP:checked').count() == 1, "Neue Mitarbeiter: Kapitel vom Regelaudit übernommen")
+        await L.click("#dlgF >> text=▶️ Audit starten"); await L.wait_for_timeout(600)
+        r = await raw(L); nu = [x for x in r['audits'] if x['kind'] == 'neu']
+        check(nu and [x['id'] for x in nu[0]['people']] == [ids['Dora']] and 'Dora Probe' in await L.evaluate(f"audTitle(audById({json.dumps(nu[0]['id'])}))"), "Audit für neue Mitarbeiterin angelegt")
+        await L.evaluate(f"setView('reads'); audPerson[{json.dumps(nu[0]['id'])}]={json.dumps(ids['Dora'])}; render()"); await L.wait_for_timeout(200)
+        await L.screenshot(path=os.path.join(HERE, 'screenshot_audits.png'), full_page=True)
+        await L.evaluate(f"audDel({json.dumps(nu[0]['id'])})"); await L.click("#dlgF >> text=🗑️ Löschen"); await L.wait_for_timeout(500)
+        check(len((await raw(L))['audits']) == 2, "Leitung kann ein Audit löschen")
+        await L.evaluate("setView('hb'); cur=''; render()"); await L.wait_for_timeout(150)
+        check('Interne Audits' in await L.inner_text('.tiles'), "Startseite: Kachel „Interne Audits“")
+        await L.evaluate("exportPackage(false)"); await L.wait_for_timeout(2500); nm, dat = await last_download(L)
+        zn = zipfile.ZipFile(io.BytesIO(dat)).namelist()
+        check('3 Nachweise/Interne Audits.docx' in zn, "Paket für den Amtsapotheker enthält die internen Audits")
+        check_docx(zipfile.ZipFile(io.BytesIO(dat)).read('3 Nachweise/Interne Audits.docx'), "Audit-Nachweis Word", ['Internes Audit 2026', 'Testabweichung beim Ablauf'])
+        await L.evaluate("setView('hilfe')"); await L.wait_for_timeout(100)
+        check('Interne Audits' in await L.inner_text('#hl_audit'), "Anleitung: Thema „Interne Audits“")
+        await L.evaluate("setView('reads')"); await L.wait_for_timeout(100)
 
         # ---------- Sicherung / beschädigte Datei
         bk = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Sicherungen__'))).json())()")

@@ -65,7 +65,22 @@
 - Rechtsgrundlage je Dokument `docs[].ref` (Editor-Feld, Kopf in Word/PDF), Inhaltsverzeichnis-Filter (`qm_tocFilter`), Übersicht-Kacheln auf der
   Startseite, Reiter „❓ Anleitung“ (`HELP`) und runde ?-Knöpfe (`helpBtn(key)`).
 - Quelltext liegt in Teilen unter `src/` (p1 Kopf/CSS, p2 Kern, p3 Word, p4 Export/Import, p5 Ansichten, p7 Diagramme, p8 SI/Maßnahmen/Hilfe,
-  p6 Rest, `si_templates.json`, Logo). **Nur dort ändern**, dann `python3 src/build.py` → schreibt `index.html` (beides committen).
+  p9 Audits/Mitarbeiterliste, p6 Rest, `si_templates.json`, Logo). **Nur dort ändern**, dann `python3 src/build.py` → schreibt `index.html` (beides committen).
+
+## Seit 2.2
+- **Positionen** `people[].pos` = `apo` | `pta` | `pka` | `sonst` (leer = keine Angabe → bekommt im Audit alle Kapitel). Auswahl im Mitarbeiter-Fenster.
+- **Automatische Mitarbeiterliste** im Text: `<div class="qm-staff"></div>` (nur Platzhalter, `sanitizeHtml` leert ihn). Anzeige `renderStaff(root)`,
+  Druck/Word `staffStatic(html)` (in `printDocHtml` und `buildDocx`), Editor-Knopf „👥 Mitarbeiterliste“ (`edStaff`). Inhalt: AL (`settings.owner`),
+  QMB (`settings.qmb`), dann aktive Mitarbeiter nach Position. Es stehen nie Namen im gespeicherten Text.
+- **Interne Audits** (`p9_audit.js`): Reiter-Schlüssel bleibt `reads`, heißt aber „📋 Interne Audits“ – oben Audits (`audHtml`), darunter Lesebestätigungen
+  (`readsHtml`). Regelaudit je Zeitraum (`settings.auditPerYear` 1|2 → Jahr bzw. Halbjahr, `audCovers`), außerplanmäßig/Nachaudit (`extra`/`nach`,
+  Anlass Pflicht, gewählte Kapitel), Audit für neue Mitarbeiter (`neu`, Kapitel vom letzten Regelaudit). Mitarbeiter haken je Kapitel ab (Auditor/in
+  Pflicht, nicht man selbst; Ergebnis ok/abw, bei Abweichung Bemerkung Pflicht), mehrere auf einmal möglich. Leitung (`canRelease`): Übersicht-Matrix,
+  Maßnahme aus Abweichung (`measures[].audit/ap/ad`, Anlass `audit`), Abschluss mit Bestätigung; wieder öffnen/löschen nur `lead()`.
+  Drucke: Unterschriftenliste und Auditbericht (A4 quer, `@page land`), Einzelnachweis je Person, Fragen-Checkliste. Nachweis auch im Amtsapotheker-Paket.
+- **Auditfragen** `auditQ[]` liegen nur in der Datendatei; Datei `.json` mit `app:'luisen-qm-auditfragen'` (hochladen im Reiter oder über „📥 Einlesen“,
+  Ergänzen ohne Doppelte oder Ersetzen; Sichern als Datei). Zuordnung zum Kapitel über die Nummer (`nk`, auch Unternummern wie „C 1.7“).
+  Die Fragen zum QM des Nutzers sind dessen Inhalt → **nie ins Repository**.
 
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
@@ -80,6 +95,10 @@ Seit 1.1 zusätzlich: `people[].perm`, `people[].pinHash`, `settings.groups`, `s
 Seit 2.0 zusätzlich: `docs[].ref`, `settings.siMonths`, `settings.siCustom`,
 `siRuns:[{id,start,by,areas:[{id,title,items:[{id,q,ref,hint,own}]}],ans:{itemId:{a,note,at,by}},createdAt,closedAt,closedBy,nextDue,team,summary,dropped}]`,
 `measures:[{id,title,src,why,who,due,status,created,createdBy,run,item,siQ,doneAt,doneBy,doneNote,effDue,effAt,effBy,effNote,updatedAt}]`.
+Seit 2.2 zusätzlich: `people[].pos`, `settings.auditPerYear`, `settings.auditRoles {KAPITELNR_ohne_Leerzeichen: [Positionen] | [] = nicht auditieren}`,
+`measures[].audit/ap/ad`, `auditQ:[{id,no,q,hint}]`,
+`audits:[{id,kind:'plan'|'extra'|'nach'|'neu',year,half,start,due,reason,chapters:[{id,no,title,roles:[]}],people:[{id,added,late}],
+ticks:{personId:{docId:{at,date,by,res:'ok'|'abw',note,pc}}},createdAt,createdBy,closedAt,closedBy,summary,complete}]`.
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
 
 Lesestatus: bestätigt, wenn `reads[doc][person].v >= readV`; älter = orange („neu lesen“).
@@ -92,6 +111,7 @@ cd tests && CHROME=/opt/pw-browsers/chromium python3 test_qm.py   # muss „ERGE
 ```
 Geprüft u. a.: Word-Import (Überschriften, Listen, verbundene Zellen, Links, Bilder, Sonderzeichen), Entwurf/Freigabe/Versionen, Lesebestätigung,
 SOP-Aufklappfelder, Archiv, Rechte/Anmeldung, Hauptkapitel, Archiv alter Versionen (5 Jahre, löschen, ausschalten), Nummerierung, App-Installation, Mustergliederung, Suche, Word-Export (mit python-docx geprüft, Rundreise), PDF-Druckansicht, Amtsapotheker-Paket, Links, PIN, zwei PCs;
+seit 2.2: Positionen, Mitarbeiterliste (Editor, Druck, Word, Sicherheit), Auditfragen (hochladen, ändern, löschen, sichern), Audits (starten, abhaken, Abweichung → Maßnahme, neue Mitarbeiter, Drucke, Abschluss, 2× jährlich, außerplanmäßig);
 seit 2.0: Ablaufdiagramme (anlegen, bearbeiten, speichern, Suche, Word/PDF, Sicherheit), Selbstinspektion, Maßnahmen, QM-Paket, Sammel-Freigabe, Anleitung/?-Hilfe.
 Der Testserver hält die Dateien nur im Speicher: vor jedem Lauf neu starten.
 

@@ -3,7 +3,7 @@
    ============================================================ */
 const SI_ANS = [['ja', '✓ Ja', 'y'], ['teil', '◐ Teilweise', 't'], ['nein', '✗ Nein', 'n'], ['na', '– Entfällt', 'x']];
 const SI_ANS_T = { ja: 'Ja', teil: 'Teilweise', nein: 'Nein', na: 'Entfällt' };
-const MS_SRC = { si: 'Selbstinspektion', fehler: 'Fehler / Beinahe-Fehler', besch: 'Kundenbeschwerde', amt: 'Begehung / Behörde', ring: 'Ringversuch', schul: 'Schulung / Unterweisung', sonst: 'Sonstiges' };
+const MS_SRC = { si: 'Selbstinspektion', audit: 'Internes Audit', fehler: 'Fehler / Beinahe-Fehler', besch: 'Kundenbeschwerde', amt: 'Begehung / Behörde', ring: 'Ringversuch', schul: 'Schulung / Unterweisung', sonst: 'Sonstiges' };
 const MS_ST = { offen: 'offen', erledigt: 'erledigt – Wirksamkeit prüfen', wirksam: 'abgeschlossen (wirksam)' };
 let siArea = '', siRunView = '', msFilter = 'offen', tocFilter = lsGet('tocFilter') || 'alle';
 
@@ -199,7 +199,7 @@ function msShow(id){ const m = data.measures.find(x => x.id === id); if (!m) ret
 function msDlg(id, pre){
   if (!canEdit()) return;
   const m = id ? data.measures.find(x => x.id === id) : null; pre = pre || {};
-  const v = m || { title: '', src: pre.src || 'sonst', who: '', due: addMonths(today(), 1), why: pre.q ? 'Selbstinspektion: ' + pre.q : '' };
+  const v = m || { title: '', src: pre.src || 'sonst', who: '', due: addMonths(today(), 1), why: pre.why || (pre.q ? 'Selbstinspektion: ' + pre.q : '') };
   dialog(m ? '✏️ Maßnahme bearbeiten' : '🛠️ Neue Maßnahme', `<label>Was ist zu tun? *</label><input id="mT" maxlength="200" value="${esc(v.title)}" placeholder="z. B. Kühlschrank-Thermometer kalibrieren lassen">
     <div class="grid g2" style="margin-top:10px"><div><label>Anlass</label><select id="mS">${Object.entries(MS_SRC).map(([k, t]) => `<option value="${k}" ${v.src === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div><label>Frist</label><input id="mD" type="date" value="${esc(v.due || '')}"></div>
@@ -212,7 +212,7 @@ function msDlg(id, pre){
       closeDlg();
       mutate(d => {
         if (m) { const y = d.measures.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Maßnahme geändert: ' + t); }
-        else { d.measures.push({ id: uid('m'), ...val, status: 'offen', created: Date.now(), createdBy: whoAmI(), ...(pre.run ? { run: pre.run, item: pre.item, siQ: pre.q } : {}) }); logAdd(d, 'Maßnahme angelegt: ' + t); }
+        else { d.measures.push({ id: uid('m'), ...val, status: 'offen', created: Date.now(), createdBy: whoAmI(), ...(pre.run ? { run: pre.run, item: pre.item, siQ: pre.q } : {}), ...(pre.audit ? { audit: pre.audit, ap: pre.ap, ad: pre.ad } : {}) }); logAdd(d, 'Maßnahme angelegt: ' + t); }
       }).then(() => { if (lastSaveOk) flash('✓ Maßnahme gespeichert'); });
     }]], true);
   setTimeout(() => document.getElementById('mT')?.focus(), 50);
@@ -253,6 +253,7 @@ function msPdf(){
 function tabBadge(k){
   if (k === 'mass') { const o = data.measures.filter(msOver).length, n = data.measures.filter(m => m.status === 'offen').length; return o ? ` <span class="count red" title="überfällige Maßnahmen">${o}</span>` : n ? ` <span class="count" title="offene Maßnahmen">${n}</span>` : ''; }
   if (k === 'si') { const s = siState(); return s === 'over' ? ' <span class="count red" title="Selbstinspektion fällig">!</span>' : s === 'run' ? ' <span class="count" title="Selbstinspektion läuft">…</span>' : ''; }
+  if (k === 'reads' && typeof audState === 'function') { const s = audState(); return s === 'late' ? ' <span class="count red" title="Internes Audit: Frist überschritten">!</span>' : s === 'due' && canRelease() ? ' <span class="count" title="Internes Audit noch nicht begonnen">!</span>' : ''; }
   return '';
 }
 function dashHtml(){
@@ -264,7 +265,8 @@ function dashHtml(){
   return `<div class="tiles">
     ${tile('🔍', 'Selbstinspektion', run ? siStats(run).pct + ' %' : st === 'never' ? '–' : fmtDate(nd), run ? 'läuft – weitermachen' : st === 'never' ? 'noch keine durchgeführt' : st === 'over' ? 'überfällig!' : 'nächste fällig', st === 'over' || st === 'never' ? 'bad' : st === 'soon' || st === 'run' ? 'mid' : 'good', "setView('si')")}
     ${tile('🛠️', 'Maßnahmen', mo.length, mov.length ? mov.length + ' überfällig' : me2.length ? me2.length + ' × Wirksamkeit prüfen' : 'offen', mov.length ? 'bad' : mo.length || me2.length ? 'mid' : 'good', "msFilter='offen';setView('mass')")}
-    ${tile('✅', 'Lesebestätigungen', rd, rd ? 'noch offen (alle Mitarbeiter)' : 'alles gelesen', rd ? 'mid' : 'good', "setView('reads')")}
+    ${(() => { const as = audState(), ar = audOpen()[0], ap = audPeriodOf(today()); return tile('📋', 'Interne Audits', ar ? audStats(ar).pct + ' %' : as === 'ok' ? '✓' : '–', ar ? 'läuft – ' + (audOpen().length > 1 ? audOpen().length + ' Audits' : esc(audTitle(ar).slice(0, 40))) : as === 'ok' ? 'Audit ' + esc(audPeriodLabel(ap)) + ' erledigt' : 'Audit ' + esc(audPeriodLabel(ap)) + ' noch offen', as === 'late' ? 'bad' : as === 'ok' ? 'good' : 'mid', "setView('reads')"); })()}
+    ${tile('✅', 'Lesebestätigungen', rd, rd ? 'noch offen (alle Mitarbeiter)' : 'alles gelesen', rd ? 'mid' : 'good', "setView('reads');setTimeout(()=>document.getElementById('lesebest')?.scrollIntoView(),50)")}
     ${tile('⏰', 'Überprüfung', due.length, due.length ? 'Kapitel fällig' : 'nichts fällig', due.some(x => reviewState(x) === 'over') ? 'bad' : due.length ? 'mid' : 'good', "tocFilter='review';lsSet('tocFilter','review');render()")}
     ${tile('✏️', 'Entwürfe', drafts.length, drafts.length ? 'warten auf Freigabe' : 'keine', drafts.length ? 'mid' : 'good', "tocFilter='draft';lsSet('tocFilter','draft');render()")}
   </div>${canRelease() && drafts.length > 1 ? `<div class="row" style="margin:-6px 0 14px"><button class="btn green small" onclick="bulkReleaseDlg()">✅ Mehrere Entwürfe auf einmal freigeben …</button></div>` : ''}`;
@@ -321,6 +323,7 @@ let pakList = null;
 async function pakRead(file){
   const out = document.getElementById('impOut');
   let p; try { p = JSON.parse(await file.text()); } catch(e){ out.innerHTML = '<div class="warn">Die Datei ist kein QM-Paket.</div>'; return; }
+  if (p && p.app === 'luisen-qm-auditfragen' && typeof audQImportDlg === 'function') { closeDlg(); return audQImportDlg(p); }
   if (!p || p.app !== 'luisen-qm-paket' || !Array.isArray(p.docs)) { out.innerHTML = '<div class="warn">Die Datei ist kein QM-Paket. (Eine Sicherungsdatei spielen Sie unter ⚙️ Einstellungen → „Sicherung zurückspielen“ ein.)</div>'; return; }
   const k = s => String(s || '').toLowerCase().replace(/\s+/g, '');
   pakList = { meta: p, groups: Array.isArray(p.groups) ? p.groups.filter(g => g && /^[A-Z]$/.test(g.key) && g.title) : [], items: p.docs.filter(x => x && (x.kind === 'kap' || x.kind === 'sop') && x.title).map((x, i) => {
@@ -377,7 +380,7 @@ function showHelp(k){ const h = HELP[k]; if (!h) return; dialog('❓ ' + h[0], h
 const HELP = {
   start: ['Überblick: Was kann das QM-Handbuch?', `<p style="margin-top:0">Das Programm ist das <b>Qualitätsmanagement-Handbuch</b> der Apotheke – am Bildschirm statt im Ordner. Oben sind die Reiter:</p><ul>
     <li><b>📘 Handbuch</b> – alle Kapitel und SOPs (Arbeitsanweisungen) mit Ablaufdiagrammen. Links das Inhaltsverzeichnis, rechts der Text.</li>
-    <li><b>✅ Lesebestätigung</b> – jede/r Mitarbeiter/in bestätigt, dass er/sie die gültige Fassung gelesen hat.</li>
+    <li><b>📋 Interne Audits</b> – oben die <b>internen Audits</b> (Mitarbeiter auditieren sich gegenseitig und haken Kapitel ab), darunter die <b>Lesebestätigungen</b> (jede/r bestätigt, dass er/sie die gültige Fassung gelesen hat).</li>
     <li><b>🔍 Selbstinspektion</b> – die jährliche Selbstüberprüfung nach § 2a ApBetrO mit fertigen Fragen und PDF-Protokoll (nur Leitung / Berechtigte).</li>
     <li><b>🛠️ Maßnahmen</b> – was verbessert werden muss, mit Verantwortlichem, Frist und Wirksamkeitsprüfung (nur Leitung / Berechtigte).</li>
     <li><b>🔗 Links</b> – wichtige Internetseiten (ABDA, AMK, Behörden …).</li>
@@ -388,7 +391,19 @@ const HELP = {
   hb: ['Handbuch lesen und suchen', `<ol class="steps" style="margin-top:0"><li>Links im <b>Inhaltsverzeichnis</b> ein Kapitel anklicken. Kapitel sind nach Hauptkapiteln (A, B, C …) geordnet.</li><li>Der kleine Pfeil <b>▸</b> klappt die <b>SOPs</b> eines Kapitels auf. Die SOPs stehen außerdem unten im Kapitel.</li>
     <li>Oben links im Feld <b>„🔍 Im Handbuch suchen“</b> ein Wort eingeben (z. B. „Rezeptur“) – alle Fundstellen erscheinen, auch in Ablaufdiagrammen.</li><li><b>📄 Word</b> und <b>🖨️ PDF / Drucken</b> geben das Kapitel aus – mit Kopf, Version und Seitenzahl.</li></ol>
     <p>Für die Leitung zeigt die Auswahl <b>„Anzeigen: …“</b> unter dem Suchfeld nur Entwürfe, nur Freigegebene oder nur Kapitel mit fälliger Überprüfung.</p>`],
-  reads: ['Lesebestätigung', `<ol class="steps" style="margin-top:0"><li>Reiter <b>✅ Lesebestätigung</b> öffnen und den <b>eigenen Namen</b> wählen.</li><li>Es erscheinen alle Kapitel, die man noch lesen muss. Kapitel öffnen, lesen, unten auf <b>„Gelesen und verstanden“</b> klicken.</li><li>Die Leitung sieht in der Übersicht, wer was noch nicht gelesen hat, und kann den <b>Nachweis</b> als Word/PDF herunterladen (z. B. für den Amtsapotheker).</li></ol>
+  audit: ['Interne Audits', `<p style="margin-top:0">Interne Audits (Selbstinspektion nach § 2a ApBetrO) prüfen, ob das QM-Handbuch im Alltag bekannt ist und so gelebt wird. Das Programm ist so gebaut, dass die <b>Mitarbeiter die Arbeit selbst machen</b> und die Leitung nur noch <b>prüft</b>.</p>
+    <p><b>Für die Leitung (ca. 5 Minuten):</b></p><ol class="steps"><li>Reiter <b>📋 Interne Audits</b> → <b>„▶️ Audit … starten“</b>. Kapitel und Positionen sind vorausgewählt – einfach <b>„▶️ Audit starten“</b> klicken.</li>
+    <li>Im Team ansagen: „Bitte bis … gegenseitig auditieren und abhaken.“ (Die Fragen-Checkliste kann man auch ausdrucken: 🖨️ Drucken.)</li>
+    <li>Ab und zu in die <b>„📊 Übersicht für die Leitung“</b> schauen: Wer hat was erledigt? Gibt es <b>Abweichungen</b>? Zu jeder Abweichung mit einem Klick eine <b>🛠️ Maßnahme</b> anlegen.</li>
+    <li>Zum Schluss <b>„✅ Prüfen und abschließen“</b> → dann <b>Unterschriftenliste</b> und <b>Auditbericht</b> drucken, unterschreiben lassen, in den Auditordner legen.</li></ol>
+    <p><b>Für die Mitarbeiter:</b></p><ol class="steps"><li>Reiter <b>📋 Interne Audits</b> → beim laufenden Audit auf den <b>eigenen Namen</b> klicken.</li>
+    <li>Ein Kollege (Auditor/in) stellt die Fragen zu einem Kapitel – sie stehen unter <b>„❓ Fragen zu diesem Kapitel“</b>, mit der richtigen Antwort („Soll“).</li>
+    <li>Danach <b>„✓ Abhaken“</b>: Auditor/in eintragen, Ergebnis „In Ordnung“ oder „Abweichung“ (mit kurzer Beschreibung). Mehrere Kapitel auf einmal: Kästchen ankreuzen → <b>„✓ Ausgewählte Kapitel abhaken“</b>.</li></ol>
+    <p><b>Rhythmus:</b> Regelaudits 1× jährlich, umstellbar auf 2× jährlich (Auswahl „Rhythmus“). Zusätzlich gibt es <b>außerplanmäßige Audits</b> und <b>Nachaudits</b> zu einzelnen Kapiteln (z. B. nach einem Fehler) – Knopf „➕ Außerplanmäßiges Audit“.</p>
+    <p><b>Neue Mitarbeiter:</b> Läuft ein Audit, erscheint ein Hinweis „Noch nicht in diesem Audit: … ➕ aufnehmen“. Ist das Audit schon abgeschlossen: <b>„👤 Audit für neue Mitarbeiter“</b>. Den eigenen Nachweis gibt es unter 🖨️ Drucken → <b>Einzelnachweis</b>.</p>
+    <p><b>Positionen:</b> Unter ⚙️ Einstellungen → Mitarbeiter jedem die Position geben (Apotheker/in, PTA, PKA, Sonstige). Beim Start eines Audits legen Sie je Kapitel fest, welche Positionen befragt werden (z. B. Rezeptur nur Apotheker/in und PTA). Das Programm merkt sich das fürs nächste Mal.</p>
+    <p><b>Auditfragen:</b> Knopf <b>„❓ Auditfragen“</b> → Datei „Auditfragen“ hochladen. Danach können Sie Fragen ergänzen (➕), ändern (✏️) und löschen (🗑️) und als Datei sichern.</p>`],
+  reads: ['Lesebestätigung', `<ol class="steps" style="margin-top:0"><li>Reiter <b>📋 Interne Audits</b> öffnen, nach unten zu <b>„✅ Lesebestätigungen“</b> gehen und den <b>eigenen Namen</b> wählen.</li><li>Es erscheinen alle Kapitel, die man noch lesen muss. Kapitel öffnen, lesen, unten auf <b>„Gelesen und verstanden“</b> klicken.</li><li>Die Leitung sieht in der Übersicht, wer was noch nicht gelesen hat, und kann den <b>Nachweis</b> als Word/PDF herunterladen (z. B. für den Amtsapotheker).</li></ol>
     <p>Wird ein Kapitel neu freigegeben, müssen es alle wieder bestätigen – außer die Leitung nimmt bei kleinen Korrekturen den Haken heraus.</p>`],
   edit: ['Bearbeiten und Entwürfe', `<ol class="steps" style="margin-top:0"><li>Kapitel öffnen → <b>✏️ Bearbeiten</b>.</li><li>Den Text ändern wie in Word. Oben in der Leiste: Überschriften, <b>F</b>ett, Listen, Tabelle, Bild, Link, <b>🔀 Ablaufdiagramm</b> und <b>📥 Aus Word</b>.</li>
     <li>Das Feld <b>„Rechtsgrundlage“</b> (z. B. „§ 4 ApBetrO“) erscheint oben im Kapitel.</li><li><b>💾 Entwurf speichern</b>: Die Änderung ist gespeichert, Mitarbeiter sehen aber weiter die gültige Version.</li><li>Gelb markierte Stellen <span class="ph">[bitte prüfen: …]</span> sind Lücken, die Sie ergänzen sollten. Danach die Markierung löschen (Text markieren → <b>⌫ Format</b>).</li></ol>
@@ -409,15 +424,16 @@ const HELP = {
     <p>Überfällige Maßnahmen sind rot und zählen oben am Reiter. <b>📄 Liste als PDF</b> dient als Nachweis. 🔒 Bitte keine Patientennamen oder Gesundheitsdaten eintragen.</p>`],
   links: ['Links', '<p style="margin-top:0">Wichtige Internetseiten zum Anklicken (z. B. AMK-Meldungen, Apothekerkammer). Die Leitung kann Links ergänzen, ändern und löschen.</p>'],
   archiv: ['Archiv und alte Versionen', `<p style="margin-top:0">Kapitel, die nicht mehr gelten, werden <b>archiviert</b> statt gelöscht – sie bleiben als Nachweis erhalten und können wiederhergestellt werden.</p><p>Zusätzlich liegt jede abgelöste Version als Word-Datei im Ordner <b>„Archiv alte Versionen“</b> (Aufbewahrung 5 Jahre, einstellbar unter ⚙️ Einstellungen). Abgelaufene Dateien löscht das Programm nicht von selbst – es zeigt sie an, und Sie entscheiden.</p>`],
-  download: ['Herunterladen und Ausdrucken', '<p style="margin-top:0">Startseite → <b>⬇️ Herunterladen</b>: das ganze Handbuch als eine Word-Datei oder PDF, alle Kapitel einzeln (ZIP) oder das <b>Paket für den Amtsapotheker</b> (Handbuch, Lesebestätigungen, Änderungsübersicht). Für PDF im Druckfenster „Als PDF speichern“ wählen.</p>'],
-  people: ['Mitarbeiter und Rechte', `<p style="margin-top:0">⚙️ Einstellungen → <b>👥 Mitarbeiter</b>: Namen und Kürzel eintragen (oder aus dem Kalender übernehmen). Wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die Bestätigungen bleiben erhalten.</p>
+  download: ['Herunterladen und Ausdrucken', '<p style="margin-top:0">Startseite → <b>⬇️ Herunterladen</b>: das ganze Handbuch als eine Word-Datei oder PDF, alle Kapitel einzeln (ZIP) oder das <b>Paket für den Amtsapotheker</b> (Handbuch, Lesebestätigungen, interne Audits, Änderungsübersicht). Für PDF im Druckfenster „Als PDF speichern“ wählen.</p>'],
+  people: ['Mitarbeiter und Rechte', `<p style="margin-top:0">⚙️ Einstellungen → <b>👥 Mitarbeiter</b>: Namen, Kürzel und <b>Position</b> (Apotheker/in, PTA, PKA, Sonstige) eintragen (oder aus dem Kalender übernehmen und danach mit ✏️ die Position ergänzen). Wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die Bestätigungen bleiben erhalten.</p>
+    <p><b>Mitarbeiterliste im Handbuch:</b> Im Editor fügt der Knopf <b>„👥 Mitarbeiterliste“</b> eine Tabelle ein, die sich <b>automatisch</b> aus dieser Liste füllt (Apothekenleitung, QM-Beauftragte/r, dann nach Position). Neue Mitarbeiter erscheinen dort von selbst.</p>
     <p>Mit <b>✏️</b> beim Namen kann die Leitung einzelnen Mitarbeitern <b>Rechte</b> geben: „Bearbeiten“ oder „Bearbeiten und Freigeben“, jeweils mit eigener PIN. Diese melden sich oben mit <b>🔑 Anmelden</b> an.</p>`],
   install: ['Als App installieren', `<ol class="steps" style="margin-top:0"><li>⚙️ Einstellungen → Karte <b>„📲 Als App installieren“</b> → großer Knopf <b>„📲 QM-Handbuch jetzt als App installieren“</b>.</li><li>Im kleinen Fenster von Edge auf <b>„Installieren“</b> klicken. Danach gibt es ein Symbol auf dem Desktop und im Startmenü.</li><li>Erscheint kein Fenster, ist die App meist schon installiert – oder die Seite einmal mit <b>F5</b> neu laden und den Knopf nochmal drücken.</li></ol>`],
   backup: ['Sicherung', '<p style="margin-top:0">Jede Änderung wird sofort gespeichert. Zusätzlich legt das Programm jeden Tag eine Kopie im Unterordner „Sicherungen“ an. Unter ⚙️ Einstellungen → <b>💾 Sicherung</b> können Sie eine Kopie von Hand anlegen oder eine Sicherung zurückspielen. Bitte die Dateien im Ordner nicht von Hand ändern.</p>'],
   faq: ['Häufige Fragen', `<p style="margin-top:0"><b>Ich sehe meine Änderung auf dem anderen PC nicht.</b> – Das Programm schaut alle 10 Sekunden nach. Notfalls F5 drücken.</p><p><b>Speichern hat nicht geklappt.</b> – Ist Laufwerk X: erreichbar? Explorer öffnen und X: einmal anklicken, dann nochmal versuchen.</p>
     <p><b>Ich kann nicht bearbeiten.</b> – Bearbeiten darf die Leitung und wer Rechte hat (oben „🔑 Anmelden“).</p><p><b>Das Programm ist neu – was ist anders?</b> – Oben erscheint dann „Neue Version ist da“. Updates kommen automatisch; Ihre Daten bleiben unverändert.</p>`]
 };
-const HELP_ORDER = ['start', 'hb', 'reads', 'edit', 'release', 'flow', 'import', 'si', 'mass', 'links', 'archiv', 'download', 'people', 'install', 'backup', 'faq'];
+const HELP_ORDER = ['start', 'hb', 'audit', 'reads', 'edit', 'release', 'flow', 'import', 'si', 'mass', 'links', 'archiv', 'download', 'people', 'install', 'backup', 'faq'];
 function renderHilfe(){
   app().innerHTML = `<div class="card"><h2 style="margin-bottom:4px">❓ Anleitung</h2><p class="muted" style="margin-top:0">Klicken Sie auf ein Thema, um es aufzuklappen. Im Programm führt das runde <span class="qhelp" style="cursor:default">?</span> neben einer Überschrift direkt zur passenden Erklärung.</p>
     ${HELP_ORDER.filter(k => HELP[k]).map((k, i) => `<details class="hlp" id="hl_${k}" ${i === 0 ? 'open' : ''}><summary>${esc(HELP[k][0])}</summary><div class="hlpb">${HELP[k][1]}</div></details>`).join('')}</div>
@@ -437,7 +453,7 @@ function renderHilfe(){
   .sichk{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px}.sicat{border-bottom:1px solid var(--line);padding:6px 0}.sicat summary{cursor:pointer}
   .ftabs{display:flex;gap:6px;flex-wrap:wrap}.ftabs button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 14px;cursor:pointer;font-family:inherit;font-size:14px;color:var(--navy)}.ftabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}.ftabs .n{opacity:.7;margin-left:3px}
   .card.ms.over{border-left:4px solid var(--red)}.flashy{box-shadow:0 0 0 3px var(--gold)}
-  .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}.tile{background:#fff;border:1px solid var(--line);border-top:4px solid #c9d4cc;border-radius:12px;padding:12px 14px;text-align:left;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;gap:2px;color:var(--text)}
+  .tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}.tile{background:#fff;border:1px solid var(--line);border-top:4px solid #c9d4cc;border-radius:12px;padding:12px 14px;text-align:left;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;gap:2px;color:var(--text)}
   .tile:hover{border-color:var(--gold)}.tile .ic{font-size:20px}.tile .tt{font-size:13px;color:var(--muted);font-weight:600}.tile .big{font-size:24px;font-weight:700;color:var(--navy)}.tile .sub{font-size:12.5px;color:var(--muted)}
   .tile.good{border-top-color:var(--green)}.tile.mid{border-top-color:var(--gold)}.tile.bad{border-top-color:var(--red)}.tile.bad .big{color:var(--red)}
   .tocf{font-size:13px;padding:5px 8px;margin:0 0 8px;width:100%}
