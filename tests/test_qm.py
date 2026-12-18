@@ -783,6 +783,56 @@ async def main():
         check('Gespeichert über den Knopf' in (dk.get('draft') or {}).get('body', '') and await L.evaluate("editing") is None and 'Entwurf' in await L.inner_text('#dlgB'), "Speichern beim Bearbeiten sichert den Entwurf")
         await L.evaluate("closeDlg()")
 
+        # ---------- 2.5: Auditfragen archivieren
+        await sync(L); r = await raw(L); exa = [x for x in r['audits'] if x['kind'] == 'extra' and not x.get('closedAt')][0]
+        qn = [x for x in r['auditQ'] if x['q'] == 'Neue Testfrage?'][0]
+        await L.evaluate("setView('reads'); audSub='fragen'; audQFilter=''; audQState=''; render()"); await L.wait_for_timeout(150)
+        await L.click(f"#aq_{qn['id']} .aqAr"); await L.wait_for_timeout(500)
+        r = await raw(L); qx = [x for x in r['auditQ'] if x['id'] == qn['id']][0]
+        check(qx.get('off') is True and qx.get('offAt') and qx.get('offBy') and len(r['auditQ']) == 3, "Frage archiviert (bleibt gespeichert, mit Datum und Name)")
+        check(await L.locator(f"#aq_{qn['id']}.aqoff").count() == 1 and 'archiviert' in await L.inner_text(f"#aq_{qn['id']}"), "Archivierte Frage bleibt sichtbar (grau, mit Hinweis)")
+        check('2 aktive Fragen' in await L.inner_text('#app') and '1 archiviert' in await L.inner_text('#app'), "Zähler: aktiv / archiviert")
+        await L.select_option('#aqS', 'archiv'); await L.wait_for_timeout(150)
+        check(await L.locator('.aqlist li').count() == 1 and await L.locator('.aqlist li.aqoff').count() == 1, "Filter „Nur archivierte“")
+        await L.select_option('#aqS', 'aktiv'); await L.wait_for_timeout(150)
+        check(await L.locator('.aqlist li').count() == 2 and await L.locator('.aqlist li.aqoff').count() == 0, "Filter „Nur aktive“")
+        await L.select_option('#aqS', ''); await L.wait_for_timeout(150)
+        await L.evaluate("audSub=''; render()"); await L.wait_for_timeout(100)
+        check('Auditfragen (2)' in await L.inner_text('#audQBtn'), "Knopf zählt nur aktive Fragen")
+        await L.evaluate(f"audPerson[{json.dumps(exa['id'])}]={json.dumps(ids['Anna'])}; render()"); await L.wait_for_timeout(150)
+        await L.evaluate("document.querySelectorAll('details.audq').forEach(d=>d.open=true)")
+        al = await L.inner_text(f"#audl_{exa['id']}")
+        check('2 Fragen zu diesem Kapitel' in al and 'Neue Testfrage?' not in al and 'Wo liegt das geänderte Testhandbuch?' in al, "Im laufenden Audit erscheint die archivierte Frage nicht")
+        await L.evaluate(f"audPrint({json.dumps(exa['id'])}, 'chk')"); await L.wait_for_timeout(150); ph = await L.evaluate("window.__lastPrint.html")
+        check('Neue Testfrage?' not in ph and 'Wo liegt das geänderte Testhandbuch?' in ph, "Checkliste (Druck) ohne archivierte Frage")
+        await L.evaluate("audSub='fragen'; render()"); await L.wait_for_timeout(100); await L.click('#aqPrint'); await L.wait_for_timeout(200)
+        check('Neue Testfrage?' not in await L.evaluate("window.__lastPrint.html"), "Fragenkatalog drucken ohne archivierte Frage")
+        await L.click(f"#aq_{qn['id']} >> text=✏️"); await L.wait_for_timeout(100)
+        check('archiviert' in await L.inner_text('#dlgB'), "Bearbeiten: Hinweis „archiviert“")
+        await L.fill('#aqH', 'Soll-Test geändert'); await L.click("#dlgF >> text=💾 Speichern"); await L.wait_for_timeout(400)
+        qx = [x for x in (await raw(L))['auditQ'] if x['id'] == qn['id']][0]
+        check(qx.get('off') is True and qx['hint'] == 'Soll-Test geändert', "Ändern einer archivierten Frage lässt sie archiviert")
+        await L.evaluate("audQExport()"); nm, dat = await last_download(L); ex = json.loads(dat.decode())
+        check([x.get('off') for x in ex['items']].count(True) == 1, "Datei sichern: archivierte Frage ist markiert")
+        await L.evaluate("audQUpload()"); await L.set_input_files("#aqFile", files=[{'name': nm, 'mimeType': 'application/json', 'buffer': dat}]); await L.wait_for_timeout(300)
+        check('1 archiviert' in await L.inner_text('#aqOut'), "Hochladen: archivierte Fragen werden erkannt")
+        await L.click("#aqGo"); await L.wait_for_timeout(500)
+        r = await raw(L); check(len(r['auditQ']) == 3 and sum(1 for x in r['auditQ'] if x.get('off')) == 1, "Ergänzen: keine Doppelten, archivierte bleibt archiviert")
+        await L.evaluate("audQUpload()"); await L.set_input_files("#aqFile", files=[{'name': nm, 'mimeType': 'application/json', 'buffer': dat}]); await L.wait_for_timeout(300)
+        await L.check("input[name=aqM][value=rep]"); await L.click("#aqGo"); await L.wait_for_timeout(500)
+        r = await raw(L); qx = [x for x in r['auditQ'] if x['q'] == 'Neue Testfrage?']
+        check(len(r['auditQ']) == 3 and qx and qx[0].get('off') is True, "Ersetzen: archivierte Frage bleibt archiviert")
+        qid = qx[0]['id']
+        await L.evaluate("audSub='fragen'; render()"); await L.wait_for_timeout(100); await L.click(f"#aq_{qid} .aqRe"); await L.wait_for_timeout(500)
+        r = await raw(L); qx = [x for x in r['auditQ'] if x['id'] == qid][0]
+        check('off' not in qx and 'offAt' not in qx, "Wiederherstellen")
+        await L.evaluate(f"audSub=''; render()"); await L.wait_for_timeout(100); await L.evaluate("document.querySelectorAll('details.audq').forEach(d=>d.open=true)")
+        check('3 Fragen zu diesem Kapitel' in await L.inner_text(f"#audl_{exa['id']}") and 'Neue Testfrage?' in await L.inner_text(f"#audl_{exa['id']}"), "Wiederhergestellte Frage erscheint wieder im Audit")
+        await L.evaluate("mutate(d=>{d.auditQ.forEach(q=>q.off=true)})"); await L.wait_for_timeout(400); await L.evaluate("render()")
+        check('Alle Auditfragen sind' in await L.inner_text('#app'), "Hinweis, wenn alle Fragen archiviert sind")
+        await L.evaluate("mutate(d=>{d.auditQ.forEach(q=>{delete q.off})})"); await L.wait_for_timeout(400)
+        check(not await L.evaluate("document.querySelector('#app').innerHTML.includes('undefined')"), "Fragen-Ansicht ohne 'undefined'")
+
         # ---------- Sicherung / beschädigte Datei
         bk = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Sicherungen__'))).json())()")
         check(len(bk) >= 1, f"Tägliche Sicherungskopie vorhanden {bk}")

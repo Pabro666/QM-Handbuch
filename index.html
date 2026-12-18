@@ -216,7 +216,7 @@ window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '2.4';
+const APP_VERSION = '2.5';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -3470,7 +3470,7 @@ const HELP = {
     <p><b>Rhythmus:</b> Regelaudits 1× jährlich, umstellbar auf 2× jährlich (Auswahl „Rhythmus“). Zusätzlich gibt es <b>außerplanmäßige Audits</b> und <b>Nachaudits</b> zu einzelnen Kapiteln (z. B. nach einem Fehler) – Knopf „➕ Außerplanmäßiges Audit“.</p>
     <p><b>Neue Mitarbeiter:</b> Läuft ein Audit, erscheint ein Hinweis „Noch nicht in diesem Audit: … ➕ aufnehmen“. Ist das Audit schon abgeschlossen: <b>„👤 Audit für neue Mitarbeiter“</b>. Den eigenen Nachweis gibt es unter 🖨️ Drucken → <b>Einzelnachweis</b>.</p>
     <p><b>Positionen:</b> Unter ⚙️ Einstellungen → Mitarbeiter jedem die Position geben (Apotheker/in, PTA, PKA, Sonstige). Beim Start eines Audits legen Sie je Kapitel fest, welche Positionen befragt werden (z. B. Rezeptur nur Apotheker/in und PTA). Das Programm merkt sich das fürs nächste Mal.</p>
-    <p><b>Auditfragen:</b> Knopf <b>„❓ Auditfragen“</b> → Datei „Auditfragen“ hochladen. Danach können Sie Fragen ergänzen (➕), ändern (✏️) und löschen (🗑️) und als Datei sichern.</p>`],
+    <p><b>Auditfragen:</b> Knopf <b>„❓ Auditfragen“</b> → Datei „Auditfragen“ hochladen. Danach können Sie Fragen ergänzen (➕), ändern (✏️), <b>archivieren (🗄️)</b> und löschen (🗑️) und als Datei sichern. Archivierte Fragen bleiben sichtbar (grau), erscheinen aber <b>nicht im Audit</b> und nicht auf der Checkliste. Mit <b>„↩️ Wiederherstellen“</b> sind sie wieder dabei.</p>`],
   reads: ['Lesebestätigung', `<ol class="steps" style="margin-top:0"><li>Reiter <b>📋 Interne Audits</b> öffnen, nach unten zu <b>„✅ Lesebestätigungen“</b> gehen und den <b>eigenen Namen</b> wählen.</li><li>Es erscheinen alle Kapitel, die man noch lesen muss. Kapitel öffnen, lesen, unten auf <b>„Gelesen und verstanden“</b> klicken.</li><li>Die Leitung sieht in der Übersicht, wer was noch nicht gelesen hat, und kann den <b>Nachweis</b> als Word/PDF herunterladen (z. B. für den Amtsapotheker).</li></ol>
     <p>Wird ein Kapitel neu freigegeben, müssen es alle wieder bestätigen – außer die Leitung nimmt bei kleinen Korrekturen den Haken heraus.</p>`],
   edit: ['Bearbeiten und Entwürfe', `<ol class="steps" style="margin-top:0"><li>Kapitel öffnen → <b>✏️ Bearbeiten</b>.</li><li>Den Text ändern wie in Word. Oben in der Leiste: Überschriften, <b>F</b>ett, Listen, Tabelle, Bild, Link, <b>🔀 Ablaufdiagramm</b> und <b>📥 Aus Word</b>.</li>
@@ -3550,6 +3550,7 @@ let audPerson = {};      // Runde → gewählte Person (nur Anzeige)
 let audSub = '';         // '' = Audits, 'fragen' = Auditfragen bearbeiten
 let audQFilter = '';
 let audImp = null;       // eingelesene Auditfragen-Datei (vor dem Übernehmen)
+let audQState = '';      // Anzeige der Fragen: '' alle, 'aktiv', 'archiv'
 
 /* ---------- Hilfen ---------- */
 function posOf(p){ return p && POS[p.pos] ? p.pos : ''; }
@@ -3594,7 +3595,9 @@ function audStats(r){
   }
   return { need, done, abw, per, pct: need ? Math.round(done * 100 / need) : 100 };
 }
-function audQOf(no){ const k = nk(no); if (!k) return []; return data.auditQ.filter(q => { const qk = nk(q.no); return qk === k || qk.startsWith(k + '.'); }); }
+/* Fragen zu einem Kapitel (auch Unternummern). Archivierte Fragen (q.off) nur mit all=true – im Audit und auf der Checkliste erscheinen sie nicht. */
+function audQOf(no, all){ const k = nk(no); if (!k) return []; return data.auditQ.filter(q => (all || !q.off) && (nk(q.no) === k || nk(q.no).startsWith(k + '.'))); }
+function audQActive(){ return data.auditQ.filter(q => !q.off); }
 function audCaps(){ return data.docs.filter(x => x.kind === 'kap' && x.status === 'aktiv').sort(sortNo); }
 function audDevs(r){
   const out = [];
@@ -3619,11 +3622,11 @@ function audHtml(){
   <div class="card"><div class="row"><h2 style="margin:0;flex:1">📋 Interne Audits ${helpBtn('audit')}</h2>
     ${R ? `<button class="btn gold" id="audStart" onclick="audStartDlg('plan')">▶️ ${data.audits.some(r => audCovers(r, p)) ? 'Nächstes Regelaudit starten' : 'Audit ' + esc(audPeriodLabel(p)) + ' starten'}</button>
       <button class="btn ghost small" onclick="audStartDlg('extra')">➕ Außerplanmäßiges Audit</button><button class="btn ghost small" onclick="audStartDlg('neu')">👤 Audit für neue Mitarbeiter</button>` : ''}
-    ${canEdit() ? `<button class="btn ghost small" id="audQBtn" onclick="audSub='fragen';render();window.scrollTo(0,0)">❓ Auditfragen (${data.auditQ.length})</button>` : ''}</div>
+    ${canEdit() ? `<button class="btn ghost small" id="audQBtn" onclick="audSub='fragen';render();window.scrollTo(0,0)">❓ Auditfragen (${audQActive().length})</button>` : ''}</div>
     <p class="small muted" style="margin-bottom:6px">So einfach geht's: Die Mitarbeiter <b>auditieren sich gegenseitig</b>. Ein Kollege stellt die Fragen zu einem Kapitel, danach wird das Kapitel beim Namen der befragten Person <b>abgehakt</b>. Die Leitung prüft am Ende nur die Übersicht und schließt das Audit ab. Zum Schluss die <b>Unterschriftenliste</b> drucken und unterschreiben lassen.</p>
     <div class="row small" style="gap:14px"><span>Regelaudit <b>${esc(audPeriodLabel(p))}</b>: ${stTxt}</span>
       ${R ? `<label class="nw">Rhythmus: <select id="audFreq" data-nokeep="1" onchange="setAudPerYear(this.value)"><option value="1" ${audPerYear() === 1 ? 'selected' : ''}>1× jährlich</option><option value="2" ${audPerYear() === 2 ? 'selected' : ''}>2× jährlich (halbjährlich)</option></select></label>` : `<span class="muted">Rhythmus: ${audPerYear() === 2 ? '2× jährlich' : '1× jährlich'}</span>`}</div>
-    ${!data.auditQ.length && canEdit() ? `<div class="warn">Es sind noch <b>keine Auditfragen</b> hinterlegt. Bitte auf <b>„❓ Auditfragen“</b> klicken und die Datei „Auditfragen“ hochladen.</div>` : ''}
+    ${!audQActive().length && canEdit() ? (data.auditQ.length ? `<div class="warn">Alle Auditfragen sind <b>archiviert</b> – im Audit erscheinen deshalb keine Fragen. Bitte unter <b>„❓ Auditfragen“</b> Fragen wiederherstellen oder neue anlegen.</div>` : `<div class="warn">Es sind noch <b>keine Auditfragen</b> hinterlegt. Bitte auf <b>„❓ Auditfragen“</b> klicken und die Datei „Auditfragen“ hochladen.</div>`) : ''}
     ${newcomers.length && R ? `<div class="okbox">👤 Neu seit dem letzten Audit: <b>${newcomers.map(x => esc(x.name)).join(', ')}</b>. <button class="btn small green" onclick="audStartDlg('neu',{people:${esc(JSON.stringify(newcomers.map(x => x.id)))}})">Audit für neue Mitarbeiter anlegen</button></div>` : ''}
   </div>
   ${open.length ? open.map(audRunHtml).join('') : `<div class="card"><p class="empty">Zurzeit läuft kein Audit.${R ? ' Zum Starten oben auf „▶️ … starten“ klicken.' : ''}</p></div>`}
@@ -3958,21 +3961,38 @@ function auditsSection(){
 /* ---------- ❓ Auditfragen verwalten ---------- */
 function audQHtml(){
   const caps = audCaps(), known = new Set(caps.map(c => nk(c.no)));
-  const capsWith = caps.filter(c => c.no);
-  const orphan = data.auditQ.filter(q => { const k = nk(q.no); return !capsWith.some(c => k === nk(c.no) || k.startsWith(nk(c.no) + '.')); });
+  const capsWith = caps.filter(c => c.no), nAct = audQActive().length, nOff = data.auditQ.length - nAct;
+  if (!['', 'aktiv', 'archiv'].includes(audQState)) audQState = '';
+  if (audQState === 'archiv' && !nOff) audQState = '';
+  const vis = q => audQState === 'aktiv' ? !q.off : audQState === 'archiv' ? !!q.off : true;
+  const orphanAll = data.auditQ.filter(q => { const k = nk(q.no); return !capsWith.some(c => k === nk(c.no) || k.startsWith(nk(c.no) + '.')); }), orphan = orphanAll.filter(vis);
   if (audQFilter && audQFilter !== '_' && !capsWith.some(c => c.id === audQFilter)) audQFilter = '';
+  if (audQFilter === '_' && !orphanAll.length) audQFilter = '';
   const show = audQFilter === '_' ? [] : audQFilter ? capsWith.filter(c => c.id === audQFilter) : capsWith;
-  const qRow = q => `<li id="aq_${esc(q.id)}"><div class="row" style="align-items:flex-start"><div style="flex:1"><b>${esc(q.q)}</b>${q.hint ? `<div class="small muted">Soll: ${esc(q.hint)}</div>` : ''}${!known.has(nk(q.no)) ? `<div class="small muted">Nr. ${esc(q.no || '–')}</div>` : ''}</div>
-    <button class="btn ghost small" title="Bearbeiten" onclick="audQDlg(${jsq(q.id)})">✏️</button><button class="btn ghost small" title="Löschen" onclick="audQDel(${jsq(q.id)})">🗑️</button></div></li>`;
+  const qRow = q => `<li id="aq_${esc(q.id)}" class="${q.off ? 'aqoff' : ''}"><div class="row" style="align-items:flex-start"><div style="flex:1">${q.off ? '<span class="badge grey">🗄️ archiviert</span> ' : ''}<b>${esc(q.q)}</b>${q.hint ? `<div class="small muted">Soll: ${esc(q.hint)}</div>` : ''}${!known.has(nk(q.no)) ? `<div class="small muted">Nr. ${esc(q.no || '–')}</div>` : ''}${q.off && q.offAt ? `<div class="small muted">archiviert am ${fmtTs(q.offAt)}${q.offBy ? ' von ' + esc(q.offBy) : ''} – erscheint nicht im Audit</div>` : ''}</div>
+    <button class="btn ghost small" title="Bearbeiten" onclick="audQDlg(${jsq(q.id)})">✏️</button>${q.off ? `<button class="btn ghost small aqRe" title="Wiederherstellen – erscheint wieder im Audit" onclick="audQArch(${jsq(q.id)},false)">↩️ Wiederherstellen</button>` : `<button class="btn ghost small aqAr" title="Archivieren – bleibt sichtbar, erscheint aber nicht mehr im Audit" onclick="audQArch(${jsq(q.id)},true)">🗄️ Archivieren</button>`}<button class="btn ghost small" title="Endgültig löschen" onclick="audQDel(${jsq(q.id)})">🗑️</button></div></li>`;
+  const list = qs => { const a = qs.filter(q => !q.off && vis(q)), o = qs.filter(q => q.off && vis(q));
+    return (a.length ? `<ol class="aqlist">${a.map(qRow).join('')}</ol>` : '') + (o.length ? `<div class="aqarch small">🗄️ Archiviert (${o.length}) – nur zur Ansicht, erscheint nicht im Audit</div><ol class="aqlist">${o.map(qRow).join('')}</ol>` : '') || '<p class="small muted">Keine Fragen.</p>'; };
+  const cnt = qs => { const a = qs.filter(q => !q.off).length, o = qs.length - a; return a + (o ? ' + ' + o + ' archiviert' : ''); };
   return `<div class="card"><div class="row"><button class="btn ghost small" onclick="audSub='';render()">‹ Zurück zu den Audits</button><h2 style="margin:0;flex:1">❓ Auditfragen ${helpBtn('audit')}</h2>
       <button class="btn gold small" id="aqUp" onclick="audQUpload()">📥 Datei „Auditfragen“ hochladen</button><button class="btn ghost small" onclick="audQDlg()">➕ Frage</button>
-      <button class="btn ghost small" onclick="audQExport()" ${data.auditQ.length ? '' : 'disabled'}>💾 Als Datei sichern</button><button class="btn ghost small" onclick="pdfHint(()=>doPrint('Auditfragen',AUD_PCSS+audChecklistHtml(audCaps().map(c=>({id:c.id,label:docLabel(c),no:c.no})),'')))" ${data.auditQ.length ? '' : 'disabled'}>🖨️ Drucken</button></div>
-    <p class="small muted">Zu jedem Kapitel ein paar Fragen, die der Auditor beim Audit stellt – mit der richtigen Antwort („Soll“). Sie können Fragen jederzeit <b>ergänzen (➕), ändern (✏️) und löschen (🗑️)</b>. Insgesamt <b>${data.auditQ.length}</b> Fragen.</p>
-    <select id="aqF" data-nokeep="1" onchange="audQFilter=this.value;render()"><option value="">Alle Kapitel anzeigen</option>${capsWith.map(c => `<option value="${esc(c.id)}" ${audQFilter === c.id ? 'selected' : ''}>${esc(docLabel(c))} (${audQOf(c.no).length})</option>`).join('')}${orphan.length ? `<option value="_" ${audQFilter === '_' ? 'selected' : ''}>Ohne passendes Kapitel (${orphan.length})</option>` : ''}</select></div>
+      <button class="btn ghost small" onclick="audQExport()" ${data.auditQ.length ? '' : 'disabled'}>💾 Als Datei sichern</button><button class="btn ghost small" id="aqPrint" onclick="pdfHint(()=>doPrint('Auditfragen',AUD_PCSS+audChecklistHtml(audCaps().map(c=>({id:c.id,label:docLabel(c),no:c.no})),'')))" ${nAct ? '' : 'disabled'}>🖨️ Drucken</button></div>
+    <p class="small muted">Zu jedem Kapitel ein paar Fragen, die der Auditor beim Audit stellt – mit der richtigen Antwort („Soll“). Sie können Fragen jederzeit <b>ergänzen (➕), ändern (✏️), archivieren (🗄️) und löschen (🗑️)</b>. <b>Archivierte</b> Fragen bleiben hier sichtbar, erscheinen aber <b>nicht im Audit</b> und nicht auf der Checkliste; mit „↩️ Wiederherstellen“ sind sie wieder dabei.</p>
+    <p class="small" style="margin:0 0 8px"><b>${nAct}</b> aktive Fragen${nOff ? ` · <b>${nOff}</b> archiviert` : ''}</p>
+    <div class="row"><select id="aqF" data-nokeep="1" style="flex:1;min-width:260px;width:auto" onchange="audQFilter=this.value;render()"><option value="">Alle Kapitel anzeigen</option>${capsWith.map(c => `<option value="${esc(c.id)}" ${audQFilter === c.id ? 'selected' : ''}>${esc(docLabel(c))} (${cnt(audQOf(c.no, true))})</option>`).join('')}${orphanAll.length ? `<option value="_" ${audQFilter === '_' ? 'selected' : ''}>Ohne passendes Kapitel (${orphanAll.length})</option>` : ''}</select>
+      ${nOff ? `<select id="aqS" data-nokeep="1" style="width:auto;flex:0 0 230px" onchange="audQState=this.value;render()"><option value="" ${audQState === '' ? 'selected' : ''}>Aktive und archivierte</option><option value="aktiv" ${audQState === 'aktiv' ? 'selected' : ''}>Nur aktive</option><option value="archiv" ${audQState === 'archiv' ? 'selected' : ''}>Nur archivierte</option></select>` : ''}</div></div>
   ${!data.auditQ.length ? `<div class="card"><p class="empty">Noch keine Fragen. Bitte oben auf <b>„📥 Datei „Auditfragen“ hochladen“</b> klicken – oder einzelne Fragen mit „➕ Frage“ anlegen.</p></div>` : ''}
-  ${data.auditQ.length ? show.map(c => { const qs = audQOf(c.no); return `<div class="card aqcap"><div class="row"><h3 style="margin:0;flex:1">${esc(docLabel(c))} <span class="small muted">(${qs.length})</span></h3><button class="btn ghost small" onclick="audQDlg('',${jsq(c.no)})">➕ Frage zu diesem Kapitel</button></div>
-      ${qs.length ? `<ol class="aqlist">${qs.map(qRow).join('')}</ol>` : '<p class="small muted">Keine Fragen.</p>'}</div>`; }).join('') : ''}
-  ${orphan.length && (!audQFilter || audQFilter === '_') ? `<div class="card aqcap"><h3 style="margin-top:0">Ohne passendes Kapitel (${orphan.length})</h3><p class="small muted">Diese Fragen gehören zu einer Kapitelnummer, die es im Handbuch (noch) nicht gibt. Mit ✏️ einem Kapitel zuordnen oder löschen.</p><ol class="aqlist">${orphan.map(qRow).join('')}</ol></div>` : ''}`;
+  ${data.auditQ.length ? show.filter(c => audQState !== 'archiv' || audQOf(c.no, true).some(q => q.off)).map(c => { const qs = audQOf(c.no, true); return `<div class="card aqcap"><div class="row"><h3 style="margin:0;flex:1">${esc(docLabel(c))} <span class="small muted">(${cnt(qs)})</span></h3><button class="btn ghost small" onclick="audQDlg('',${jsq(c.no)})">➕ Frage zu diesem Kapitel</button></div>
+      ${list(qs)}</div>`; }).join('') : ''}
+  ${orphan.length && (!audQFilter || audQFilter === '_') ? `<div class="card aqcap"><h3 style="margin-top:0">Ohne passendes Kapitel (${orphan.length})</h3><p class="small muted">Diese Fragen gehören zu einer Kapitelnummer, die es im Handbuch (noch) nicht gibt. Mit ✏️ einem Kapitel zuordnen, archivieren oder löschen.</p>${list(orphan)}</div>` : ''}`;
+}
+function audQArch(id, on){
+  const q = data.auditQ.find(x => x.id === id); if (!q || !canEdit() || !!q.off === !!on) return;
+  mutate(d => {
+    const x = d.auditQ.find(y => y.id === id); if (!x || !!x.off === !!on) return false;
+    if (on) Object.assign(x, { off: true, offAt: Date.now(), offBy: whoAmI() }); else { delete x.off; delete x.offAt; delete x.offBy; }
+    logAdd(d, 'Auditfrage ' + (on ? 'archiviert' : 'wiederhergestellt') + ' (' + x.no + '): ' + x.q.slice(0, 80));
+  }).then(() => { if (lastSaveOk) flash(on ? '🗄️ Archiviert – die Frage erscheint nicht mehr im Audit' : '↩️ Wiederhergestellt – die Frage erscheint wieder im Audit'); });
 }
 function audQDlg(id, no){
   if (!canEdit()) return;
@@ -3981,7 +4001,8 @@ function audQDlg(id, no){
   const inList = caps.some(c => nk(c.no) === nk(cur));
   dialog(q ? '✏️ Auditfrage ändern' : '➕ Neue Auditfrage', `<label>Kapitel *</label><select id="aqNo">${!inList && cur ? `<option value="${esc(cur)}" selected>${esc(cur)} (nicht im Handbuch)</option>` : ''}${!cur ? '<option value="">– bitte wählen –</option>' : ''}${caps.map(c => `<option value="${esc(c.no)}" ${nk(c.no) === nk(cur) ? 'selected' : ''}>${esc(docLabel(c))}</option>`).join('')}</select>
     <label style="margin-top:10px">Frage *</label><textarea id="aqQ" rows="2" maxlength="500" placeholder="z. B. Wo steht der Notfallkoffer?">${esc(q ? q.q : '')}</textarea>
-    <label style="margin-top:10px">Soll-Antwort / Hinweis für den Auditor</label><textarea id="aqH" rows="3" maxlength="1500" placeholder="Was sollte die richtige Antwort sein?">${esc(q ? q.hint || '' : '')}</textarea>`,
+    <label style="margin-top:10px">Soll-Antwort / Hinweis für den Auditor</label><textarea id="aqH" rows="3" maxlength="1500" placeholder="Was sollte die richtige Antwort sein?">${esc(q ? q.hint || '' : '')}</textarea>
+    ${q && q.off ? '<p class="small muted" style="margin-bottom:0">🗄️ Diese Frage ist archiviert und bleibt es auch nach dem Speichern. Zum Zurückholen „↩️ Wiederherstellen“ klicken.</p>' : ''}`,
     [['Abbrechen', 'ghost', closeDlg], ['💾 Speichern', 'gold', () => {
       const n = normNo(document.getElementById('aqNo').value), t = document.getElementById('aqQ').value.trim(), h = document.getElementById('aqH').value.trim();
       if (!n) return document.getElementById('aqNo').focus(); if (!t) return document.getElementById('aqQ').focus();
@@ -4002,7 +4023,7 @@ function audQDel(id){
   dialog('🗑️ Frage löschen?', `<p style="margin-top:0">„${esc(q.q)}“</p>`, [['Abbrechen', 'ghost', closeDlg], ['🗑️ Löschen', 'danger', () => { closeDlg(); mutate(d => { const b = d.auditQ.length; d.auditQ = d.auditQ.filter(x => x.id !== id); if (d.auditQ.length === b) return false; logAdd(d, 'Auditfrage gelöscht (' + q.no + ')'); }); }]]);
 }
 function audQExport(){
-  const out = { app: 'luisen-qm-auditfragen', format: 1, created: today(), title: 'Auditfragen – ' + apoName(), items: data.auditQ.map(q => ({ no: q.no, q: q.q, hint: q.hint || '' })) };
+  const out = { app: 'luisen-qm-auditfragen', format: 1, created: today(), title: 'Auditfragen – ' + apoName(), items: data.auditQ.map(q => ({ no: q.no, q: q.q, hint: q.hint || '', ...(q.off ? { off: true } : {}) })) };
   saveBlob(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }), fileSafe('Auditfragen ' + today()) + '.json');
   flash('✓ Die Datei „Auditfragen“ wird heruntergeladen (Ordner „Downloads“).');
 }
@@ -4019,7 +4040,7 @@ async function audQRead(file){
 }
 function audQParse(p){
   if (!p || p.app !== 'luisen-qm-auditfragen' || !Array.isArray(p.items)) return null;
-  return p.items.filter(x => x && typeof x.q === 'string' && x.q.trim()).slice(0, 5000).map(x => ({ no: normNo(x.no), q: String(x.q).trim().slice(0, 500), hint: String(x.hint || '').trim().slice(0, 1500) }));
+  return p.items.filter(x => x && typeof x.q === 'string' && x.q.trim()).slice(0, 5000).map(x => ({ no: normNo(x.no), q: String(x.q).trim().slice(0, 500), hint: String(x.hint || '').trim().slice(0, 1500), ...(x.off === true ? { off: true } : {}) }));
 }
 function audQShow(p, out){
   const items = audQParse(p);
@@ -4028,10 +4049,11 @@ function audQShow(p, out){
   audImp = items;
   const caps = audCaps().filter(c => c.no), nos = [...new Set(items.map(x => x.no))];
   const miss = nos.filter(n => !caps.some(c => nk(n) === nk(c.no) || nk(n).startsWith(nk(c.no) + '.')));
-  out.innerHTML = `<div class="okbox"><b>${items.length} Fragen</b> zu <b>${nos.length} Kapiteln</b>${p.created ? ' (Stand ' + esc(fmtDate(p.created)) + ')' : ''}.</div>
+  const nOffImp = items.filter(x => x.off).length;
+  out.innerHTML = `<div class="okbox"><b>${items.length} Fragen</b> zu <b>${nos.length} Kapiteln</b>${p.created ? ' (Stand ' + esc(fmtDate(p.created)) + ')' : ''}.${nOffImp ? ' Davon ' + nOffImp + ' archiviert (bleiben archiviert).' : ''}</div>
     ${miss.length ? `<div class="warn small">Zu diesen Nummern gibt es (noch) kein Kapitel im Handbuch: ${esc(miss.join(', '))}. Die Fragen werden trotzdem übernommen und erscheinen, sobald es das Kapitel gibt.</div>` : ''}
     ${data.auditQ.length ? `<p style="margin-bottom:4px">Im Programm sind schon <b>${data.auditQ.length}</b> Fragen. Was soll passieren?</p>
-      <label class="chk"><input type="radio" name="aqM" value="add" checked> <span><b>Ergänzen</b> – nur neue Fragen hinzufügen (gleiche werden übersprungen)</span></label>
+      <label class="chk"><input type="radio" name="aqM" value="add" checked> <span><b>Ergänzen</b> – nur neue Fragen hinzufügen (gleiche werden übersprungen, auch archivierte – sie bleiben archiviert)</span></label>
       <label class="chk"><input type="radio" name="aqM" value="rep"> <span><b>Ersetzen</b> – alle bisherigen Fragen löschen und durch die Datei ersetzen</span></label>` : ''}`;
   document.getElementById('dlgF').innerHTML = `<button class="btn ghost" onclick="closeDlg()">Abbrechen</button><button class="btn gold" id="aqGo" onclick="audQDo()">📥 Fragen übernehmen</button>`;
 }
@@ -4101,6 +4123,7 @@ function edStaff(){
   .asbox{max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:8px}.astab{margin:0}.astab th{position:sticky;top:0;background:#f6f9f6;z-index:1}.astab td,.astab th{padding:3px 8px}.astab .c{text-align:center;width:48px}
   .audpr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.audpr .btn{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:12px;height:auto;white-space:normal}.audpr small{font-weight:400;font-size:12px;opacity:.85;margin-top:3px}
   .aqlist{margin:6px 0 0;padding-left:24px}.aqlist li{padding:6px 0;border-bottom:1px solid #f0ece4}
+  .aqlist li.aqoff{opacity:.62;background:#f7f6f3}.aqlist li.aqoff b{font-weight:600;text-decoration:line-through;text-decoration-color:#b9b4aa}.aqarch{margin:12px 0 0;color:var(--muted);font-weight:600;border-top:1px dashed #d8d2c6;padding-top:8px}
   div.qm-staff{margin:10px 0}div.qm-staff[contenteditable=false]{outline:2px dashed #c9d4cc;outline-offset:4px;border-radius:6px;user-select:none}
   .qmstafft{border-collapse:collapse;min-width:60%}.qmstafft td,.qmstafft th{border:1px solid #c9d4cc;padding:5px 10px;text-align:left}.qmstafft th{background:#e9f1eb}
   .qmstaffnote{font-size:12px;color:var(--muted);margin:4px 0 0}.qmstaffed{font-size:12px;color:var(--gold);margin:4px 0 0}

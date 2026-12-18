@@ -95,6 +95,11 @@
   `Sicherungen/sicherung-JJJJ-MM-TT-HHMM-gespeichert.json` an (`backupNow`), Logeintrag, und bietet Kopie herunterladen (`exportJson`) bzw.
   ganzes Handbuch als QM-Paket an. (Jede Änderung wird ohnehin sofort gespeichert – der Knopf ist zusätzliche Sicherheit.)
 
+## Seit 2.5
+- **Auditfragen archivieren**: `auditQ[].off = true` (+ `offAt`, `offBy`). `audQOf(no)` liefert nur aktive Fragen (Audit-Liste, Checkliste, Druck);
+  `audQOf(no, true)` alle (nur Fragen-Ansicht). In der Fragen-Ansicht grau mit „🗄️ archiviert“, Filter `audQState` (alle/aktiv/archiv),
+  „↩️ Wiederherstellen“; Bearbeiten lässt `off` unverändert; Datei sichern/hochladen behält `off` (Ergänzen überspringt gleiche Fragen, auch archivierte).
+
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
   docs:[…], reads:{docId:{personId:{v,at,pc}}}, links:[{id,title,url,group,note}], log:[{at,who,pc,what}], savedAt, savedBy }`
@@ -109,7 +114,7 @@ Seit 2.0 zusätzlich: `docs[].ref`, `settings.siMonths`, `settings.siCustom`,
 `siRuns:[{id,start,by,areas:[{id,title,items:[{id,q,ref,hint,own}]}],ans:{itemId:{a,note,at,by}},createdAt,closedAt,closedBy,nextDue,team,summary,dropped}]`,
 `measures:[{id,title,src,why,who,due,status,created,createdBy,run,item,siQ,doneAt,doneBy,doneNote,effDue,effAt,effBy,effNote,updatedAt}]`.
 Seit 2.2 zusätzlich: `people[].pos`, `settings.auditPerYear`, `settings.auditRoles {KAPITELNR_ohne_Leerzeichen: [Positionen] | [] = nicht auditieren}`,
-`measures[].audit/ap/ad`, `auditQ:[{id,no,q,hint}]`,
+`measures[].audit/ap/ad`, `auditQ:[{id,no,q,hint,off,offAt,offBy}]` (off seit 2.5),
 `audits:[{id,kind:'plan'|'extra'|'nach'|'neu',year,half,start,due,reason,chapters:[{id,no,title,roles:[]}],people:[{id,added,late}],
 ticks:{personId:{docId:{at,date,by,res:'ok'|'abw',note,pc}}},createdAt,createdBy,closedAt,closedBy,summary,complete}]`.
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
@@ -124,7 +129,7 @@ cd tests && CHROME=/opt/pw-browsers/chromium python3 test_qm.py   # muss „ERGE
 ```
 Geprüft u. a.: Word-Import (Überschriften, Listen, verbundene Zellen, Links, Bilder, Sonderzeichen), Entwurf/Freigabe/Versionen, Lesebestätigung,
 SOP-Aufklappfelder, Archiv, Rechte/Anmeldung, Hauptkapitel, Archiv alter Versionen (5 Jahre, löschen, ausschalten), Nummerierung, App-Installation, Mustergliederung, Suche, Word-Export (mit python-docx geprüft, Rundreise), PDF-Druckansicht, Amtsapotheker-Paket, Links, PIN, zwei PCs;
-seit 2.4: Speichern-Knopf; seit 2.3: Paket-Rundreise (herunterladen, unverändert/geändert/neu, SOP über Kapitelnummer);
+seit 2.5: Auditfragen archivieren/wiederherstellen (nicht im Audit, Druck, Filter, Datei); seit 2.4: Speichern-Knopf; seit 2.3: Paket-Rundreise (herunterladen, unverändert/geändert/neu, SOP über Kapitelnummer);
 seit 2.2: Positionen, Mitarbeiterliste (Editor, Druck, Word, Sicherheit), Auditfragen (hochladen, ändern, löschen, sichern), Audits (starten, abhaken, Abweichung → Maßnahme, neue Mitarbeiter, Drucke, Abschluss, 2× jährlich, außerplanmäßig);
 seit 2.0: Ablaufdiagramme (anlegen, bearbeiten, speichern, Suche, Word/PDF, Sicherheit), Selbstinspektion, Maßnahmen, QM-Paket, Sammel-Freigabe, Anleitung/?-Hilfe.
 Der Testserver hält die Dateien nur im Speicher: vor jedem Lauf neu starten.
