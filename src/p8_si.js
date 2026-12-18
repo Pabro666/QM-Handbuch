@@ -324,6 +324,7 @@ async function pakRead(file){
   const out = document.getElementById('impOut');
   let p; try { p = JSON.parse(await file.text()); } catch(e){ out.innerHTML = '<div class="warn">Die Datei ist kein QM-Paket.</div>'; return; }
   if (p && p.app === 'luisen-qm-auditfragen' && typeof audQImportDlg === 'function') { closeDlg(); return audQImportDlg(p); }
+  if (p && p.app === 'luisen-qm-bak') { closeDlg(); return bakImportDlg(p); }
   if (!p || p.app !== 'luisen-qm-paket' || !Array.isArray(p.docs)) { out.innerHTML = '<div class="warn">Die Datei ist kein QM-Paket. (Eine Sicherungsdatei spielen Sie unter ⚙️ Einstellungen → „Sicherung zurückspielen“ ein.)</div>'; return; }
   const k = s => String(s || '').toLowerCase().replace(/\s+/g, '');
   pakList = { meta: p, groups: Array.isArray(p.groups) ? p.groups.filter(g => g && /^[A-Z]$/.test(g.key) && g.title) : [], items: p.docs.filter(x => x && (x.kind === 'kap' || x.kind === 'sop') && x.title).map((x, i) => {
@@ -331,8 +332,10 @@ async function pakRead(file){
     const body = sanitizeHtml(x.body || ''), title = String(x.title).slice(0, 150), ref = String(x.ref || '').slice(0, 120);
     // unverändert? (gleicher Text, Titel, Nummer wie der aktuelle Stand – Entwurf, falls vorhanden)
     const curB = ex ? (ex.draft ? ex.draft.body : ex.body) : '', curT = ex ? (ex.draft && ex.draft.title ? ex.draft.title : ex.title) : '', curN = ex ? (ex.draft && ex.draft.no != null ? ex.draft.no : ex.no) : '';
-    const same = !!ex && sanitizeHtml(curB || '') === body && curT === title && k(curN) === k(no) && (!ref || ref === (ex.ref || ''));
-    return { i, key: String(x.key || i), kind: x.kind, no, title, ref, body, parentKey: x.parentKey ? String(x.parentKey) : '', parentNo: normNo(x.parentNo || ''), readReq: x.readReq !== false, dup: ex ? ex.id : '', same, hadDraft: !!(ex && ex.draft && ex.v), act: ex ? (same ? 'skip' : 'draft') : 'new', ph: (String(x.body || '').match(/class="ph"/g) || []).length };
+    const bak = x.kind === 'kap' && Array.isArray(x.bak) ? bakClean(x.bak) : null, bakChg = !!ex && !!bak && !bakSame(ex.bak, bak);
+    const sameText = !!ex && sanitizeHtml(curB || '') === body && curT === title && k(curN) === k(no) && (!ref || ref === (ex.ref || ''));
+    const same = sameText && !bakChg;
+    return { i, key: String(x.key || i), kind: x.kind, no, title, ref, body, bak, onlyBak: sameText && bakChg, parentKey: x.parentKey ? String(x.parentKey) : '', parentNo: normNo(x.parentNo || ''), readReq: x.readReq !== false, dup: ex ? ex.id : '', same, hadDraft: !!(ex && ex.draft && ex.v), act: ex ? (same ? 'skip' : sameText ? 'meta' : 'draft') : 'new', ph: (String(x.body || '').match(/class="ph"/g) || []).length };
   }) };
   const kaps = pakList.items.filter(x => x.kind === 'kap'), sops = pakList.items.filter(x => x.kind === 'sop');
   const nSame = pakList.items.filter(x => x.same).length, nChg = pakList.items.filter(x => x.dup && !x.same).length, nNew = pakList.items.filter(x => !x.dup).length;
@@ -341,7 +344,7 @@ async function pakRead(file){
       Davon <b>${nChg}</b> geändert, <b>${nNew}</b> neu${nSame ? ', <b>' + nSame + '</b> unverändert (werden übersprungen)' : ''}.</div>
     ${missing.length ? `<div class="hint small">Diese Kapitel sind im Handbuch, aber <b>nicht im Paket</b>: ${missing.map(y => esc(docLabel(y))).join(', ')}. Sie bleiben unverändert. Wenn sie nicht mehr gelten, im Kapitel mit „🗄️ Archivieren“ ablegen.</div>` : ''}
     <table class="lst"><thead><tr><th>Nr.</th><th>Titel</th><th>Was passiert?</th></tr></thead><tbody>${pakList.items.map(it => `<tr><td class="nw">${esc(it.no)}</td><td>${it.kind === 'sop' ? '<span class="muted">SOP</span> ' : ''}${esc(it.title)}${it.ph ? ` <span class="badge draft" title="gelb markierte Stellen, die Sie bitte prüfen">${it.ph} × prüfen</span>` : ''}</td>
-      <td>${it.dup ? `<select class="pakAct" onchange="pakList.items[${it.i}].act=this.value"><option value="draft" ${it.act === 'draft' ? 'selected' : ''}>${it.same ? 'Trotzdem als Entwurf übernehmen' : 'Als neuer Entwurf für das vorhandene ' + (it.kind === 'sop' ? 'SOP' : 'Kapitel')}</option><option value="skip" ${it.act === 'skip' ? 'selected' : ''}>${it.same ? '✓ Unverändert – nicht übernehmen' : 'Nicht übernehmen'}</option><option value="new">Zusätzlich neu anlegen</option></select>${it.hadDraft && !it.same ? '<div class="small" style="color:var(--orange)">⚠️ ersetzt den vorhandenen Entwurf</div>' : ''}` : `<select onchange="pakList.items[${it.i}].act=this.value"><option value="new" selected>Neu anlegen (als Entwurf)</option><option value="skip">Nicht übernehmen</option></select>`}</td></tr>`).join('')}</tbody></table>
+      <td>${it.dup ? `<select class="pakAct" onchange="pakList.items[${it.i}].act=this.value">${it.onlyBak ? '<option value="meta" selected>Text unverändert – nur Leitlinien-Links aktualisieren</option>' : ''}<option value="draft" ${it.act === 'draft' ? 'selected' : ''}>${it.same ? 'Trotzdem als Entwurf übernehmen' : 'Als neuer Entwurf für das vorhandene ' + (it.kind === 'sop' ? 'SOP' : 'Kapitel')}</option><option value="skip" ${it.act === 'skip' ? 'selected' : ''}>${it.same ? '✓ Unverändert – nicht übernehmen' : 'Nicht übernehmen'}</option><option value="new">Zusätzlich neu anlegen</option></select>${it.hadDraft && !it.same ? '<div class="small" style="color:var(--orange)">⚠️ ersetzt den vorhandenen Entwurf</div>' : ''}` : `<select onchange="pakList.items[${it.i}].act=this.value"><option value="new" selected>Neu anlegen (als Entwurf)</option><option value="skip">Nicht übernehmen</option></select>`}</td></tr>`).join('')}</tbody></table>
     <p class="small muted">Alles wird als <b>Entwurf</b> übernommen. Ihre bisher gültigen Kapitel bleiben gültig, bis Sie die Entwürfe freigeben – einzeln im Kapitel oder alle auf einmal mit „✅ Mehrere Entwürfe auf einmal freigeben“ auf der Startseite. Gelb markierte Stellen bitte vorher prüfen.</p>`;
   document.getElementById('dlgF').innerHTML = `<button class="btn ghost" onclick="closeDlg()">Abbrechen</button><button class="btn gold" id="impGo" onclick="pakDo()">📦 Paket übernehmen</button>`;
 }
@@ -370,7 +373,7 @@ function pakExport(ids, useDraft){
   const keys = {}; docs.forEach(x => { keys[x.id] = keyOf(x); used.add(keys[x.id]); });
   const out = docs.map(x => {
     const d = useDraft && x.draft ? x.draft : null, par = x.kind === 'sop' ? byId(x.parent) : null;
-    return { key: keys[x.id], kind: x.kind, no: d && d.no != null ? d.no : x.no || '', title: (d && d.title) || x.title, ref: x.ref || '', readReq: x.readReq !== false, body: d ? d.body : x.body || '',
+    return { key: keys[x.id], kind: x.kind, no: d && d.no != null ? d.no : x.no || '', title: (d && d.title) || x.title, ref: x.ref || '', readReq: x.readReq !== false, body: d ? d.body : x.body || '', ...(x.kind === 'kap' ? { bak: bakClean(x.bak) } : {}),
       ...(x.kind === 'sop' ? { parentKey: par ? (keys[par.id] || 'k_' + String(par.no || '').replace(/\s+/g, '')) : '', parentNo: par ? par.no || '' : '' } : {}), version: x.v || 0, fromDraft: !!d };
   });
   const groups = (S().groups || []).filter(g => out.some(x => x.kind === 'kap' && groupKey(x.no) === g.key));
@@ -384,14 +387,16 @@ async function pakDo(){
   const now = Date.now(), items = pakList.items.filter(x => x.act !== 'skip');
   if (!items.length) { closeDlg(); pakList = null; return alertBox('Nichts zu übernehmen', 'Alle Kapitel im Paket sind <b>unverändert</b> oder abgewählt – es wurde nichts geändert.'); }
   const btn = document.getElementById('impGo'); if (btn) { btn.disabled = true; btn.textContent = 'Wird übernommen …'; }
-  let firstId = '', nNew = 0, nDraft = 0;
+  let firstId = '', nNew = 0, nDraft = 0, nMeta = 0;
   await mutate(d => {
     let ord = Math.max(0, ...d.docs.map(x => x.order || 0));
     const idOf = {};
     // zuerst Kapitel (damit SOPs ihr Kapitel finden)
     for (const it of [...items.filter(x => x.kind === 'kap'), ...items.filter(x => x.kind === 'sop')]) {
+      if (it.act === 'meta') { const m = it.dup ? d.docs.find(y => y.id === it.dup) : null; if (m && it.bak) { if (it.bak.length) m.bak = it.bak; else delete m.bak; m.updatedAt = now; nMeta++; idOf[it.key] = m.id; } continue; }
       const ex = it.act === 'draft' && it.dup ? d.docs.find(y => y.id === it.dup) : null;
       if (ex) {
+        if (it.bak) { if (it.bak.length) ex.bak = it.bak; else delete ex.bak; }
         ex.draft = { body: it.body, title: it.title, no: it.no, at: now, by: whoAmI() };
         if (it.ref) ex.ref = it.ref; ex.updatedAt = now; idOf[it.key] = ex.id; nDraft++;
       } else {
@@ -404,16 +409,84 @@ async function pakDo(){
         }
         const x = { id: uid(it.kind === 'sop' ? 's' : 'k'), kind: it.kind, parent, no: it.no, title: it.title, ref: it.ref, order: ++ord, status: 'aktiv', body: '', v: 0, readV: 0, readReq: it.readReq, hist: [], files: [], createdAt: now, updatedAt: now, reviewDue: '',
           draft: { body: it.body, title: it.title, no: it.no, at: now, by: whoAmI() } };
+        if (it.bak && it.bak.length) x.bak = it.bak;
         d.docs.push(x); idOf[it.key] = x.id; nNew++;
       }
       firstId ||= idOf[it.key];
     }
     const gl = d.settings.groups; pakList.groups.forEach(g => { const e = gl.find(x => x.key === g.key); if (e) e.title = g.title; else gl.push({ key: g.key, title: g.title }); }); gl.sort((a, b) => a.key.localeCompare(b.key));
-    logAdd(d, 'QM-Paket übernommen: ' + nNew + ' neu, ' + nDraft + ' als neuer Entwurf');
+    logAdd(d, 'QM-Paket übernommen: ' + nNew + ' neu, ' + nDraft + ' als neuer Entwurf' + (nMeta ? ', bei ' + nMeta + ' nur Leitlinien-Links' : ''));
   });
   if (!lastSaveOk) return;
   closeDlg(); pakList = null; cur = ''; view = 'hb'; tocFilter = 'draft'; lsSet('tocFilter', 'draft'); render();
-  alertBox('📦 QM-Paket übernommen', `<b>${nNew}</b> Dokumente neu angelegt, <b>${nDraft}</b> als neuer Entwurf für vorhandene Kapitel.<br><br>So geht es weiter:<ol class="steps"><li>Links im Inhaltsverzeichnis stehen jetzt nur die <b>Entwürfe</b> (Auswahl „Anzeigen: …“ oben links).</li><li>Jedes Kapitel lesen, <span class="ph">gelb markierte Stellen</span> über „✏️ Bearbeiten“ ergänzen.</li><li>Dann freigeben – einzeln oder auf der Startseite mit „✅ Mehrere Entwürfe auf einmal freigeben“.</li></ol>`);
+  alertBox('📦 QM-Paket übernommen', `<b>${nNew}</b> Dokumente neu angelegt, <b>${nDraft}</b> als neuer Entwurf für vorhandene Kapitel.${nMeta ? ' Bei <b>' + nMeta + '</b> Kapiteln wurden nur die Leitlinien-Links aktualisiert (gilt sofort).' : ''}<br><br>So geht es weiter:<ol class="steps"><li>Links im Inhaltsverzeichnis stehen jetzt nur die <b>Entwürfe</b> (Auswahl „Anzeigen: …“ oben links).</li><li>Jedes Kapitel lesen, <span class="ph">gelb markierte Stellen</span> über „✏️ Bearbeiten“ ergänzen.</li><li>Dann freigeben – einzeln oder auf der Startseite mit „✅ Mehrere Entwürfe auf einmal freigeben“.</li></ol>`);
+}
+
+/* ============================================================
+   BAK-LEITLINIEN je Kapitel (seit 2.6): Hinweis + Links unter jedem Kapitel
+   docs[].bak = [{t, u}] (nur https). Leer = Gesamtübersicht der BAK.
+   ============================================================ */
+const BAK_URL = 'https://www.abda.de/fuer-apotheker/qualitaetssicherung/leitlinien/leitlinien-und-arbeitshilfen/';
+const BAK_DEF = [{ t: 'Leitlinien und Arbeitshilfen der Bundesapothekerkammer (Übersicht)', u: BAK_URL }];
+function bakClean(a){
+  return (Array.isArray(a) ? a : []).filter(l => l && typeof l === 'object')
+    .map(l => ({ t: String(l.t || '').replace(/\s+/g, ' ').trim().slice(0, 200), u: String(l.u || '').trim() }))
+    .filter(l => l.u.length <= 500 && /^https:\/\/[^\s"'<>`\\]+$/i.test(l.u)).map(l => ({ t: l.t || l.u, u: l.u })).slice(0, 15);
+}
+function bakLinks(x){ const l = bakClean(x && x.bak); return l.length ? l : BAK_DEF; }
+function bakSame(a, b){ return JSON.stringify(bakClean(a)) === JSON.stringify(bakClean(b)); }
+const BAK_T1 = 'Für die in diesem Kapitel beschriebenen Prozesse gelten ergänzend die Leitlinien, Empfehlungen und Arbeitshilfen der Bundesapothekerkammer (BAK) zur Qualitätssicherung in ihrer jeweils aktuellen Fassung. Wir richten unsere Abläufe verbindlich danach aus.';
+function bakT2(n){ return n ? 'Die betriebsspezifischen Standardarbeitsanweisungen (SOPs) der ' + apoName() + ', die diese Vorgaben für unseren Betrieb konkretisieren, sind nachfolgend aufgeführt' : 'Für dieses Kapitel bestehen keine gesonderten betriebsspezifischen SOPs; die Umsetzung in der ' + apoName() + ' ist im vorstehenden Kapiteltext geregelt.'; }
+/* Anzeige im Programm (die SOP-Liste folgt direkt darunter) */
+function bakBoxHtml(x, nSops){
+  const l = bakLinks(x);
+  return `<div class="bakbox" id="bakbox"><h3>📚 Mitgeltende Leitlinien der Bundesapothekerkammer ${helpBtn('bak')}</h3>
+    <p>${esc(BAK_T1)} ${l.length > 1 ? 'Maßgeblich sind insbesondere:' : 'Fundstelle:'}</p>
+    <ul>${l.map(k => `<li><a href="${esc(k.u)}" target="_blank" rel="noopener noreferrer">${esc(k.t)}</a></li>`).join('')}</ul>
+    <p>${esc(bakT2(nSops))}${nSops ? ' (📑 SOPs zu diesem Kapitel).' : ''}</p></div>`;
+}
+/* Für Word / PDF: als normaler Text am Kapitelende, mit Liste der SOPs */
+function bakDocHtml(x, sops){
+  const l = bakLinks(x);
+  return `<h3>Mitgeltende Leitlinien der Bundesapothekerkammer</h3><p>${esc(BAK_T1)} ${l.length > 1 ? 'Maßgeblich sind insbesondere:' : 'Fundstelle:'}</p>
+    <ul>${l.map(k => `<li><a href="${esc(k.u)}">${esc(k.t)}</a></li>`).join('')}</ul>
+    <p>${esc(bakT2(sops.length))}${sops.length ? ':' : ''}</p>${sops.length ? `<ul>${sops.map(s => `<li>SOP ${esc(docLabel(s))}</li>`).join('')}</ul>` : ''}`;
+}
+/* Editor: eine Zeile je Link „Titel | https://…“ */
+function bakToText(x){ return bakClean(x && x.bak).map(l => l.t + ' | ' + l.u).join('\n'); }
+function bakParse(txt){
+  const ok = [], bad = [];
+  String(txt || '').split(/\r?\n/).map(z => z.trim()).filter(Boolean).forEach(z => {
+    const i = z.lastIndexOf('|'); const t = i >= 0 ? z.slice(0, i).trim() : '', u = (i >= 0 ? z.slice(i + 1) : z).trim();
+    const c = bakClean([{ t, u }]); if (c.length) ok.push(c[0]); else bad.push(z);
+  });
+  return { ok: ok.slice(0, 15), bad, tooMany: ok.length > 15 };
+}
+/* Datei mit Links je Kapitelnummer: {app:'luisen-qm-bak', items:[{no, links:[{t,u}]}]} – ändert nie den Text */
+let bakImp = null;
+function bakImportDlg(p){
+  if (!canEdit()) return alertBox('Keine Berechtigung', 'Die Leitlinien-Links kann nur ändern, wer Kapitel bearbeiten darf.');
+  const k = s => String(s || '').toUpperCase().replace(/\s+/g, '');
+  const caps = data.docs.filter(x => x.kind === 'kap' && x.status === 'aktiv');
+  const rows = (Array.isArray(p.items) ? p.items : []).filter(it => it && it.no).map(it => {
+    const no = normNo(it.no), links = bakClean(it.links), ex = caps.find(c => k(c.no) === k(no));
+    return { no, links, id: ex ? ex.id : '', title: ex ? ex.title : '', st: !ex ? 'none' : !links.length ? 'empty' : bakSame(ex.bak, links) ? 'same' : 'chg' };
+  });
+  bakImp = rows;
+  const n = st => rows.filter(r => r.st === st).length;
+  const lab = { chg: '✏️ wird übernommen', same: '✓ unverändert', none: '⚠️ Kapitel nicht gefunden', empty: '⚠️ keine gültigen Links' };
+  dialog('📚 Leitlinien-Links der Bundesapothekerkammer übernehmen', `<p style="margin-top:0"><b>${esc(p.title || 'Leitlinien-Links')}</b>${p.created ? ' vom ' + fmtDate(p.created) : ''}: Links für <b>${rows.length}</b> Kapitel. Davon <b>${n('chg')}</b> neu oder geändert, <b>${n('same')}</b> unverändert${n('none') ? ', <b>' + n('none') + '</b> Kapitel nicht im Handbuch' : ''}.</p>
+    <p class="small muted">Es werden <b>nur die Links</b> unter den Kapiteln gesetzt – der Text der Kapitel und SOPs bleibt unverändert, Lesebestätigungen bleiben gültig.</p>
+    <div class="asbox" style="max-height:48vh;overflow:auto;padding:0"><table class="lst"><thead><tr><th>Nr.</th><th>Kapitel</th><th>Links</th><th>Was passiert?</th></tr></thead><tbody>${rows.map(r => `<tr><td class="nw">${esc(r.no)}</td><td>${esc(r.title || '–')}</td><td class="small">${r.links.map(l => esc(l.t)).join('<br>') || '–'}</td><td class="small nw">${lab[r.st]}</td></tr>`).join('')}</tbody></table></div>`,
+    [['Abbrechen', 'ghost', () => { bakImp = null; closeDlg(); }], ['📚 Links übernehmen', 'gold', bakImportDo]], true);
+}
+async function bakImportDo(){
+  const rows = (bakImp || []).filter(r => r.st === 'chg');
+  if (!rows.length) { closeDlg(); bakImp = null; return alertBox('Nichts zu übernehmen', 'Alle Links sind schon so eingetragen – es wurde nichts geändert.'); }
+  let n = 0;
+  await mutate(d => { rows.forEach(r => { const x = d.docs.find(y => y.id === r.id); if (x) { x.bak = r.links; x.updatedAt = Date.now(); n++; } }); if (!n) return false; logAdd(d, 'Leitlinien-Links (BAK) für ' + n + ' Kapitel übernommen'); });
+  if (!lastSaveOk) return;
+  closeDlg(); bakImp = null; render(); flash('✓ Leitlinien-Links für ' + n + ' Kapitel übernommen');
 }
 
 /* ============================================================
@@ -435,6 +508,11 @@ const HELP = {
   hb: ['Handbuch lesen und suchen', `<ol class="steps" style="margin-top:0"><li>Links im <b>Inhaltsverzeichnis</b> ein Kapitel anklicken. Kapitel sind nach Hauptkapiteln (A, B, C …) geordnet.</li><li>Der kleine Pfeil <b>▸</b> klappt die <b>SOPs</b> eines Kapitels auf. Die SOPs stehen außerdem unten im Kapitel.</li>
     <li>Oben links im Feld <b>„🔍 Im Handbuch suchen“</b> ein Wort eingeben (z. B. „Rezeptur“) – alle Fundstellen erscheinen, auch in Ablaufdiagrammen.</li><li><b>📄 Word</b> und <b>🖨️ PDF / Drucken</b> geben das Kapitel aus – mit Kopf, Version und Seitenzahl.</li></ol>
     <p>Für die Leitung zeigt die Auswahl <b>„Anzeigen: …“</b> unter dem Suchfeld nur Entwürfe, nur Freigegebene oder nur Kapitel mit fälliger Überprüfung.</p>`],
+  bak: ['Leitlinien der Bundesapothekerkammer', `<p style="margin-top:0">Unter <b>jedem Kapitel</b> steht der Hinweis, dass für dieses Kapitel ergänzend die <b>Leitlinien, Empfehlungen und Arbeitshilfen der Bundesapothekerkammer (BAK)</b> in der jeweils aktuellen Fassung gelten – mit Link. Darunter folgen Ihre eigenen SOPs zu dem Kapitel. Der Hinweis erscheint auch im Word- und PDF-Ausdruck.</p>
+    <ul><li>Passt eine BAK-Leitlinie genau zum Kapitel, führt der Link direkt zu dieser Leitlinie bzw. Themenseite. Sonst führt er zur <b>Gesamtübersicht</b> aller BAK-Leitlinien.</li>
+    <li><b>Links für alle Kapitel auf einmal eintragen:</b> links unten <b>„📥 Einlesen“</b> → die Datei <b>„BAK-Leitlinien_….json“</b> wählen → <b>„📚 Links übernehmen“</b>. Es werden nur die Links gesetzt; Texte und Lesebestätigungen bleiben unverändert.</li>
+    <li><b>Einzeln ändern:</b> im Kapitel <b>„✏️ Bearbeiten“</b> → Feld <b>„📚 Leitlinien der Bundesapothekerkammer“</b> aufklappen → eine Zeile je Link: <b>Titel | https://…</b>. Leer lassen = Gesamtübersicht.</li>
+    <li>Die BAK überarbeitet ihre Leitlinien regelmäßig. Führt ein Link einmal ins Leere, den Link im Kapitel anpassen oder auf die Gesamtübersicht zurückstellen (Feld leeren).</li></ul>`],
   audit: ['Interne Audits', `<p style="margin-top:0">Interne Audits (Selbstinspektion nach § 2a ApBetrO) prüfen, ob das QM-Handbuch im Alltag bekannt ist und so gelebt wird. Das Programm ist so gebaut, dass die <b>Mitarbeiter die Arbeit selbst machen</b> und die Leitung nur noch <b>prüft</b>.</p>
     <p><b>Für die Leitung (ca. 5 Minuten):</b></p><ol class="steps"><li>Reiter <b>📋 Interne Audits</b> → <b>„▶️ Audit … starten“</b>. Kapitel und Positionen sind vorausgewählt – einfach <b>„▶️ Audit starten“</b> klicken.</li>
     <li>Im Team ansagen: „Bitte bis … gegenseitig auditieren und abhaken.“ (Die Fragen-Checkliste kann man auch ausdrucken: 🖨️ Drucken.)</li>
@@ -479,7 +557,7 @@ const HELP = {
   faq: ['Häufige Fragen', `<p style="margin-top:0"><b>Ich sehe meine Änderung auf dem anderen PC nicht.</b> – Das Programm schaut alle 10 Sekunden nach. Notfalls F5 drücken.</p><p><b>Speichern hat nicht geklappt.</b> – Ist Laufwerk X: erreichbar? Explorer öffnen und X: einmal anklicken, dann nochmal versuchen.</p>
     <p><b>Ich kann nicht bearbeiten.</b> – Bearbeiten darf die Leitung und wer Rechte hat (oben „🔑 Anmelden“).</p><p><b>Das Programm ist neu – was ist anders?</b> – Oben erscheint dann „Neue Version ist da“. Updates kommen automatisch; Ihre Daten bleiben unverändert.</p>`]
 };
-const HELP_ORDER = ['start', 'hb', 'audit', 'reads', 'edit', 'release', 'flow', 'import', 'si', 'mass', 'links', 'archiv', 'download', 'people', 'install', 'backup', 'faq'];
+const HELP_ORDER = ['start', 'hb', 'bak', 'audit', 'reads', 'edit', 'release', 'flow', 'import', 'si', 'mass', 'links', 'archiv', 'download', 'people', 'install', 'backup', 'faq'];
 function renderHilfe(){
   app().innerHTML = `<div class="card"><h2 style="margin-bottom:4px">❓ Anleitung</h2><p class="muted" style="margin-top:0">Klicken Sie auf ein Thema, um es aufzuklappen. Im Programm führt das runde <span class="qhelp" style="cursor:default">?</span> neben einer Überschrift direkt zur passenden Erklärung.</p>
     ${HELP_ORDER.filter(k => HELP[k]).map((k, i) => `<details class="hlp" id="hl_${k}" ${i === 0 ? 'open' : ''}><summary>${esc(HELP[k][0])}</summary><div class="hlpb">${HELP[k][1]}</div></details>`).join('')}</div>

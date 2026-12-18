@@ -833,6 +833,81 @@ async def main():
         await L.evaluate("mutate(d=>{d.auditQ.forEach(q=>{delete q.off})})"); await L.wait_for_timeout(400)
         check(not await L.evaluate("document.querySelector('#app').innerHTML.includes('undefined')"), "Fragen-Ansicht ohne 'undefined'")
 
+        # ---------- 2.6: Leitlinien der Bundesapothekerkammer unter jedem Kapitel
+        BAKU = 'https://www.abda.de/fuer-apotheker/qualitaetssicherung/leitlinien/leitlinien-und-arbeitshilfen/'
+        await sync(L, T); r = await raw(L); kz1 = [x for x in r['docs'] if x['no'] == 'Z 1' and x['kind'] == 'kap'][0]
+        zs = [x for x in r['docs'] if x.get('parent') == kz1['id'] and x['status'] == 'aktiv']
+        nosop = [x for x in r['docs'] if x['kind'] == 'kap' and x['status'] == 'aktiv' and not any(y.get('parent') == x['id'] and y['status'] == 'aktiv' for y in r['docs'])]
+        await L.evaluate(f"setView('hb'); openDoc({json.dumps(kz1['id'])})"); await L.wait_for_timeout(200)
+        bx = await L.inner_text('#bakbox')
+        check('Bundesapothekerkammer' in bx and 'jeweils aktuellen Fassung' in bx and 'nachfolgend aufgeführt' in bx and await L.locator(f"#bakbox a[href='{BAKU}']").count() == 1, "Kapitel: BAK-Hinweis mit Link zur Gesamtübersicht und Verweis auf die eigenen SOPs")
+        check(await L.evaluate("(()=>{const b=document.getElementById('bakbox'), s=document.querySelector('.sops'), d=document.querySelector('.card .doc-body'); return !!(b&&s&&d) && (d.compareDocumentPosition(b) & 4) && (b.compareDocumentPosition(s) & 4);})()"), "Reihenfolge: Kapiteltext → BAK-Hinweis → SOPs")
+        check(await L.evaluate("document.querySelector('#bakbox a').target === '_blank' && document.querySelector('#bakbox a').rel.includes('noopener')"), "BAK-Link öffnet in neuem Fenster (noopener)")
+        if nosop:
+            await L.evaluate(f"openDoc({json.dumps(nosop[0]['id'])})"); await L.wait_for_timeout(150)
+            check('keine gesonderten betriebsspezifischen SOPs' in await L.inner_text('#bakbox'), "Kapitel ohne SOPs: passender Satz")
+        if zs:
+            await L.evaluate(f"openDoc({json.dumps(zs[0]['id'])})"); await L.wait_for_timeout(150)
+            check(await L.locator('#bakbox').count() == 0, "SOP-Ansicht ohne BAK-Hinweis (nur unter Kapiteln)")
+        rel = [x for x in r['docs'] if x['kind'] == 'kap' and x['status'] == 'aktiv' and x['v'] > 0][0]
+        await T.evaluate(f"setView('hb'); openDoc({json.dumps(rel['id'])})"); await T.wait_for_timeout(200)
+        check(await T.locator('#bakbox').count() == 1, "Mitarbeiter sehen den BAK-Hinweis ebenfalls")
+        # Editor
+        await L.evaluate(f"editDoc({json.dumps(kz1['id'])})"); await L.wait_for_timeout(300)
+        check(await L.locator('#edBak').count() == 1 and await L.input_value('#edBak') == '', "Editor: Feld für BAK-Links (leer = Gesamtübersicht)")
+        await L.evaluate("document.querySelector('details.edbak').open=true")
+        await L.fill('#edBak', 'Unsicher | http://www.abda.de/x/\nBöse | javascript:alert(1)'); await L.evaluate("edSave(false)"); await L.wait_for_timeout(400)
+        r2 = await raw(L); check('Leitlinien-Links prüfen' in await L.inner_text('#dlg') and 'bak' not in [x for x in r2['docs'] if x['id'] == kz1['id']][0], "Nur https-Links erlaubt (http/javascript abgelehnt, nichts gespeichert)")
+        await L.evaluate("closeDlg()")
+        await L.fill('#edBak', 'Leitlinie Test | https://www.abda.de/test/\nhttps://www.abda.de/zwei/'); await L.evaluate("edSave(false)"); await L.wait_for_timeout(500)
+        r2 = await raw(L); kx = [x for x in r2['docs'] if x['id'] == kz1['id']][0]
+        check(kx.get('bak') == [{'t': 'Leitlinie Test', 'u': 'https://www.abda.de/test/'}, {'t': 'https://www.abda.de/zwei/', 'u': 'https://www.abda.de/zwei/'}], f"BAK-Links gespeichert ({kx.get('bak')})")
+        bx = await L.inner_text('#bakbox')
+        check('Leitlinie Test' in bx and 'insbesondere' in bx and await L.locator(f"#bakbox a[href='{BAKU}']").count() == 0, "Kapitel zeigt die eigenen Links statt der Gesamtübersicht")
+        # Druck / PDF und Word
+        await L.evaluate(f"exportPdf({json.dumps(kz1['id'])}, {{draft:true}})"); await L.wait_for_timeout(300); ph = await L.evaluate("window.__lastPrint.html")
+        check('Mitgeltende Leitlinien der Bundesapothekerkammer' in ph and 'https://www.abda.de/test/' in ph and all(('SOP ' + (z['no'] or '')) in ph for z in zs), "PDF/Druck: BAK-Hinweis mit Links und Liste der SOPs")
+        await L.evaluate(f"exportWord({json.dumps(kz1['id'])}, {{draft:true}})"); await L.wait_for_timeout(800); nm, dat = await last_download(L)
+        _, wt = check_docx(dat, "Word mit BAK-Hinweis", must=('Mitgeltende Leitlinien der Bundesapothekerkammer', 'Leitlinie Test', 'nachfolgend aufgeführt'))
+        rels = zipfile.ZipFile(io.BytesIO(dat)).read('word/_rels/document.xml.rels').decode()
+        check('https://www.abda.de/test/' in rels, "Word: Leitlinien-Link ist anklickbar (Hyperlink)")
+        # Datei mit Links je Kapitel (luisen-qm-bak)
+        kz1draft = kx['draft']
+        bk = {'app': 'luisen-qm-bak', 'format': 1, 'title': 'Test-Links', 'items': [
+            {'no': 'Z 1', 'links': [{'t': 'Neu A', 'u': 'https://www.abda.de/a/'}]},
+            {'no': nosop[0]['no'] if nosop else 'Q 98', 'links': [{'t': 'Böse', 'u': 'javascript:alert(1)'}]},
+            {'no': 'Q 99', 'links': [{'t': 'X', 'u': 'https://www.abda.de/x/'}]}]}
+        await L.evaluate("setView('hb'); cur=''; render(); importDlg()"); await L.set_input_files("#impFiles", files=[{'name': 'BAK.json', 'mimeType': 'application/json', 'buffer': json.dumps(bk).encode()}]); await L.wait_for_timeout(500)
+        dt = await L.inner_text('#dlg')
+        check('Leitlinien-Links' in dt and 'nicht gefunden' in dt and 'keine gültigen Links' in dt and 'wird übernommen' in dt, "BAK-Datei: Vorschau (übernehmen / nicht gefunden / ungültig)")
+        await L.click("#dlgF >> text=📚 Links übernehmen"); await L.wait_for_timeout(600)
+        r2 = await raw(L); kx = [x for x in r2['docs'] if x['id'] == kz1['id']][0]
+        check(kx.get('bak') == [{'t': 'Neu A', 'u': 'https://www.abda.de/a/'}] and kx['draft'] == kz1draft and kx['body'] == kz1['body'] and kx['v'] == kz1['v'], "BAK-Datei setzt nur die Links (Text, Entwurf, Version unverändert)")
+        check(not nosop or 'bak' not in [x for x in r2['docs'] if x['id'] == nosop[0]['id']][0], "Ungültige Links werden nicht übernommen")
+        check(r2['reads'] == r['reads'], "Lesebestätigungen bleiben unverändert")
+        await L.evaluate("importDlg()"); await L.set_input_files("#impFiles", files=[{'name': 'BAK.json', 'mimeType': 'application/json', 'buffer': json.dumps(bk).encode()}]); await L.wait_for_timeout(500)
+        await L.click("#dlgF >> text=📚 Links übernehmen"); await L.wait_for_timeout(400)
+        check('Nichts zu übernehmen' in await L.inner_text('#dlg'), "Gleiche Datei nochmal: nichts geändert"); await L.evaluate("closeDlg()")
+        await sync(T); await T.evaluate(f"setView('hb'); openDoc({json.dumps(kz1['id'])})"); await T.wait_for_timeout(200)
+        # QM-Paket trägt die Links mit
+        await L.evaluate(f"pakExport([{json.dumps(kz1['id'])}], true)"); await L.wait_for_timeout(300); nm, dat = await last_download(L); pk = json.loads(dat.decode())
+        check(pk['docs'][0].get('bak') == [{'t': 'Neu A', 'u': 'https://www.abda.de/a/'}], "QM-Paket enthält die Leitlinien-Links")
+        await L.evaluate("importDlg()"); await L.set_input_files("#impFiles", files=[{'name': nm, 'mimeType': 'application/json', 'buffer': dat}]); await L.wait_for_timeout(500)
+        check(await L.locator('select.pakAct').first.input_value() == 'skip', "Paket unverändert (inkl. Links) → übersprungen"); await L.evaluate("closeDlg()")
+        pk['docs'][0]['bak'] = [{'t': 'Neu B', 'u': 'https://www.abda.de/b/'}]
+        await L.evaluate("importDlg()"); await L.set_input_files("#impFiles", files=[{'name': 'x.json', 'mimeType': 'application/json', 'buffer': json.dumps(pk).encode()}]); await L.wait_for_timeout(500)
+        check(await L.locator('select.pakAct').first.input_value() == 'meta', "Nur Links geändert → „nur Leitlinien-Links aktualisieren“ vorgewählt")
+        await L.click('#impGo'); await L.wait_for_timeout(700); await L.evaluate("closeDlg()")
+        r2 = await raw(L); kx = [x for x in r2['docs'] if x['id'] == kz1['id']][0]
+        check(kx.get('bak') == [{'t': 'Neu B', 'u': 'https://www.abda.de/b/'}] and kx['draft'] == kz1draft, "Paket: nur Links aktualisiert, Entwurf unverändert")
+        del pk['docs'][0]['bak']
+        await L.evaluate("importDlg()"); await L.set_input_files("#impFiles", files=[{'name': 'x.json', 'mimeType': 'application/json', 'buffer': json.dumps(pk).encode()}]); await L.wait_for_timeout(500)
+        check(await L.locator('select.pakAct').first.input_value() == 'skip', "Altes Paket ohne Links: bestehende Links bleiben, nichts zu tun"); await L.evaluate("closeDlg()")
+        await L.evaluate(f"setView('hilfe')"); await L.wait_for_timeout(100)
+        check('Leitlinien der Bundesapothekerkammer' in await L.inner_text('#app'), "Anleitung: Abschnitt zu den BAK-Leitlinien")
+        await L.evaluate(f"setView('hb'); openDoc({json.dumps(kz1['id'])})"); await L.wait_for_timeout(150)
+        check(not await L.evaluate("document.querySelector('#app').innerHTML.includes('undefined')"), "Kapitelansicht ohne 'undefined'")
+
         # ---------- Sicherung / beschädigte Datei
         bk = await L.evaluate("(async()=> await (await fetch('/fs/?list=' + encodeURIComponent('Sicherungen__'))).json())()")
         check(len(bk) >= 1, f"Tägliche Sicherungskopie vorhanden {bk}")

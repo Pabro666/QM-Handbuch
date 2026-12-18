@@ -17,7 +17,9 @@ function docSection(x, opt){
   opt = opt || {};
   const useDraft = opt.draft && x.draft;
   const src = opt.ver || (useDraft ? { ...x, title: x.draft.title || x.title, no: x.draft.no ?? x.no, body: x.draft.body, v: 0, relAt: 0 } : x);
-  return { title: src.title, no: src.no, kind: x.kind, meta: docMeta(x, opt.ver || (useDraft ? src : null)), html: src.body || '', sub: opt.sub };
+  let html = src.body || '';
+  if (x.kind === 'kap' && typeof bakDocHtml === 'function') html += bakDocHtml(x, data.docs.filter(y => y.kind === 'sop' && y.parent === x.id && y.status === 'aktiv' && (y.v || useDraft)).sort(sortNo));
+  return { title: src.title, no: src.no, kind: x.kind, meta: docMeta(x, opt.ver || (useDraft ? src : null)), html, sub: opt.sub };
 }
 async function exportWord(id, opt){
   const x = byId(id); if (!x) return;

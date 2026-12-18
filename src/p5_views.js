@@ -136,6 +136,7 @@ function docHtml(x){
     </div>
     <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
     <div class="doc-body">${body ? sanitizeHtml(body) : '<p class="empty">Noch kein Inhalt.' + (L && !arch ? ' Klicken Sie auf „✏️ Bearbeiten“.' : '') + '</p>'}</div>
+    ${x.kind === 'kap' && !arch ? bakBoxHtml(x, sops.length) : ''}
     ${x.kind === 'kap' && !arch ? `<div class="sops"><h3>📑 SOPs zu diesem Kapitel ${L ? `<button class="btn ghost small" onclick="newDocDlg('sop', ${jsq(x.id)})">➕ SOP hinzufügen</button><button class="btn ghost small" onclick="importDlg(${jsq(x.id)})">📥 SOP aus Word</button>` : ''}</h3>
       ${sops.length ? sops.map(s => `<details class="sop" id="sopd_${esc(s.id)}"><summary>📑 ${esc(docLabel(s))}<span class="s-r">${L && (s.draft || !s.v) ? '<span class="badge draft">Entwurf</span>' : ''}<span class="small muted">${s.v ? 'V' + s.v + ' · ' + fmtTs(s.relAt) : ''}</span><button class="btn ghost small" onclick="event.preventDefault();openDoc(${jsq(s.id)})">Öffnen ›</button></span></summary>
         <div class="sb doc-body">${(canEdit() && s.draft && !s.v ? s.draft.body : s.body) ? sanitizeHtml(canEdit() && s.draft && !s.v ? s.draft.body : s.body) : '<p class="empty">Noch kein Inhalt.</p>'}</div></details>`).join('') : '<p class="empty small">Keine SOPs.</p>'}</div>` : ''}
@@ -202,6 +203,9 @@ function editDoc(id){
     <div class="row" style="margin:10px 0"><label class="chk"><input type="checkbox" id="edRead" ${x.readReq !== false ? 'checked' : ''} onchange="edDirty=true"> Mitarbeiter sollen das Lesen bestätigen</label>
       <span class="row"><label class="small" style="margin:0">§ Rechtsgrundlage</label><input id="edRef" value="${esc(x.ref || '')}" style="width:200px" maxlength="120" placeholder="z. B. § 4 ApBetrO" oninput="edDirty=true"></span>
       <span style="margin-left:auto" class="row"><label class="small" style="margin:0">Erstellt / geprüft von</label><input id="edAuthor" value="${esc(x.author || '')}" style="width:220px" placeholder="optional" oninput="edDirty=true"></span></div>
+    ${x.kind === 'kap' ? `<details class="edbak"><summary>📚 Leitlinien der Bundesapothekerkammer unter diesem Kapitel (${bakClean(x.bak).length ? bakClean(x.bak).length + ' Link' + (bakClean(x.bak).length > 1 ? 's' : '') : 'Gesamtübersicht'}) ${helpBtn('bak')}</summary>
+      <p class="small muted" style="margin:6px 0">Eine Zeile je Link: <b>Titel | https://…</b> – leer lassen = Link zur Gesamtübersicht der BAK-Leitlinien. Gilt sofort beim Speichern (kein neues Lesen nötig).</p>
+      <textarea id="edBak" rows="4" style="width:100%;font-size:13px" placeholder="Leitlinie: Hygienemanagement | https://www.abda.de/…" oninput="edDirty=true">${esc(bakToText(x))}</textarea></details>` : ''}
     <div class="edbar" id="edbar">
       <select onchange="edCmd('formatBlock', this.value); this.value=''" title="Absatz-Art"><option value="">Absatz-Art …</option><option value="P">Normaler Text</option><option value="H2">Überschrift 1</option><option value="H3">Überschrift 2</option><option value="H4">Überschrift 3</option><option value="BLOCKQUOTE">Hinweis-Kasten</option></select>
       <span class="sep"></span><button onclick="edCmd('bold')" title="Fett (Strg+B)"><b>F</b></button><button onclick="edCmd('italic')" title="Kursiv (Strg+I)"><i>K</i></button><button onclick="edCmd('underline')" title="Unterstrichen (Strg+U)"><u>U</u></button>
@@ -291,6 +295,8 @@ function edValues(){
 }
 async function edSave(andRelease){
   const id = editing.id, v = edValues();
+  const bt = document.getElementById('edBak'), bp = bt ? bakParse(bt.value) : null;
+  if (bp && (bp.bad.length || bp.tooMany)) return alertBox('Leitlinien-Links prüfen', bp.tooMany ? 'Bitte höchstens 15 Links eintragen.' : 'Diese Zeilen enthalten keinen gültigen Link (er muss mit <b>https://</b> beginnen):<ul>' + bp.bad.map(z => '<li>' + esc(z) + '</li>').join('') + '</ul>Schreibweise: <b>Titel | https://…</b>');
   if (!canEdit()) return alertBox('Nicht mehr angemeldet', 'Sie sind nicht mehr angemeldet. Bitte oben über „🔑 Anmelden“ neu anmelden – Ihre Eingaben bleiben so lange hier stehen.');
   if (!v.title) return alertBox('Titel fehlt', 'Bitte geben Sie einen Titel ein.');
   let orig = '';
@@ -301,6 +307,7 @@ async function edSave(andRelease){
     x.draft = { body: v.body, title: v.title, no: v.no, at: Date.now(), by: whoAmI() };
     if (v.parent) x.parent = v.parent;
     x.readReq = v.readReq; x.author = v.author; if (v.ref) x.ref = v.ref; else delete x.ref; x.updatedAt = Date.now();
+    if (bp && x.kind === 'kap') { if (bp.ok.length) x.bak = bp.ok; else delete x.bak; }
     if (orig) x.files.push({ name: nf.name, path: orig, at: Date.now(), size: nf.size });
   }, true);
   if (!lastSaveOk) return;
