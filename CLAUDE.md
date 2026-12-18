@@ -36,6 +36,8 @@
 - Installierbar als App (manifest.json, sw.js, Cache `luisen-qm`). Das Edge-Ereignis `beforeinstallprompt` wird schon im `<head>` abgefangen
   (`window.__instEvt`). Unter ⚙️ Einstellungen gibt es immer den großen Knopf „📲 QM-Handbuch jetzt als App installieren“ (`#instGo`);
   ohne Edge-Angebot erklärt ein Fenster die Gründe (schon installiert / F5) und den Weg von Hand.
+  **App-ID `"id": "/QM-Handbuch/"` nie ändern:** `id` wird gegen den Ursprung aufgelöst – `"./"` hieße `https://pabro666.github.io/`, das ist die
+  ID des Kalenders (gleicher Ursprung). Mit gleicher ID hält Edge beide für dieselbe App und will den Kalender „aktualisieren“ (2.1 behoben).
 - Word-Nummerierung wird wie in Word gezählt: Gliederungslisten („1.“, „4.1.“) als Text-Nummer, einfache Listen als `<ol start>`.
 - Word-Import (1.2): Inhaltsverzeichnisse (Formatvorlage „TOC n“/„Verzeichnis n“ oder Feld `TOC`) werden weggelassen (nicht bei offenem Feld);
   Textfelder (`txbxContent`, bei `mc:AlternateContent` nur eine Form) werden als umrandeter Kasten (1-Zellen-Tabelle) übernommen;

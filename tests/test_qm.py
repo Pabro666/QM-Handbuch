@@ -405,7 +405,7 @@ async def main():
         await L.click("#instGo"); await L.wait_for_timeout(300)
         check(await L.evaluate("window.__prompted") == 1 and not await L.is_visible("#instBtn"), "Knopf öffnet das Installationsfenster von Edge")
         mf = await L.evaluate("(async()=> await (await fetch('manifest.json')).json())()")
-        check(mf['display'] == 'standalone' and {i['sizes'] for i in mf['icons']} == {'192x192', '512x512'} and mf['start_url'] == './', "manifest.json für die Installation vollständig")
+        check(mf['display'] == 'standalone' and {i['sizes'] for i in mf['icons']} == {'192x192', '512x512'} and mf['start_url'] == './' and mf['id'] == '/QM-Handbuch/', "manifest.json vollständig, eigene App-ID (nicht dieselbe wie der Kalender)")
 
         # ---------- PIN
         await L.evaluate("setView('settings')"); await L.click("text=PIN festlegen"); await L.fill("#pin1", "4711"); await L.fill("#pin2", "4711"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(500)
