@@ -219,7 +219,7 @@ window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '2.6';
+const APP_VERSION = '2.7';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -234,7 +234,7 @@ let dirHandle = null, demo = false, data = emptyData(), lastMod = 0;
 let role = lsGet('rolle'), connected = false, queue = Promise.resolve(), lastSaveOk = true;
 let view = 'hb', cur = '', showDraft = false, editing = null, search = '', readPerson = '', readFilter = 'offen', tocOpen = new Set(JSON.parse(lsGet('tocOpen') || '[]'));
 
-function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [] }; }
+function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [], trainings: [], incidents: [], formTpl: [], formRec: [] }; }
 function lsGet(k){ try { return localStorage.getItem('qm_' + k); } catch(e){ return null; } }
 function lsSet(k, v){ try { v == null ? localStorage.removeItem('qm_' + k) : localStorage.setItem('qm_' + k, v); } catch(e){} }
 function ssGet(k){ try { return sessionStorage.getItem('qm_' + k); } catch(e){ return null; } }
@@ -277,6 +277,16 @@ function normData(d){
   d.audits.forEach(r => { if (!Array.isArray(r.chapters)) r.chapters = []; if (!Array.isArray(r.people)) r.people = []; r.ticks = r.ticks && typeof r.ticks === 'object' ? r.ticks : {}; });
   d.auditQ = d.auditQ.filter(q => q && typeof q.q === 'string');
   if (!Array.isArray(d.settings.groups)) d.settings.groups = [];
+  /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Formulare */
+  for (const k of ['trainings', 'incidents', 'formTpl', 'formRec']) if (!Array.isArray(d[k])) d[k] = [];
+  d.trainings = d.trainings.filter(t => t && typeof t === 'object' && t.id && typeof t.title === 'string');
+  d.trainings.forEach(t => { t.att = t.att && typeof t.att === 'object' && !Array.isArray(t.att) ? t.att : {}; for (const k of ['docIds', 'pos', 'sel']) if (!Array.isArray(t[k])) t[k] = []; t.recur = +t.recur || 0; t.quiz = trCleanQuiz(t.quiz); });
+  d.incidents = d.incidents.filter(x => x && typeof x === 'object' && x.id && typeof x.desc === 'string');
+  d.incidents.forEach(x => { if (!x.status) x.status = 'neu'; if (!x.kind) x.kind = 'sonst'; if (!x.date) x.date = isoDate(new Date(x.createdAt || Date.now())); if (!x.no) x.no = 'V-?'; });
+  d.formTpl = d.formTpl.filter(t => t && typeof t === 'object' && t.id && typeof t.title === 'string');
+  d.formTpl.forEach(t => { t.fields = frmCleanFields(t.fields); });
+  d.formRec = d.formRec.filter(r => r && typeof r === 'object' && r.id && r.tpl);
+  d.formRec.forEach(r => { r.fields = frmCleanFields(r.fields); r.vals = r.vals && typeof r.vals === 'object' ? r.vals : {}; if (!r.date) r.date = isoDate(new Date(r.createdAt || Date.now())); });
   d.docs.forEach(x => { x.hist ||= []; x.files ||= []; x.status ||= 'aktiv'; if (x.v == null) x.v = 0; if (x.readV == null) x.readV = x.v; });
   return d;
 }
@@ -472,11 +482,12 @@ function welcome(){
   dialog('Willkommen im QM-Handbuch', lead() ? `<p style="margin-top:0">Hier pflegen Sie das QM-Handbuch der Apotheke:</p>
     <ul><li><b>📘 Handbuch</b>: Kapitel und SOPs lesen, bearbeiten und freigeben. Jede Freigabe bekommt eine neue Version; alte Versionen bleiben erhalten.</li>
     <li><b>📋 Interne Audits</b>: oben die internen Audits, darunter die Lesebestätigungen (wer welches Kapitel gelesen hat).</li>
+    <li><b>🎓 Schulungen</b>, <b>📝 Fehler &amp; Beschwerden</b> und <b>📄 Formulare</b>: Teilnahme bestätigen, Meldungen erfassen, Protokolle am PC ausfüllen.</li>
     <li><b>⬇️ Herunterladen</b>: einzelne Kapitel oder das ganze Handbuch als Word oder PDF – auch als Paket für den Amtsapotheker.</li>
     <li><b>🗄️ Archiv</b>: Nicht mehr benötigte Kapitel werden archiviert, nicht gelöscht.</li></ul>
     ${S().pinHash ? '' : '<div class="hint">Tipp: Legen Sie unter ⚙️ Einstellungen eine <b>PIN</b> fest, damit nur die Leitung bearbeiten kann. Einzelnen Mitarbeitern können Sie dort ebenfalls Rechte zum Bearbeiten oder Freigeben geben.</div>'}`
     : `<p style="margin-top:0">Hier lesen Sie das QM-Handbuch der Apotheke. Am Ende jedes Kapitels bestätigen Sie mit einem Klick auf Ihren Namen, dass Sie es <b>gelesen und verstanden</b> haben.</p>
-    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten.</p>`,
+    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten. Unter <b>🎓 Schulungen</b> bestätigen Sie Ihre Teilnahme, unter <b>📝 Fehler &amp; Beschwerden</b> melden Sie, was nicht gut gelaufen ist (auch anonym), und unter <b>📄 Formulare</b> füllen Sie Protokolle aus.</p>`,
     [['Los geht’s', 'gold', closeDlg]]);
 }
 
@@ -1300,13 +1311,17 @@ async function exportPackage(withOld){
   const reads = await buildDocx([readsSection()], { title: 'Lesebestätigungen' });
   const ch = await buildDocx([changesSection()], { title: 'Änderungsübersicht' });
   const au = data.audits.length && typeof auditsSection === 'function' ? await buildDocx([auditsSection()], { title: 'Interne Audits' }) : null;
+  const tr = data.trainings.length && typeof trainSection === 'function' ? await buildDocx([trainSection()], { title: 'Schulungen und Unterweisungen' }) : null;
+  const inc = data.incidents.length && typeof incSection === 'function' ? await buildDocx([incSection()], { title: 'Fehler, Beinahe-Fehler und Beschwerden' }) : null;
   const ent = [
     { name: '1 ' + fileSafe(hbTitle()) + ' komplett.docx', data: new Uint8Array(await all.arrayBuffer()) },
     ...(await chaptersZipEntries('2 Kapitel einzeln/')),
     { name: '3 Nachweise/Lesebestätigungen.docx', data: new Uint8Array(await reads.arrayBuffer()) },
     { name: '3 Nachweise/Änderungsübersicht.docx', data: new Uint8Array(await ch.arrayBuffer()) },
     ...(au ? [{ name: '3 Nachweise/Interne Audits.docx', data: new Uint8Array(await au.arrayBuffer()) }] : []),
-    { name: 'Hinweis.txt', data: 'QM-Handbuch der ' + apoName() + '\r\nErstellt am ' + fmtTsT(Date.now()) + '\r\n\r\n1  Das ganze Handbuch in einer Word-Datei (mit Deckblatt und Inhaltsverzeichnis)\r\n2  Jedes Kapitel und jede SOP einzeln\r\n3  Nachweise: Lesebestätigungen der Mitarbeiter und Änderungsübersicht (Versionen, Freigaben, Archiv)\r\n' + (withOld ? '4  Frühere, abgelöste Versionen (Kopien aus dem Archivordner)\r\n' : '') }
+    ...(tr ? [{ name: '3 Nachweise/Schulungen und Unterweisungen.docx', data: new Uint8Array(await tr.arrayBuffer()) }] : []),
+    ...(inc ? [{ name: '3 Nachweise/Fehler und Beschwerden.docx', data: new Uint8Array(await inc.arrayBuffer()) }] : []),
+    { name: 'Hinweis.txt', data: 'QM-Handbuch der ' + apoName() + '\r\nErstellt am ' + fmtTsT(Date.now()) + '\r\n\r\n1  Das ganze Handbuch in einer Word-Datei (mit Deckblatt und Inhaltsverzeichnis)\r\n2  Jedes Kapitel und jede SOP einzeln\r\n3  Nachweise: Lesebestätigungen der Mitarbeiter und Änderungsübersicht (Versionen, Freigaben, Archiv), ggf. interne Audits, Schulungen sowie Fehler und Beschwerden (ohne Namen der Meldenden)\r\n' + (withOld ? '4  Frühere, abgelöste Versionen (Kopien aus dem Archivordner)\r\n' : '') }
   ];
   if (withOld && !demo) {
     let dir = null; try { dir = await dirHandle.getDirectoryHandle(ARCH_DIR); } catch(e){}
@@ -1548,7 +1563,7 @@ async function openVarch(id){
 /* ============================================================
    ANZEIGE
    ============================================================ */
-const VIEWS = [['hb', '📘 Handbuch'], ['reads', '📋 Interne Audits'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Anleitung'], ['settings', '⚙️ Einstellungen']];
+const VIEWS = [['hb', '📘 Handbuch'], ['reads', '📋 Interne Audits'], ['train', '🎓 Schulungen'], ['inc', '📝 Fehler & Beschwerden'], ['forms', '📄 Formulare'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Anleitung'], ['settings', '⚙️ Einstellungen']];
 function updateTabs(){
   updateUserBtn();
   const n = openReadCount();
@@ -1568,7 +1583,7 @@ function render(){
   const act = document.activeElement && app().contains(document.activeElement) ? document.activeElement.id : '';
   const opened = [...app().querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id);
   const sy = window.scrollY, tocEl = document.querySelector('.toc'), tocY = tocEl ? tocEl.scrollTop : 0;
-  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else { view = 'hb'; renderHb(); }
+  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else if (view === 'train') renderTrain(); else if (view === 'inc') renderInc(); else if (view === 'forms') renderForms(); else { view = 'hb'; renderHb(); }
   if (typeof renderFlows === 'function') renderFlows(app());
   if (typeof renderStaff === 'function') renderStaff(app());
   Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && app().contains(el)) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } });
@@ -1684,6 +1699,7 @@ function docHtml(x){
     <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
     <div class="doc-body">${body ? sanitizeHtml(body) : '<p class="empty">Noch kein Inhalt.' + (L && !arch ? ' Klicken Sie auf „✏️ Bearbeiten“.' : '') + '</p>'}</div>
     ${x.kind === 'kap' && !arch ? bakBoxHtml(x, sops.length) : ''}
+    ${!arch ? docLinksHtml(x) : ''}
     ${x.kind === 'kap' && !arch ? `<div class="sops"><h3>📑 SOPs zu diesem Kapitel ${L ? `<button class="btn ghost small" onclick="newDocDlg('sop', ${jsq(x.id)})">➕ SOP hinzufügen</button><button class="btn ghost small" onclick="importDlg(${jsq(x.id)})">📥 SOP aus Word</button>` : ''}</h3>
       ${sops.length ? sops.map(s => `<details class="sop" id="sopd_${esc(s.id)}"><summary>📑 ${esc(docLabel(s))}<span class="s-r">${L && (s.draft || !s.v) ? '<span class="badge draft">Entwurf</span>' : ''}<span class="small muted">${s.v ? 'V' + s.v + ' · ' + fmtTs(s.relAt) : ''}</span><button class="btn ghost small" onclick="event.preventDefault();openDoc(${jsq(s.id)})">Öffnen ›</button></span></summary>
         <div class="sb doc-body">${(canEdit() && s.draft && !s.v ? s.draft.body : s.body) ? sanitizeHtml(canEdit() && s.draft && !s.v ? s.draft.body : s.body) : '<p class="empty">Noch kein Inhalt.</p>'}</div></details>`).join('') : '<p class="empty small">Keine SOPs.</p>'}</div>` : ''}
@@ -3224,7 +3240,7 @@ function renderMass(){
     <div class="ftabs">${[['offen', 'Offen'], ['erledigt', 'Wirksamkeit prüfen'], ['wirksam', 'Abgeschlossen'], ['alle', 'Alle']].map(([k, t]) => `<button class="${msFilter === k ? 'on' : ''}" onclick="msFilter='${k}';render()">${t} <span class="n">${cnt(k)}</span></button>`).join('')}</div></div>
     ${list.length ? list.map(m => `<div class="card ms ${msOver(m) ? 'over' : ''}" id="ms_${esc(m.id)}"><div class="row"><div style="flex:1;min-width:240px"><b style="font-size:17px">${esc(m.title)}</b> ${msBadge(m)}
         <div class="meta" style="margin:4px 0 0"><span>Anlass: <b>${esc(MS_SRC[m.src] || 'Sonstiges')}</b></span>${m.who ? `<span>Verantwortlich: <b>${esc(m.who)}</b></span>` : ''}${m.due ? `<span>Frist: <b ${msOver(m) ? 'style="color:var(--red)"' : ''}>${fmtDate(m.due)}</b></span>` : ''}<span>angelegt ${fmtTs(m.created)}${m.createdBy ? ' von ' + esc(m.createdBy) : ''}</span></div>
-        ${m.why ? `<div class="small" style="margin-top:6px"><b>Anlass / Ursache:</b> ${esc(m.why)}</div>` : ''}${m.siQ ? `<div class="small muted">Frage der Selbstinspektion: ${esc(m.siQ)}</div>` : ''}
+        ${m.why ? `<div class="small" style="margin-top:6px"><b>Anlass / Ursache:</b> ${esc(m.why)}</div>` : ''}${m.siQ ? `<div class="small muted">Frage der Selbstinspektion: ${esc(m.siQ)}</div>` : ''}${typeof incRefHtml === 'function' ? incRefHtml(m) : ''}
         ${m.doneAt ? `<div class="small" style="margin-top:4px">✓ Erledigt ${fmtTs(m.doneAt)} (${esc(m.doneBy || '')})${m.doneNote ? ': ' + esc(m.doneNote) : ''}</div>` : ''}
         ${m.effAt ? `<div class="small">✔ Wirksamkeit geprüft ${fmtTs(m.effAt)} (${esc(m.effBy || '')})${m.effNote ? ': ' + esc(m.effNote) : ''}</div>` : ''}</div>
       <div class="row">${m.status === 'offen' ? `<button class="btn green small" onclick="msDone(${jsq(m.id)})">✓ Erledigt …</button>` : m.status === 'erledigt' ? `<button class="btn green small" onclick="msEff(${jsq(m.id)})">✔ Hat gewirkt …</button><button class="btn ghost small" onclick="msReopen(${jsq(m.id)})">↩ Wieder offen</button>` : ''}
@@ -3235,7 +3251,7 @@ function msShow(id){ const m = data.measures.find(x => x.id === id); if (!m) ret
 function msDlg(id, pre){
   if (!canEdit()) return;
   const m = id ? data.measures.find(x => x.id === id) : null; pre = pre || {};
-  const v = m || { title: '', src: pre.src || 'sonst', who: '', due: addMonths(today(), 1), why: pre.why || (pre.q ? 'Selbstinspektion: ' + pre.q : '') };
+  const v = m || { title: pre.title || '', src: pre.src || 'sonst', who: pre.who || '', due: addMonths(today(), 1), why: pre.why || (pre.q ? 'Selbstinspektion: ' + pre.q : '') };
   dialog(m ? '✏️ Maßnahme bearbeiten' : '🛠️ Neue Maßnahme', `<label>Was ist zu tun? *</label><input id="mT" maxlength="200" value="${esc(v.title)}" placeholder="z. B. Kühlschrank-Thermometer kalibrieren lassen">
     <div class="grid g2" style="margin-top:10px"><div><label>Anlass</label><select id="mS">${Object.entries(MS_SRC).map(([k, t]) => `<option value="${k}" ${v.src === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div><label>Frist</label><input id="mD" type="date" value="${esc(v.due || '')}"></div>
@@ -3248,7 +3264,7 @@ function msDlg(id, pre){
       closeDlg();
       mutate(d => {
         if (m) { const y = d.measures.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Maßnahme geändert: ' + t); }
-        else { d.measures.push({ id: uid('m'), ...val, status: 'offen', created: Date.now(), createdBy: whoAmI(), ...(pre.run ? { run: pre.run, item: pre.item, siQ: pre.q } : {}), ...(pre.audit ? { audit: pre.audit, ap: pre.ap, ad: pre.ad } : {}) }); logAdd(d, 'Maßnahme angelegt: ' + t); }
+        else { d.measures.push({ id: uid('m'), ...val, status: 'offen', created: Date.now(), createdBy: whoAmI(), ...(pre.run ? { run: pre.run, item: pre.item, siQ: pre.q } : {}), ...(pre.audit ? { audit: pre.audit, ap: pre.ap, ad: pre.ad } : {}), ...(pre.inc ? { inc: pre.inc } : {}) }); logAdd(d, 'Maßnahme angelegt: ' + t); if (pre.inc) { const iv = (d.incidents || []).find(z => z.id === pre.inc); if (iv && iv.status === 'neu') iv.status = 'bearb'; } }
       }).then(() => { if (lastSaveOk) flash('✓ Maßnahme gespeichert'); });
     }]], true);
   setTimeout(() => document.getElementById('mT')?.focus(), 50);
@@ -3290,7 +3306,7 @@ function tabBadge(k){
   if (k === 'mass') { const o = data.measures.filter(msOver).length, n = data.measures.filter(m => m.status === 'offen').length; return o ? ` <span class="count red" title="überfällige Maßnahmen">${o}</span>` : n ? ` <span class="count" title="offene Maßnahmen">${n}</span>` : ''; }
   if (k === 'si') { const s = siState(); return s === 'over' ? ' <span class="count red" title="Selbstinspektion fällig">!</span>' : s === 'run' ? ' <span class="count" title="Selbstinspektion läuft">…</span>' : ''; }
   if (k === 'reads' && typeof audState === 'function') { const s = audState(); return s === 'late' ? ' <span class="count red" title="Internes Audit: Frist überschritten">!</span>' : s === 'due' && canRelease() ? ' <span class="count" title="Internes Audit noch nicht begonnen">!</span>' : ''; }
-  return '';
+  return typeof s2Badge === 'function' ? s2Badge(k) : '';
 }
 function dashHtml(){
   if (!canEdit()) return '';
@@ -3302,6 +3318,7 @@ function dashHtml(){
     ${tile('🔍', 'Selbstinspektion', run ? siStats(run).pct + ' %' : st === 'never' ? '–' : fmtDate(nd), run ? 'läuft – weitermachen' : st === 'never' ? 'noch keine durchgeführt' : st === 'over' ? 'überfällig!' : 'nächste fällig', st === 'over' || st === 'never' ? 'bad' : st === 'soon' || st === 'run' ? 'mid' : 'good', "setView('si')")}
     ${tile('🛠️', 'Maßnahmen', mo.length, mov.length ? mov.length + ' überfällig' : me2.length ? me2.length + ' × Wirksamkeit prüfen' : 'offen', mov.length ? 'bad' : mo.length || me2.length ? 'mid' : 'good', "msFilter='offen';setView('mass')")}
     ${(() => { const as = audState(), ar = audOpen()[0], ap = audPeriodOf(today()); return tile('📋', 'Interne Audits', ar ? audStats(ar).pct + ' %' : as === 'ok' ? '✓' : '–', ar ? 'läuft – ' + (audOpen().length > 1 ? audOpen().length + ' Audits' : esc(audTitle(ar).slice(0, 40))) : as === 'ok' ? 'Audit ' + esc(audPeriodLabel(ap)) + ' erledigt' : 'Audit ' + esc(audPeriodLabel(ap)) + ' noch offen', as === 'late' ? 'bad' : as === 'ok' ? 'good' : 'mid', "setView('reads')"); })()}
+    ${typeof s2Tiles === 'function' ? s2Tiles(tile) : ''}
     ${tile('✅', 'Lesebestätigungen', rd, rd ? 'noch offen (alle Mitarbeiter)' : 'alles gelesen', rd ? 'mid' : 'good', "setView('reads');setTimeout(()=>document.getElementById('lesebest')?.scrollIntoView(),50)")}
     ${tile('⏰', 'Überprüfung', due.length, due.length ? 'Kapitel fällig' : 'nichts fällig', due.some(x => reviewState(x) === 'over') ? 'bad' : due.length ? 'mid' : 'good', "tocFilter='review';lsSet('tocFilter','review');render()")}
     ${tile('✏️', 'Entwürfe', drafts.length, drafts.length ? 'warten auf Freigabe' : 'keine', drafts.length ? 'mid' : 'good', "tocFilter='draft';lsSet('tocFilter','draft');render()")}
@@ -3534,6 +3551,9 @@ const HELP = {
   start: ['Überblick: Was kann das QM-Handbuch?', `<p style="margin-top:0">Das Programm ist das <b>Qualitätsmanagement-Handbuch</b> der Apotheke – am Bildschirm statt im Ordner. Oben sind die Reiter:</p><ul>
     <li><b>📘 Handbuch</b> – alle Kapitel und SOPs (Arbeitsanweisungen) mit Ablaufdiagrammen. Links das Inhaltsverzeichnis, rechts der Text.</li>
     <li><b>📋 Interne Audits</b> – oben die <b>internen Audits</b> (Mitarbeiter auditieren sich gegenseitig und haken Kapitel ab), darunter die <b>Lesebestätigungen</b> (jede/r bestätigt, dass er/sie die gültige Fassung gelesen hat).</li>
+    <li><b>🎓 Schulungen</b> – Schulungen und Unterweisungen: Teilnahme am PC bestätigen oder ein kurzes Quiz machen; Nachweise als PDF.</li>
+    <li><b>📝 Fehler &amp; Beschwerden</b> – Fehler, Beinahe-Fehler und Beschwerden melden (auch anonym); die Leitung sucht die Ursache und legt Maßnahmen fest.</li>
+    <li><b>📄 Formulare</b> – Protokolle und Checklisten am PC ausfüllen (z. B. Temperaturkontrolle, Reinigung, Wareneingang).</li>
     <li><b>🔍 Selbstinspektion</b> – die jährliche Selbstüberprüfung nach § 2a ApBetrO mit fertigen Fragen und PDF-Protokoll (nur Leitung / Berechtigte).</li>
     <li><b>🛠️ Maßnahmen</b> – was verbessert werden muss, mit Verantwortlichem, Frist und Wirksamkeitsprüfung (nur Leitung / Berechtigte).</li>
     <li><b>🔗 Links</b> – wichtige Internetseiten (ABDA, AMK, Behörden …).</li>
@@ -4219,6 +4239,899 @@ function edStaff(){
   .qmstaffnote{font-size:12px;color:var(--muted);margin:4px 0 0}.qmstaffed{font-size:12px;color:var(--gold);margin:4px 0 0}
   @media (max-width:800px){.audpr{grid-template-columns:1fr}}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+})();
+
+/* ============================================================
+   🎓 SCHULUNGEN & UNTERWEISUNGEN (seit 2.7)
+   Leitung/Berechtigte legen eine Schulung an (Termin, Frist, Teilnehmerkreis, verknüpfte Kapitel, optional Quiz).
+   Mitarbeiter bestätigen am PC mit einem Klick auf den eigenen Namen – oder machen das Quiz. Bei Präsenzschulungen
+   hakt die Leitung die Anwesenden ab. Nachweise als PDF (Teilnehmerliste mit Unterschriftenfeldern, Einzelnachweis).
+   Daten: data.trainings:[{id,title,kind,date,due,trainer,descr,docIds[],pos[],sel[],recur,quiz:{pass,qs:[{id,q,opts:[{t,ok}],expl}]}|null,
+     att:{personId:{at,date,by,mode:'klick'|'quiz'|'praesenz',passed,score,total,pct,tries,note,pc}},closedAt,closedBy,prev,createdAt,createdBy,updatedAt}]
+   ============================================================ */
+const TR_KIND = { schulung: 'Schulung', unterweisung: 'Unterweisung', einarbeitung: 'Einarbeitung', sonst: 'Sonstiges' };
+const TR_REC = { 0: 'keine Wiederholung', 6: 'alle 6 Monate', 12: 'jährlich', 24: 'alle 2 Jahre', 36: 'alle 3 Jahre' };
+const TR_MODE = { klick: 'am PC bestätigt', quiz: 'Quiz bestanden', praesenz: 'Teilnahme durch Leitung erfasst' };
+const S2_PCSS = `<style>
+  .body table.s2{width:100%;font-size:9.5pt} .body table.s2 td,.body table.s2 th{padding:3px 6px}
+  .body table.s2 td.s{height:12mm;width:28%} .body table.s2 td.r{color:#b42318;font-weight:700} .body table.s2 td.g{color:#166534;font-weight:600}
+  .body table.s2 td.o{color:#a15c07;font-weight:600} .s2note{font-size:9pt;color:#6b7280}
+  .s2box{border:1px solid #c9d4cc;border-radius:3px;padding:6px 10px;margin:6px 0 10px;font-size:10pt;background:#f7faf7}
+  .s2line{display:inline-block;border-bottom:1px solid #333;min-width:60mm;height:6mm;vertical-align:bottom;margin-left:2mm}
+  .s2cb{display:inline-block;width:3.4mm;height:3.4mm;border:1px solid #333;vertical-align:middle;margin-right:2mm}
+</style>`;
+let trFilter = 'offen', trPerson = '', trQz = null, trTake = null;
+
+/* ---------- Hilfen ---------- */
+function trById(id){ return data.trainings.find(t => t.id === id); }
+function pplLabel(p){ return p.name + (p.short ? ' (' + p.short + ')' : ''); }
+function nl2br(s){ return esc(s).replace(/\n/g, '<br>'); }
+function trPosOf(p){ return posOf(p) || 'sonst'; }
+function trTargets(t){
+  if (t.sel && t.sel.length) return data.people.filter(p => !p.off && t.sel.includes(p.id));
+  if (t.pos && t.pos.length) return activePeople().filter(p => t.pos.includes(trPosOf(p)));
+  return activePeople();
+}
+function trAtt(t, pid){ return (t.att || {})[pid] || null; }
+function trDone(t, pid){ const a = trAtt(t, pid); return !!(a && a.passed); }
+function trStats(t){ const tg = trTargets(t), done = tg.filter(p => trDone(t, p.id)).length; return { total: tg.length, done, pct: tg.length ? Math.round(done * 100 / tg.length) : 100, open: tg.filter(p => !trDone(t, p.id)) }; }
+function trOver(t){ if (t.closedAt || !t.due || t.due >= today()) return false; const s = trStats(t); return s.done < s.total; }
+function trNextDate(t){ return t.recur > 0 ? addMonths(t.date || isoDate(new Date(t.closedAt || t.createdAt || Date.now())), t.recur) : ''; }
+function trRepeatDue(t){ return !!(t.closedAt && t.recur > 0 && !data.trainings.some(x => x.prev === t.id) && trNextDate(t) <= addMonths(today(), 1)); }
+function trDocs(t){ return (t.docIds || []).map(byId).filter(x => x && visible(x)); }
+function trDocLinks(t){ const l = trDocs(t); return l.length ? `<div class="small" style="margin:4px 0">📎 Dazu lesen: ${l.map(x => `<a href="#" onclick="openDoc(${jsq(x.id)});return false">${esc(docName(x))}</a>`).join(' · ')}</div>` : ''; }
+function trQuizMulti(q){ return q.opts.filter(o => o.ok).length > 1; }
+function trWho(t){ return t.sel && t.sel.length ? 'ausgewählte Personen' : t.pos && t.pos.length ? t.pos.map(k => POS[k] || k).join(', ') : 'alle Mitarbeiter'; }
+function trCleanQuiz(z){
+  if (!z || typeof z !== 'object' || !Array.isArray(z.qs)) return null;
+  const qs = z.qs.filter(q => q && typeof q.q === 'string' && q.q.trim() && Array.isArray(q.opts)).slice(0, 30).map(q => ({ id: q.id || uid('q'), q: q.q.trim().slice(0, 600), expl: String(q.expl || '').slice(0, 600),
+    opts: q.opts.filter(o => o && String(o.t || '').trim()).slice(0, 6).map(o => ({ t: String(o.t).trim().slice(0, 300), ok: !!o.ok })) })).filter(q => q.opts.length >= 2 && q.opts.some(o => o.ok));
+  return qs.length ? { pass: Math.min(100, Math.max(50, parseInt(z.pass, 10) || 80)), qs } : null;
+}
+
+/* ---------- Reiter „🎓 Schulungen“ ---------- */
+function renderTrain(){
+  const E = canEdit(), ppl = activePeople();
+  if (trPerson && !personById(trPerson)) trPerson = '';
+  const F = { offen: t => !t.closedAt, zu: t => !!t.closedAt, alle: () => true };
+  if (!F[trFilter]) trFilter = 'offen';
+  const cnt = k => data.trainings.filter(F[k]).length;
+  const list = data.trainings.filter(F[trFilter]).sort((a, b) => trFilter === 'offen' ? String(a.due || a.date || '9999').localeCompare(String(b.due || b.date || '9999')) : String(b.date || '').localeCompare(String(a.date || '')) || (b.createdAt || 0) - (a.createdAt || 0));
+  const mine = trPerson ? data.trainings.filter(t => !t.closedAt && trTargets(t).some(p => p.id === trPerson) && !trDone(t, trPerson)) : [];
+  const repeat = E ? data.trainings.filter(trRepeatDue) : [];
+  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">🎓 Schulungen &amp; Unterweisungen ${helpBtn('train')}</h2>
+      ${E ? `<button class="btn ghost small" onclick="trListPdf()">📄 Übersicht als PDF</button><button class="btn gold" id="trNew" onclick="trDlg('')">➕ Neue Schulung</button>` : ''}</div>
+    <p class="muted" style="margin-bottom:8px">Hier stehen die Schulungen und Unterweisungen der Apotheke. <b>Klicken Sie bei einer Schulung auf Ihren Namen</b>, um Ihre Teilnahme zu bestätigen – oder das kurze Quiz zu machen. Die Leitung sieht, wer noch fehlt, und druckt die Nachweise.</p>
+    <p class="small muted" style="margin:0 0 6px">Mein Schulungsnachweis – bitte Namen wählen:</p>
+    <div class="chips">${ppl.map(p => { const n = data.trainings.filter(t => !t.closedAt && trTargets(t).some(q => q.id === p.id) && !trDone(t, p.id)).length; return `<button class="chip ${trPerson === p.id ? 'sel' : ''}" onclick="trPerson=trPerson===${jsq(p.id)}?'':${jsq(p.id)};render()">${esc(p.name)}${n ? ` <span class="badge red">${n}</span>` : ' ✓'}</button>`; }).join('') || '<span class="empty">Noch keine Mitarbeiter eingetragen.</span>'}</div>
+    ${trPerson ? `<div style="margin-top:10px">${mine.length ? `<table class="lst"><tbody>${mine.map(t => `<tr><td><b>${esc(t.title)}</b> ${t.quiz ? '<span class="badge">Quiz</span>' : ''}<div class="small muted">${t.due ? 'bis ' + fmtDate(t.due) : t.date ? fmtDate(t.date) : ''}</div></td><td class="nw"><button class="btn small gold" onclick="trJoinDlg(${jsq(t.id)},${jsq(trPerson)})">${t.quiz ? '🧠 Quiz machen' : '✓ Teilnahme bestätigen'}</button></td></tr>`).join('')}</tbody></table>`
+        : `<div class="okbox">✓ ${esc(personById(trPerson).name)} hat keine offene Schulung. Vielen Dank!</div>`}
+      <div class="row" style="margin-top:6px"><button class="btn ghost small" onclick="trPersonPdf(${jsq(trPerson)})">📄 Meinen Schulungsnachweis als PDF</button></div></div>` : ''}</div>
+    ${repeat.length ? `<div class="hint">🔁 <b>Wiederholung fällig:</b> ${repeat.map(t => `${esc(t.title)} (seit ${fmtDate(trNextDate(t))}) <button class="btn small ghost" onclick="trRepeatDlg(${jsq(t.id)})">Wiederholung anlegen</button>`).join(' · ')}</div>` : ''}
+    <div class="card" style="padding:10px 14px"><div class="ftabs">${[['offen', 'Offen'], ['zu', 'Abgeschlossen'], ['alle', 'Alle']].map(([k, t]) => `<button class="${trFilter === k ? 'on' : ''}" onclick="trFilter='${k}';render()">${t} <span class="n">${cnt(k)}</span></button>`).join('')}</div></div>
+    ${list.length ? list.map(trCardHtml).join('') : `<div class="card"><p class="empty">${trFilter === 'offen' ? 'Keine offenen Schulungen.' + (E ? ' Zum Anlegen oben auf „➕ Neue Schulung“ klicken.' : ' 👍') : 'Keine Einträge.'}</p></div>`}`;
+}
+function trCardHtml(t){
+  const E = canEdit(), s = trStats(t), over = trOver(t), tg = trTargets(t);
+  const chip = p => { const a = trAtt(t, p.id), done = a && a.passed;
+    return `<button class="chip ${done ? 'ok' : a ? 'old' : ''}" title="${done ? 'Teilnahme am ' + fmtDate(a.date || isoDate(new Date(a.at))) : a ? 'Quiz noch nicht bestanden (' + (a.tries || 1) + '×)' : 'Klicken: Teilnahme bestätigen'}" onclick="trChip(${jsq(t.id)},${jsq(p.id)})">${done ? '✓ ' : ''}${esc(p.name)}${a && !done ? ' · Quiz offen' : ''}</button>`; };
+  const gone = data.people.filter(p => p.off && trDone(t, p.id));
+  return `<div class="card tr ${over ? 'over' : ''}" id="tr_${esc(t.id)}"><div class="row"><div style="flex:1;min-width:240px"><b style="font-size:17px">${esc(t.title)}</b>
+      <span class="badge">${esc(TR_KIND[t.kind] || 'Schulung')}</span>${t.quiz ? ' <span class="badge">🧠 Quiz</span>' : ''}${t.closedAt ? ' <span class="badge green">abgeschlossen</span>' : over ? ' <span class="badge red">Frist überschritten</span>' : ''}${trRepeatDue(t) ? ' <span class="badge draft">🔁 Wiederholung fällig</span>' : ''}
+      <div class="meta" style="margin:4px 0 0">${t.date ? `<span>Termin: <b>${fmtDate(t.date)}</b></span>` : ''}${t.due ? `<span>Frist: <b ${over ? 'style="color:var(--red)"' : ''}>${fmtDate(t.due)}</b></span>` : ''}${t.trainer ? `<span>Durchführung: <b>${esc(t.trainer)}</b></span>` : ''}<span>Für: <b>${esc(trWho(t))}</b></span>${t.recur ? `<span>${esc(TR_REC[t.recur] || 'Wiederholung')}${t.closedAt ? ' · nächste: <b>' + fmtDate(trNextDate(t)) + '</b>' : ''}</span>` : ''}</div>
+      ${t.descr ? `<div class="small" style="margin-top:6px">${nl2br(t.descr)}</div>` : ''}${trDocLinks(t)}</div>
+    ${E ? `<div class="row"><button class="btn ghost small" onclick="trDlg(${jsq(t.id)})">✏️ Ändern</button><button class="btn ghost small" onclick="trQuizDlg(${jsq(t.id)})">🧠 Quiz${t.quiz ? ' (' + t.quiz.qs.length + ')' : ''}</button>
+      ${!t.closedAt ? `<button class="btn ghost small" onclick="trPresDlg(${jsq(t.id)})">👥 Teilnahme erfassen</button>` : ''}<button class="btn ghost small" onclick="trPdf(${jsq(t.id)})">🖨️ Teilnehmerliste</button>
+      ${t.recur ? `<button class="btn ghost small" onclick="trRepeatDlg(${jsq(t.id)})">🔁 Wiederholung</button>` : ''}
+      ${t.closedAt ? `<button class="btn ghost small" onclick="trReopen(${jsq(t.id)})">↩ Wieder öffnen</button>` : `<button class="btn green small" onclick="trCloseDlg(${jsq(t.id)})">✅ Abschließen</button>`}
+      ${lead() ? `<button class="btn danger small" title="Schulung löschen" onclick="trDel(${jsq(t.id)})">🗑️</button>` : ''}</div>` : ''}</div>
+    <div class="row" style="margin:10px 0 6px"><div class="bar" style="flex:1"><i style="width:${s.pct}%"></i></div><span class="small nw"><b>${s.done}</b> von ${s.total} (${s.pct} %)</span></div>
+    <div class="chips">${tg.map(chip).join('') || '<span class="empty small">Keine Teilnehmer ausgewählt.</span>'}${gone.map(p => `<button class="chip ok" onclick="trChip(${jsq(t.id)},${jsq(p.id)})">✓ ${esc(p.name)} (ausgeschieden)</button>`).join('')}</div></div>`;
+}
+function trChip(id, pid){
+  const t = trById(id), p = personById(pid); if (!t || !p) return;
+  if (trDone(t, pid)) return trInfoDlg(id, pid);
+  if (t.closedAt) return alertBox('Schulung abgeschlossen', 'Diese Schulung ist abgeschlossen. Die Leitung kann sie über „↩ Wieder öffnen“ erneut öffnen.');
+  trJoinDlg(id, pid);
+}
+function trInfoDlg(id, pid){
+  const t = trById(id), p = personById(pid), a = t && trAtt(t, pid); if (!a) return;
+  dialog('✓ Teilnahme', `<p style="margin-top:0"><b>${esc(p.name)}</b> – ${esc(t.title)}</p><table class="lst"><tbody>
+    <tr><td>Datum</td><td><b>${fmtDate(a.date || isoDate(new Date(a.at)))}</b></td></tr><tr><td>Nachweis</td><td>${esc(TR_MODE[a.mode] || '')}${a.mode === 'quiz' ? ' – ' + a.score + ' von ' + a.total + ' richtig (' + a.pct + ' %)' + (a.tries > 1 ? ', ' + a.tries + '. Versuch' : '') : ''}</td></tr>
+    <tr><td>Erfasst</td><td>${fmtTsT(a.at)}${a.by ? ' · ' + esc(a.by) : ''}</td></tr>${a.note ? `<tr><td>Bemerkung</td><td>${esc(a.note)}</td></tr>` : ''}</tbody></table>`,
+    [...(canEdit() ? [['Teilnahme zurücknehmen', 'danger', () => trUndo(id, pid)]] : []), ['Schließen', 'gold', closeDlg]]);
+}
+function trUndo(id, pid){
+  const t = trById(id), p = personById(pid); if (!t || !p || !canEdit()) return;
+  dialog('Teilnahme zurücknehmen?', `<p style="margin-top:0">Die Teilnahme von <b>${esc(p.name)}</b> an „${esc(t.title)}“ wird gelöscht. Nur für versehentliche Einträge.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Zurücknehmen', 'danger', () => { closeDlg(); mutate(d => { const y = d.trainings.find(z => z.id === id); if (!y || !y.att || !y.att[pid]) return false; delete y.att[pid]; logAdd(d, 'Schulung: Teilnahme zurückgenommen – ' + p.name + ' – ' + y.title); }); }]]);
+}
+
+/* ---------- Schulung anlegen / ändern ---------- */
+function trDlg(id){
+  if (!canEdit()) return;
+  const t = id ? trById(id) : null, v = t || { title: '', kind: 'schulung', date: today(), due: '', trainer: '', descr: '', recur: 0, pos: [], sel: [], docIds: [] };
+  const who = v.sel && v.sel.length ? 'sel' : v.pos && v.pos.length ? 'pos' : 'all';
+  const docs = orderedDocs(x => x.status === 'aktiv');
+  dialog(t ? '✏️ Schulung ändern' : '🎓 Neue Schulung', `<label>Titel *</label><input id="tT" maxlength="160" value="${esc(v.title)}" placeholder="z. B. Hygieneschulung, Brandschutz, Datenschutz, neue SOP Rezeptur">
+    <div class="grid g2" style="margin-top:10px"><div><label>Art</label><select id="tK">${Object.entries(TR_KIND).map(([k, n]) => `<option value="${k}" ${v.kind === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div><label>Durchgeführt von (Referent/in)</label><input id="tR" maxlength="80" value="${esc(v.trainer || '')}" placeholder="Name oder Firma"></div>
+      <div><label>Termin</label><input id="tD" type="date" value="${esc(v.date || '')}"></div><div><label>Spätestens erledigt bis (Frist)</label><input id="tU" type="date" value="${esc(v.due || '')}"></div>
+      <div><label>Wiederholung</label><select id="tRec">${Object.entries(TR_REC).map(([k, n]) => `<option value="${k}" ${+v.recur === +k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div><label>Wer nimmt teil?</label><select id="tWho" data-nokeep="1" onchange="trWhoToggle()"><option value="all" ${who === 'all' ? 'selected' : ''}>alle Mitarbeiter</option><option value="pos" ${who === 'pos' ? 'selected' : ''}>nach Position</option><option value="sel" ${who === 'sel' ? 'selected' : ''}>ausgewählte Personen</option></select></div></div>
+    <div id="tPosBox" class="chk-row" style="display:${who === 'pos' ? '' : 'none'};margin-top:8px">${POS_KEYS.map(k => `<label class="chk"><input type="checkbox" class="tPos" value="${k}" ${(v.pos || []).includes(k) ? 'checked' : ''}> <span>${esc(POS[k])}</span></label>`).join('')}<div class="small muted">Mitarbeiter ohne Angabe der Position zählen zu „Sonstige“.</div></div>
+    <div id="tSelBox" class="sichk" style="display:${who === 'sel' ? '' : 'none'};max-height:160px;margin-top:8px">${activePeople().map(p => `<label class="chk small"><input type="checkbox" class="tSel" value="${esc(p.id)}" ${(v.sel || []).includes(p.id) ? 'checked' : ''}> <span>${esc(pplLabel(p))}</span></label>`).join('')}</div>
+    <label style="margin-top:10px">Inhalt / worum geht es? (wird den Mitarbeitern angezeigt)</label><textarea id="tC" rows="3" maxlength="2000">${esc(v.descr || '')}</textarea>
+    <label style="margin-top:10px">Dazu passende Kapitel / SOPs (optional – die Mitarbeiter sehen den Link)</label>
+    <div class="sichk" style="max-height:170px">${docs.length ? docs.map(x => `<label class="chk small"><input type="checkbox" class="tDoc" value="${esc(x.id)}" ${(v.docIds || []).includes(x.id) ? 'checked' : ''}> <span>${esc(docName(x))}</span></label>`).join('') : '<span class="empty small">Noch keine Kapitel.</span>'}</div>
+    <p class="small muted" style="margin-bottom:0">🔒 Bitte keine Gesundheitsdaten eintragen. Das <b>Quiz</b> legen Sie nach dem Speichern über den Knopf „🧠 Quiz“ an.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['💾 Speichern', 'gold', () => {
+      const title = document.getElementById('tT').value.trim(); if (!title) return document.getElementById('tT').focus();
+      const w = document.getElementById('tWho').value, pos = w === 'pos' ? [...document.querySelectorAll('.tPos:checked')].map(x => x.value) : [], sel = w === 'sel' ? [...document.querySelectorAll('.tSel:checked')].map(x => x.value) : [];
+      if (w === 'pos' && !pos.length) return flash('Bitte mindestens eine Position wählen');
+      if (w === 'sel' && !sel.length) return flash('Bitte mindestens eine Person wählen');
+      const date = document.getElementById('tD').value, due = document.getElementById('tU').value;
+      if (date && due && due < date) return flash('Die Frist liegt vor dem Termin');
+      const val = { title, kind: document.getElementById('tK').value, trainer: document.getElementById('tR').value.trim(), date, due, recur: +document.getElementById('tRec').value || 0, pos, sel,
+        descr: document.getElementById('tC').value.trim(), docIds: [...document.querySelectorAll('.tDoc:checked')].map(x => x.value) };
+      closeDlg(); let nid = id;
+      mutate(d => {
+        if (t) { const y = d.trainings.find(z => z.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Schulung geändert: ' + title); }
+        else { nid = uid('t'); d.trainings.push({ id: nid, ...val, quiz: null, att: {}, createdAt: Date.now(), createdBy: whoAmI() }); logAdd(d, 'Schulung angelegt: ' + title); }
+      }).then(() => { if (lastSaveOk) { flash('✓ Schulung gespeichert'); if (!t) setTimeout(() => { const el = document.getElementById('tr_' + nid); if (el) el.scrollIntoView({ block: 'center' }); }, 80); } });
+    }]], true);
+  setTimeout(() => document.getElementById('tT')?.focus(), 50);
+}
+function trWhoToggle(){ const w = document.getElementById('tWho').value; document.getElementById('tPosBox').style.display = w === 'pos' ? '' : 'none'; document.getElementById('tSelBox').style.display = w === 'sel' ? '' : 'none'; }
+function trDel(id){
+  const t = trById(id); if (!t || !lead()) return;
+  dialog('🗑️ Schulung löschen?', `<p style="margin-top:0">„${esc(t.title)}“ mit allen Teilnahme-Nachweisen wird gelöscht. Abgeschlossene Schulungen besser als Nachweis behalten.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { d.trainings = d.trainings.filter(x => x.id !== id); logAdd(d, 'Schulung gelöscht: ' + t.title); }); }]]);
+}
+
+/* ---------- Teilnahme bestätigen / Quiz machen (Mitarbeiter) ---------- */
+function trAttPut(d, id, pid, o){
+  const y = d.trainings.find(z => z.id === id); if (!y || y.closedAt) return false;
+  y.att = y.att && typeof y.att === 'object' ? y.att : {};
+  const prev = y.att[pid]; if (prev && prev.passed && !o.force) return false;
+  y.att[pid] = { at: Date.now(), date: o.date || today(), by: o.by, mode: o.mode, passed: o.passed !== false, pc: PC, ...(o.extra || {}), ...(o.note ? { note: o.note } : {}) };
+  return y;
+}
+function trJoinDlg(id, pid){
+  const t = trById(id), p = personById(pid); if (!t || !p) return;
+  if (t.quiz && t.quiz.qs.length) return trTakeDlg(t, p);
+  dialog('✓ Teilnahme bestätigen', `<p style="margin-top:0"><b>${esc(p.name)}</b> – ${esc(t.title)}</p>${t.descr ? `<p class="small">${nl2br(t.descr)}</p>` : ''}${trDocLinks(t)}
+    <label class="chk" style="margin-top:12px"><input type="checkbox" id="tjOk"> <span>Ich habe an dieser ${esc((TR_KIND[t.kind] || 'Schulung').toLowerCase())} teilgenommen bzw. die Inhalte gelesen und <b>verstanden</b>.</span></label>`,
+    [['Abbrechen', 'ghost', closeDlg], ['✓ Bestätigen', 'green', () => {
+      if (!document.getElementById('tjOk').checked) return flash('Bitte das Kästchen anhaken');
+      closeDlg(); mutate(d => { const y = trAttPut(d, id, pid, { by: p.name, mode: 'klick' }); if (!y) return false; logAdd(d, 'Schulung bestätigt: ' + p.name + ' – ' + y.title); }).then(() => { if (lastSaveOk) flash('✓ Danke, ' + p.name + '! Teilnahme gespeichert.'); });
+    }]]);
+}
+function trTakeDlg(t, p){
+  const qs = t.quiz.qs; trTake = { id: t.id, pid: p.id };
+  dialog('🧠 ' + t.title, `<p style="margin-top:0"><b>${esc(p.name)}</b> – bitte alle ${qs.length} Fragen beantworten. Bestanden ist das Quiz ab <b>${t.quiz.pass} %</b> richtiger Antworten. Sie können es beliebig oft wiederholen.</p>${trDocLinks(t)}
+    ${qs.map((q, i) => { const m = trQuizMulti(q); return `<div class="tq" id="tqq_${i}" style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0"><b>${i + 1}. ${esc(q.q)}</b><div class="small muted">${m ? 'Mehrere Antworten sind richtig.' : 'Eine Antwort ist richtig.'}</div>
+      ${q.opts.map((o, j) => `<label class="chk"><input type="${m ? 'checkbox' : 'radio'}" name="ta_${i}" value="${j}"> <span>${esc(o.t)}</span></label>`).join('')}</div>`; }).join('')}`,
+    [['Abbrechen', 'ghost', closeDlg], ['✓ Auswerten', 'gold', trTakeGo]], true);
+}
+function trTakeGo(){
+  const k = trTake; if (!k) return; const t = trById(k.id), p = personById(k.pid); if (!t || !p || !t.quiz) return;
+  const qs = t.quiz.qs; let score = 0, miss = -1; const res = [];
+  qs.forEach((q, i) => {
+    const sel = [...document.querySelectorAll(`[name="ta_${i}"]:checked`)].map(x => +x.value);
+    if (!sel.length && miss < 0) miss = i;
+    const ok = q.opts.every((o, j) => !!o.ok === sel.includes(j)); if (ok) score++; res.push(ok);
+  });
+  if (miss >= 0) { flash('Bitte alle Fragen beantworten (Frage ' + (miss + 1) + ' fehlt)'); const el = document.getElementById('tqq_' + miss); if (el) { el.scrollIntoView({ block: 'center' }); el.style.borderColor = 'var(--red)'; } return; }
+  const pct = Math.round(score * 100 / qs.length), passed = pct >= t.quiz.pass, prev = trAtt(t, p.id), tries = ((prev && prev.tries) || 0) + 1;
+  mutate(d => { const y = trAttPut(d, k.id, k.pid, { by: p.name, mode: 'quiz', passed, extra: { score, total: qs.length, pct, tries } }); if (!y) return false; logAdd(d, 'Schulungs-Quiz ' + (passed ? 'bestanden' : 'nicht bestanden') + ': ' + p.name + ' – ' + y.title + ' (' + pct + ' %)'); });
+  const wrong = qs.map((q, i) => [q, i]).filter(([q, i]) => !res[i]);
+  dialog(passed ? '🎉 Bestanden!' : 'Noch nicht bestanden', `<div class="${passed ? 'okbox' : 'warn'}" style="margin-top:0"><b style="font-size:18px">${score} von ${qs.length} richtig (${pct} %)</b><br>${passed ? 'Ihre Teilnahme ist gespeichert. Vielen Dank, ' + esc(p.name) + '!' : 'Zum Bestehen sind ' + t.quiz.pass + ' % nötig. Sie dürfen es gleich noch einmal versuchen.'}</div>
+    ${wrong.length ? `<h3 style="margin:12px 0 4px">Das war noch nicht richtig:</h3>${wrong.map(([q, i]) => `<div class="small" style="margin:8px 0"><b>${i + 1}. ${esc(q.q)}</b><br>Richtig: <b>${esc(q.opts.filter(o => o.ok).map(o => o.t).join(' · '))}</b>${q.expl ? `<br><span class="muted">${esc(q.expl)}</span>` : ''}</div>`).join('')}` : ''}`,
+    [...(passed ? [] : [['Nochmal versuchen', 'gold', () => trTakeDlg(trById(k.id), p)]]), ['Schließen', passed ? 'gold' : 'ghost', closeDlg]], true);
+}
+
+/* ---------- Teilnahme durch die Leitung erfassen (Präsenzschulung) ---------- */
+function trPresDlg(id){
+  const t = trById(id); if (!t || !canEdit() || t.closedAt) return;
+  const open = trStats(t).open;
+  if (!open.length) return alertBox('Alle sind schon erfasst', 'Alle Teilnehmer dieser Schulung haben bereits bestätigt. 👍');
+  dialog('👥 Teilnahme erfassen', `<p style="margin-top:0"><b>${esc(t.title)}</b><br><span class="small muted">Haken Sie die Personen an, die <b>anwesend</b> waren. Wer am PC selbst bestätigt hat, steht hier nicht mehr.</span></p>
+    <div class="grid g2"><div><label>Datum der Teilnahme</label><input id="tpD" type="date" value="${esc(t.date && t.date <= today() ? t.date : today())}" max="${today()}"></div><div><label>Bemerkung (optional)</label><input id="tpN" maxlength="200"></div></div>
+    <div class="sichk" style="margin-top:10px;max-height:260px">${open.map(p => `<label class="chk"><input type="checkbox" class="tpP" value="${esc(p.id)}"> <span>${esc(pplLabel(p))}</span></label>`).join('')}</div>
+    <div class="row small" style="margin-top:6px"><a href="#" onclick="document.querySelectorAll('.tpP').forEach(c=>c.checked=true);return false">alle</a><a href="#" onclick="document.querySelectorAll('.tpP').forEach(c=>c.checked=false);return false">keine</a></div>`,
+    [['Abbrechen', 'ghost', closeDlg], ['💾 Speichern', 'green', () => {
+      const ids = [...document.querySelectorAll('.tpP:checked')].map(x => x.value), date = document.getElementById('tpD').value || today(), note = document.getElementById('tpN').value.trim();
+      if (!ids.length) return flash('Bitte mindestens eine Person anhaken');
+      if (date > today()) return flash('Das Datum liegt in der Zukunft');
+      closeDlg(); const by = whoAmI();
+      mutate(d => { let n = 0, y = null; for (const pid of ids) { const r = trAttPut(d, id, pid, { by, mode: 'praesenz', date, note }); if (r) { y = r; n++; } } if (!y) return false; logAdd(d, 'Schulung: Teilnahme erfasst (' + n + ' Personen) – ' + y.title); }).then(() => { if (lastSaveOk) flash('✓ ' + ids.length + ' Teilnahme(n) gespeichert'); });
+    }]]);
+}
+function trCloseDlg(id){
+  const t = trById(id); if (!t || !canEdit()) return; const s = trStats(t);
+  dialog('✅ Schulung abschließen', `<p style="margin-top:0"><b>${esc(t.title)}</b></p>${s.open.length ? `<div class="warn">Es fehlen noch <b>${s.open.length}</b> von ${s.total}: ${esc(s.open.map(p => p.name).join(', '))}.<br>Abschließen ist trotzdem möglich (z. B. bei Krankheit) – die Fehlenden bleiben in der Liste als „offen“ vermerkt.</div>` : '<div class="okbox">✓ Alle Teilnehmer haben bestätigt.</div>'}
+    <p class="small muted">Nach dem Abschließen können keine Teilnahmen mehr eingetragen werden. „↩ Wieder öffnen“ ist jederzeit möglich.${t.recur ? ' Die Wiederholung wird dann rechtzeitig angezeigt.' : ''}</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['✅ Abschließen', 'green', () => { closeDlg(); const by = whoAmI(); mutate(d => { const y = d.trainings.find(z => z.id === id); if (!y || y.closedAt) return false; y.closedAt = Date.now(); y.closedBy = by; logAdd(d, 'Schulung abgeschlossen: ' + y.title); }); }]]);
+}
+function trReopen(id){ if (!canEdit()) return; mutate(d => { const y = d.trainings.find(z => z.id === id); if (!y || !y.closedAt) return false; delete y.closedAt; delete y.closedBy; logAdd(d, 'Schulung wieder geöffnet: ' + y.title); }); }
+function trRepeatDlg(id){
+  const t = trById(id); if (!t || !canEdit()) return;
+  const nd = t.recur > 0 ? trNextDate(t) : addMonths(today(), 12);
+  dialog('🔁 Wiederholung anlegen', `<p style="margin-top:0"><b>${esc(t.title)}</b> wird mit denselben Einstellungen (und Quiz) neu angelegt – ohne bisherige Teilnahmen.</p>
+    <div class="grid g2"><div><label>Neuer Termin</label><input id="rpD" type="date" value="${esc(nd < today() ? today() : nd)}"></div><div><label>Neue Frist</label><input id="rpU" type="date" value="${esc(addMonths(nd < today() ? today() : nd, 1))}"></div></div>`,
+    [['Abbrechen', 'ghost', closeDlg], ['🔁 Anlegen', 'gold', () => {
+      const date = document.getElementById('rpD').value, due = document.getElementById('rpU').value; if (!date) return document.getElementById('rpD').focus();
+      closeDlg(); let nid = '';
+      mutate(d => { const o = d.trainings.find(z => z.id === id); if (!o) return false; nid = uid('t'); const c = JSON.parse(JSON.stringify(o)); delete c.closedAt; delete c.closedBy; delete c.updatedAt;
+        d.trainings.push({ ...c, id: nid, date, due, att: {}, prev: o.id, createdAt: Date.now(), createdBy: whoAmI() }); logAdd(d, 'Schulung (Wiederholung) angelegt: ' + o.title); })
+        .then(() => { if (lastSaveOk) { trFilter = 'offen'; render(); flash('✓ Wiederholung angelegt'); } });
+    }]]);
+}
+
+/* ---------- Quiz bearbeiten ---------- */
+function trQuizDlg(id){
+  const t = trById(id); if (!t || !canEdit()) return;
+  const z = t.quiz && t.quiz.qs.length ? JSON.parse(JSON.stringify(t.quiz)) : { pass: 80, qs: [trNewQ()] };
+  trQz = { id, pass: z.pass, qs: z.qs };
+  dialog('🧠 Quiz bearbeiten', '<div id="tqBody"></div>', [['Abbrechen', 'ghost', closeDlg], ...(t.quiz ? [['Quiz entfernen', 'danger', trQuizDel]] : []), ['💾 Quiz speichern', 'gold', trQuizSave]], true);
+  trQzDraw();
+}
+function trNewQ(){ return { id: uid('q'), q: '', expl: '', opts: [{ t: '', ok: true }, { t: '', ok: false }, { t: '', ok: false }] }; }
+function trQzDraw(){
+  const z = trQz, t = trById(z.id);
+  document.getElementById('tqBody').innerHTML = `<p style="margin-top:0"><b>${esc(t.title)}</b><br><span class="small muted">Je Frage 2 bis 6 Antworten. Haken Sie bei <b>jeder richtigen Antwort</b> das Kästchen an (eine oder mehrere). Die Mitarbeiter sehen die Haken nicht.</span></p>
+    ${t.closedAt || Object.keys(t.att || {}).length ? '<div class="hint small">Bereits gespeicherte Ergebnisse bleiben unverändert, auch wenn Sie Fragen ändern.</div>' : ''}
+    <div class="row"><label class="nw">Bestanden ab <input id="tqPass" type="number" min="50" max="100" step="5" value="${z.pass}" style="width:80px"> % richtig</label></div>
+    ${z.qs.map((q, i) => `<div class="card" style="margin:10px 0;padding:10px 12px"><div class="row"><b style="flex:1">Frage ${i + 1}</b>
+        <button class="btn ghost small" title="nach oben" onclick="trQzMove(${i},-1)" ${i ? '' : 'disabled'}>↑</button><button class="btn ghost small" title="nach unten" onclick="trQzMove(${i},1)" ${i < z.qs.length - 1 ? '' : 'disabled'}>↓</button><button class="btn danger small" title="Frage löschen" onclick="trQzDelQ(${i})">🗑️</button></div>
+      <textarea id="tq_${i}" rows="2" maxlength="600" placeholder="Fragetext">${esc(q.q)}</textarea>
+      ${q.opts.map((o, j) => `<div class="row" style="margin-top:4px;flex-wrap:nowrap"><input type="checkbox" id="tk_${i}_${j}" ${o.ok ? 'checked' : ''} title="richtige Antwort" style="width:22px;height:22px;flex:none"><input id="to_${i}_${j}" maxlength="300" value="${esc(o.t)}" placeholder="Antwort ${j + 1}" style="flex:1">${q.opts.length > 2 ? `<button class="btn ghost small" title="Antwort entfernen" onclick="trQzDelO(${i},${j})">✕</button>` : ''}</div>`).join('')}
+      <div class="row" style="margin-top:6px">${q.opts.length < 6 ? `<button class="btn ghost small" onclick="trQzAddO(${i})">➕ Antwort</button>` : ''}<input id="te_${i}" maxlength="600" value="${esc(q.expl || '')}" placeholder="Erklärung bei falscher Antwort (optional)" style="flex:1;min-width:200px"></div></div>`).join('')}
+    ${z.qs.length < 30 ? '<button class="btn ghost" onclick="trQzAddQ()">➕ Frage hinzufügen</button>' : ''}`;
+}
+function trQzCollect(){
+  const z = trQz; if (!z || !document.getElementById('tqBody')) return;
+  const pv = document.getElementById('tqPass'); if (pv) z.pass = parseInt(pv.value, 10) || 80;
+  z.qs.forEach((q, i) => { const el = document.getElementById('tq_' + i); if (!el) return; q.q = el.value; q.expl = document.getElementById('te_' + i).value;
+    q.opts.forEach((o, j) => { o.t = document.getElementById('to_' + i + '_' + j).value; o.ok = document.getElementById('tk_' + i + '_' + j).checked; }); });
+}
+function trQzAddQ(){ trQzCollect(); trQz.qs.push(trNewQ()); trQzDraw(); setTimeout(() => document.getElementById('tq_' + (trQz.qs.length - 1))?.focus(), 30); }
+function trQzDelQ(i){ trQzCollect(); trQz.qs.splice(i, 1); if (!trQz.qs.length) trQz.qs.push(trNewQ()); trQzDraw(); }
+function trQzMove(i, d){ trQzCollect(); const q = trQz.qs; if (i + d < 0 || i + d >= q.length) return; [q[i], q[i + d]] = [q[i + d], q[i]]; trQzDraw(); }
+function trQzAddO(i){ trQzCollect(); trQz.qs[i].opts.push({ t: '', ok: false }); trQzDraw(); }
+function trQzDelO(i, j){ trQzCollect(); trQz.qs[i].opts.splice(j, 1); trQzDraw(); }
+function trQuizSave(){
+  trQzCollect(); const z = trQz; if (!z) return;
+  for (let i = 0; i < z.qs.length; i++) {
+    const q = z.qs[i], filled = q.opts.filter(o => o.t.trim());
+    if (!q.q.trim() && !filled.length) continue;   // leere Frage wird übersprungen
+    const bad = !q.q.trim() ? ['tq_' + i, 'Frage ' + (i + 1) + ': Der Fragetext fehlt.'] : filled.length < 2 ? ['to_' + i + '_0', 'Frage ' + (i + 1) + ': Bitte mindestens 2 Antworten eintragen.'] : !q.opts.some(o => o.ok && o.t.trim()) ? ['tk_' + i + '_0', 'Frage ' + (i + 1) + ': Bitte mindestens eine richtige Antwort anhaken.'] : null;
+    if (bad) { flash(bad[1]); const el = document.getElementById(bad[0]); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } return; }
+  }
+  const quiz = trCleanQuiz({ pass: z.pass, qs: z.qs });
+  if (!quiz) return flash('Bitte mindestens eine vollständige Frage eintragen');
+  const id = z.id; closeDlg();
+  mutate(d => { const y = d.trainings.find(x => x.id === id); if (!y) return false; y.quiz = quiz; y.updatedAt = Date.now(); logAdd(d, 'Schulungs-Quiz gespeichert (' + quiz.qs.length + ' Fragen): ' + y.title); }).then(() => { if (lastSaveOk) flash('✓ Quiz gespeichert (' + quiz.qs.length + ' Fragen)'); });
+}
+function trQuizDel(){
+  const id = trQz && trQz.id; if (!id) return;
+  dialog('Quiz entfernen?', '<p style="margin-top:0">Das Quiz wird gelöscht. Danach bestätigen die Mitarbeiter einfach mit einem Klick. Schon gespeicherte Ergebnisse bleiben erhalten.</p>',
+    [['Abbrechen', 'ghost', closeDlg], ['Quiz entfernen', 'danger', () => { closeDlg(); mutate(d => { const y = d.trainings.find(x => x.id === id); if (!y || !y.quiz) return false; y.quiz = null; logAdd(d, 'Schulungs-Quiz entfernt: ' + y.title); }); }]]);
+}
+
+/* ---------- PDF-Nachweise ---------- */
+function trAttText(t, p){
+  const a = trAtt(t, p.id); if (!a) return ['offen', 'r'];
+  if (!a.passed) return ['Quiz nicht bestanden (' + (a.tries || 1) + '×)', 'o'];
+  return [(a.mode === 'quiz' ? 'Quiz ' + a.pct + ' %' : a.mode === 'praesenz' ? 'anwesend (Leitung)' : 'am PC bestätigt'), 'g'];
+}
+function trPdf(id){
+  const t = trById(id); if (!t) return;
+  const s = trStats(t), rows = [...trTargets(t), ...data.people.filter(p => p.off && trDone(t, p.id))];
+  const body = `${S2_PCSS}${AUD_PCSS}<section class="doc first land"><h1 class="dt">Teilnehmerliste – ${esc(TR_KIND[t.kind] || 'Schulung')}</h1>
+    ${metaTable([['Apotheke', apoName()], ['Thema', t.title], ['Termin', t.date ? fmtDate(t.date) : '–'], ['Durchgeführt von', t.trainer || '–'], ['Teilnehmerkreis', trWho(t)], ...(t.descr ? [['Inhalt', t.descr]] : []),
+      ...(trDocs(t).length ? [['Mitgeltende Dokumente', trDocs(t).map(docName).join('; ')]] : []), ...(t.quiz ? [['Wissenstest', t.quiz.qs.length + ' Fragen, bestanden ab ' + t.quiz.pass + ' %']] : []),
+      ['Stand', fmtTsT(Date.now()) + ' – ' + s.done + ' von ' + s.total + ' haben teilgenommen' + (t.closedAt ? ' (abgeschlossen am ' + fmtTs(t.closedAt) + ')' : '')]])}
+    <div class="body"><table class="s2"><thead><tr><th style="width:5%">Nr.</th><th>Name</th><th>Position</th><th>Datum</th><th>Nachweis</th><th>Unterschrift</th></tr></thead><tbody>
+    ${rows.map((p, i) => { const a = trAtt(t, p.id), [txt, c] = trAttText(t, p); return `<tr><td>${i + 1}</td><td><b>${esc(p.name)}</b>${p.off ? '<br><span class="s2note">ausgeschieden</span>' : ''}</td><td>${esc(POS[posOf(p)] || '')}</td><td class="nw">${a && a.passed ? fmtDate(a.date || isoDate(new Date(a.at))) : ''}</td><td class="${c}">${esc(txt)}</td><td class="s"></td></tr>`; }).join('')}</tbody></table>
+    <p class="s2note">Mit der Unterschrift wird die Teilnahme bestätigt. Am PC bestätigte Teilnahmen sind im QM-Handbuch mit Datum gespeichert; die Unterschrift ist dann nicht erforderlich.</p>
+    <div class="sigrow"><div>Datum, Unterschrift Referent/in</div><div>Unterschrift Apothekenleitung</div></div></div></section>`;
+  pdfHint(() => doPrint(fileSafe('Teilnehmerliste ' + t.title), body));
+}
+function trPersonRows(p){
+  return data.trainings.filter(t => trDone(t, p.id) || (!t.closedAt && trTargets(t).some(q => q.id === p.id))).sort((a, b) => String((trAtt(b, p.id) || {}).date || b.date || '').localeCompare(String((trAtt(a, p.id) || {}).date || a.date || '')));
+}
+function trPersonPdf(pid){
+  const p = personById(pid); if (!p) return; const rows = trPersonRows(p);
+  const body = `${S2_PCSS}<section class="doc first"><h1 class="dt">Schulungsnachweis</h1>${metaTable([['Apotheke', apoName()], ['Mitarbeiter/in', p.name], ['Position', POS[posOf(p)] || '–'], ['Stand', fmtTsT(Date.now())]])}
+    <div class="body">${rows.length ? `<table class="s2"><thead><tr><th>Schulung / Unterweisung</th><th>Art</th><th>Datum</th><th>Nachweis</th></tr></thead><tbody>${rows.map(t => { const a = trAtt(t, p.id), [txt, c] = trAttText(t, p); return `<tr><td><b>${esc(t.title)}</b>${t.trainer ? '<br><span class="s2note">' + esc(t.trainer) + '</span>' : ''}</td><td>${esc(TR_KIND[t.kind] || '')}</td><td class="nw">${a && a.passed ? fmtDate(a.date || isoDate(new Date(a.at))) : t.due ? 'fällig bis ' + fmtDate(t.due) : ''}</td><td class="${c}">${esc(txt)}</td></tr>`; }).join('')}</tbody></table>` : '<p><i>Noch keine Schulungen.</i></p>'}
+    <div class="sigrow"><div>Datum, Unterschrift Mitarbeiter/in</div><div>Datum, Unterschrift Apothekenleitung</div></div></div></section>`;
+  pdfHint(() => doPrint(fileSafe('Schulungsnachweis ' + p.name), body));
+}
+function trListPdf(){
+  const all = [...data.trainings].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const body = `${S2_PCSS}${AUD_PCSS}<section class="doc first land"><h1 class="dt">Schulungsübersicht</h1>${metaTable([['Apotheke', apoName()], ['Stand', fmtTsT(Date.now())], ['Schulungen', all.length + ' (' + all.filter(t => !t.closedAt).length + ' offen)']])}
+    <div class="body"><table class="s2"><thead><tr><th>Schulung</th><th>Art</th><th>Termin</th><th>Frist</th><th>Teilnehmerkreis</th><th>Erledigt</th><th>Noch offen</th></tr></thead><tbody>
+    ${all.map(t => { const s = trStats(t); return `<tr><td><b>${esc(t.title)}</b></td><td>${esc(TR_KIND[t.kind] || '')}</td><td class="nw">${fmtDate(t.date)}</td><td class="nw">${fmtDate(t.due)}</td><td>${esc(trWho(t))}</td><td class="nw">${s.done} von ${s.total}${t.closedAt ? '<br>abgeschlossen' : ''}</td><td>${esc(s.open.map(p => p.name).join(', ')) || '–'}</td></tr>`; }).join('')}</tbody></table></div></section>`;
+  pdfHint(() => doPrint(fileSafe('Schulungsübersicht ' + today()), body));
+}
+/* Nachweis für den Amtsapotheker-Paket (Word) */
+function trainSection(){
+  const all = [...data.trainings].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  let html = '<h2>Übersicht</h2>' + htmlTable(['Schulung', 'Art', 'Termin', 'Frist', 'Erledigt', 'Stand'], all.map(t => { const s = trStats(t); return [t.title, TR_KIND[t.kind] || '', fmtDate(t.date), fmtDate(t.due), s.done + ' von ' + s.total, t.closedAt ? 'abgeschlossen ' + fmtTs(t.closedAt) : 'offen']; }));
+  for (const t of all) {
+    const rows = [...trTargets(t), ...data.people.filter(p => p.off && trDone(t, p.id))];
+    html += '<h2>' + esc(t.title) + '</h2><p>' + esc((TR_KIND[t.kind] || '') + (t.trainer ? ' · ' + t.trainer : '') + (t.date ? ' · ' + fmtDate(t.date) : '')) + '</p>'
+      + htmlTable(['Mitarbeiter', 'Position', 'Datum', 'Nachweis'], rows.map(p => { const a = trAtt(t, p.id); return [p.name + (p.off ? ' (ausgeschieden)' : ''), POS[posOf(p)] || '', a && a.passed ? fmtDate(a.date || isoDate(new Date(a.at))) : '', trAttText(t, p)[0]]; }));
+  }
+  return { title: 'Nachweis Schulungen und Unterweisungen', meta: [['Apotheke', apoName()], ['Stand', fmtTsT(Date.now())]], html };
+}
+
+/* ============================================================
+   📝 FEHLER & BESCHWERDEN (seit 2.7) – Fehler-, Beinahe-Fehler- und Beschwerdeprotokoll
+   Jeder Mitarbeiter kann etwas melden (auch ohne Anmeldung, auf Wunsch ohne Namen). Leitung/Berechtigte bewerten,
+   suchen die Ursache, legen Maßnahmen an (🛠️) und schließen ab. Auswertung je Jahr, Protokoll als PDF.
+   Daten: data.incidents:[{id,no:'V-JJJJ-NNN',kind,date,area,desc,immediate,sev,by,cause,resp,reply,amk,amkNote,docId,
+     status:'neu'|'bearb'|'zu',closedAt,closedBy,closeNote,createdAt,createdBy,updatedAt,updatedBy,pc}]
+   Verknüpfung zu Maßnahmen: measures[].inc = Vorkommnis-ID.
+   ============================================================ */
+const INC_KIND = { fehler: 'Fehler', beinahe: 'Beinahe-Fehler', besch: 'Kundenbeschwerde', amk: 'Arzneimittelrisiko / Qualitätsmangel', sonst: 'Sonstiges (Reklamation, Lob …)' };
+const INC_ICON = { fehler: '⚠️', beinahe: '🟡', besch: '💬', amk: '💊', sonst: '📝' };
+const INC_MS = { fehler: 'fehler', beinahe: 'fehler', amk: 'fehler', besch: 'besch', sonst: 'sonst' };
+const INC_AREA = ['Rezeptur / Defektur', 'Rezeptbelieferung', 'Selbstmedikation / Handverkauf', 'Warenwirtschaft / Lager', 'Botendienst', 'Kasse / Abrechnung', 'Hygiene / Räume', 'Technik / EDV', 'Sonstiges'];
+const INC_SEV = { gering: 'gering (ohne Folgen)', mittel: 'mittel', schwer: 'schwer (Gesundheitsgefährdung möglich)' };
+const INC_ST = { neu: 'neu', bearb: 'in Bearbeitung', zu: 'abgeschlossen' };
+const INC_AMK = { '': 'nicht relevant', noetig: 'Meldung an die AMK nötig', erfolgt: 'AMK-Meldung erfolgt' };
+let incFilter = 'offen', incKindF = '', incYearF = '';
+
+function incById(id){ return data.incidents.find(x => x.id === id); }
+function incTitle(x){ const s = String(x.desc || '').replace(/\s+/g, ' ').trim(); return s.length > 90 ? s.slice(0, 88) + '…' : s || '(ohne Text)'; }
+function incMeasures(x){ return data.measures.filter(m => m.inc === x.id); }
+function incOpen(x){ return x.status !== 'zu'; }
+function incBadge(x){ return x.status === 'zu' ? '<span class="badge green">abgeschlossen</span>' : x.status === 'bearb' ? '<span class="badge">in Bearbeitung</span>' : '<span class="badge draft">neu</span>'; }
+function incAge(x){ return Math.max(0, Math.round(((x.closedAt || Date.now()) - (x.createdAt || Date.now())) / 86400000)); }
+function incYears(){ const s = new Set([String(new Date().getFullYear())]); data.incidents.forEach(x => s.add(String(x.date || '').slice(0, 4))); s.delete(''); return [...s].sort().reverse(); }
+function incRefHtml(m){ const x = m && m.inc ? incById(m.inc) : null; return x ? `<div class="small muted">Zu Meldung <a href="#" onclick="incShow(${jsq(x.id)});return false">${esc(x.no)}</a>: ${esc(incTitle(x))}</div>` : ''; }
+function incShow(id){ const x = incById(id); if (!x) return; if (editing && !confirmLeave()) return; editing = null; view = 'inc'; incFilter = incOpen(x) ? 'offen' : 'zu'; incKindF = ''; incYearF = ''; render(); setTimeout(() => { const el = document.getElementById('inc_' + id); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flashy'); } }, 60); }
+
+/* ---------- Reiter „📝 Fehler & Beschwerden“ ---------- */
+function renderInc(){
+  const E = canEdit(), all = data.incidents, years = incYears();
+  if (incYearF && !years.includes(incYearF)) incYearF = '';
+  const base = all.filter(x => (!incKindF || x.kind === incKindF) && (!incYearF || String(x.date).slice(0, 4) === incYearF));
+  const F = { offen: x => incOpen(x), zu: x => !incOpen(x), alle: () => true };
+  if (!F[incFilter]) incFilter = 'offen';
+  const list = base.filter(F[incFilter]).sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
+  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📝 Fehler &amp; Beschwerden ${helpBtn('inc')}</h2>
+      ${E ? `<button class="btn ghost small" onclick="incYearPdf(${jsq(incYearF || String(new Date().getFullYear()))})">📄 Auswertung als PDF</button>` : ''}<button class="btn gold" id="incNew" onclick="incDlg('')">➕ Etwas melden</button></div>
+    <p class="muted" style="margin-bottom:8px">Ein Fehler, ein <b>Beinahe-Fehler</b> oder eine Beschwerde? Bitte <b>hier eintragen</b> – es geht nicht um Schuld, sondern darum, dass es <b>nicht wieder passiert</b>. Sie können auf Wunsch auch ohne Ihren Namen melden. Die Leitung sucht gemeinsam mit dem Team die Ursache und legt Maßnahmen fest.</p>
+    <div class="hint small">🔒 Bitte <b>keine Patienten- oder Kundennamen und keine Gesundheitsdaten</b> eintragen – nur den Sachverhalt (z. B. „Verwechslung bei der Abgabe: 5 mg statt 10 mg“).</div>
+    <div class="row" style="margin-top:8px"><div class="ftabs" style="flex:1">${[['offen', 'Offen'], ['zu', 'Abgeschlossen'], ['alle', 'Alle']].map(([k, t]) => `<button class="${incFilter === k ? 'on' : ''}" onclick="incFilter='${k}';render()">${t} <span class="n">${base.filter(F[k]).length}</span></button>`).join('')}</div>
+      <select id="incKF" data-nokeep="1" onchange="incKindF=this.value;render()" style="width:auto;font-size:14px;padding:6px 10px"><option value="">Alle Arten</option>${Object.entries(INC_KIND).map(([k, n]) => `<option value="${k}" ${incKindF === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <select id="incYF" data-nokeep="1" onchange="incYearF=this.value;render()" style="width:auto;font-size:14px;padding:6px 10px"><option value="">Alle Jahre</option>${years.map(y => `<option value="${y}" ${incYearF === y ? 'selected' : ''}>${y}</option>`).join('')}</select></div></div>
+    ${E && all.length ? incStatsHtml(incYearF || String(new Date().getFullYear())) : ''}
+    ${list.length ? list.map(incCardHtml).join('') : `<div class="card"><p class="empty">${incFilter === 'offen' ? 'Keine offenen Meldungen. 👍' : 'Keine Einträge.'}</p></div>`}`;
+}
+function incCardHtml(x){
+  const E = canEdit(), R = canRelease(), ms = incMeasures(x), doc = x.docId && byId(x.docId);
+  const over = ms.some(m => m.status === 'offen' && m.due && m.due < today());
+  return `<div class="card inc ${x.sev === 'schwer' ? 'over' : ''}" id="inc_${esc(x.id)}"><div class="row"><div style="flex:1;min-width:240px"><b style="font-size:16px">${INC_ICON[x.kind] || ''} ${esc(x.no)} · ${esc(INC_KIND[x.kind] || '')}</b> ${incBadge(x)}${x.sev === 'schwer' ? ' <span class="badge red">schwer</span>' : x.sev === 'mittel' ? ' <span class="badge draft">mittel</span>' : ''}${x.amk === 'noetig' ? ' <span class="badge red">AMK-Meldung offen</span>' : x.amk === 'erfolgt' ? ' <span class="badge green">AMK gemeldet</span>' : ''}
+      <div class="meta" style="margin:4px 0 0"><span>Datum: <b>${fmtDate(x.date)}</b></span>${x.area ? `<span>Bereich: <b>${esc(x.area)}</b></span>` : ''}${E ? `<span>gemeldet von: <b>${esc(x.by || 'anonym')}</b></span>` : ''}${x.resp ? `<span>Verantwortlich: <b>${esc(x.resp)}</b></span>` : ''}${doc && visible(doc) ? `<span>Betrifft: <a href="#" onclick="openDoc(${jsq(doc.id)});return false">${esc(docName(doc))}</a></span>` : ''}</div></div>
+    <div class="row">${E ? `<button class="btn ghost small" onclick="incDlg(${jsq(x.id)})">✏️ Bearbeiten</button>` : ''}${E && incOpen(x) ? `<button class="btn ghost small" onclick="incMeasure(${jsq(x.id)})">🛠️ Maßnahme</button>` : ''}${E ? `<button class="btn ghost small" onclick="incPdf(${jsq(x.id)})">🖨️ Protokoll</button>` : ''}
+      ${R && incOpen(x) ? `<button class="btn green small" onclick="incCloseDlg(${jsq(x.id)})">✅ Abschließen</button>` : ''}${R && !incOpen(x) ? `<button class="btn ghost small" onclick="incReopen(${jsq(x.id)})">↩ Wieder öffnen</button>` : ''}${lead() ? `<button class="btn danger small" title="Meldung löschen" onclick="incDel(${jsq(x.id)})">🗑️</button>` : ''}</div></div>
+    <div style="margin-top:8px"><b>Was ist passiert?</b><div>${nl2br(x.desc)}</div></div>
+    ${x.immediate ? `<div style="margin-top:6px"><b>Sofort getan:</b> ${nl2br(x.immediate)}</div>` : ''}${x.cause ? `<div style="margin-top:6px"><b>Ursache:</b> ${nl2br(x.cause)}</div>` : ''}${x.reply ? `<div style="margin-top:6px"><b>Rückmeldung / Antwort:</b> ${nl2br(x.reply)}</div>` : ''}${x.amkNote ? `<div class="small" style="margin-top:4px">AMK: ${esc(x.amkNote)}</div>` : ''}
+    ${ms.length ? `<div class="small" style="margin-top:8px"><b>Maßnahmen:</b><ul style="margin:2px 0">${ms.map(m => `<li><a href="#" onclick="msShow(${jsq(m.id)});return false">${esc(m.title)}</a> – ${esc(MS_ST[m.status] || '')}${m.due ? ' (Frist ' + fmtDate(m.due) + ')' : ''}</li>`).join('')}</ul>${over ? '<span class="badge red">Maßnahme überfällig</span>' : ''}</div>` : ''}
+    ${x.status === 'zu' ? `<div class="okbox small" style="margin-bottom:0">✅ Abgeschlossen ${fmtTs(x.closedAt)}${x.closedBy ? ' von ' + esc(x.closedBy) : ''} (nach ${incAge(x)} Tagen)${x.closeNote ? ': ' + esc(x.closeNote) : ''}</div>` : ''}</div>`;
+}
+/* ---------- Auswertung ---------- */
+function incStats(year){
+  const l = data.incidents.filter(x => String(x.date).slice(0, 4) === year), n = k => l.filter(x => x.kind === k).length;
+  const by = {}; l.forEach(x => { const a = x.area || 'ohne Angabe'; by[a] = (by[a] || 0) + 1; });
+  const mon = Array(12).fill(0); l.forEach(x => { mon[+String(x.date).slice(5, 7) - 1]++; });
+  const cl = l.filter(x => x.status === 'zu'), avg = cl.length ? Math.round(cl.reduce((s, x) => s + incAge(x), 0) / cl.length) : 0;
+  return { l, n, by: Object.entries(by).sort((a, b) => b[1] - a[1]), mon, open: l.filter(incOpen).length, avg, nCl: cl.length };
+}
+function incStatsHtml(year){
+  const s = incStats(year), mx = Math.max(1, ...s.mon);
+  return `<div class="card"><details id="incStat" ${incYearF ? 'open' : ''}><summary><b>📊 Auswertung ${esc(year)}</b> – ${s.l.length} Meldung${s.l.length === 1 ? '' : 'en'}${s.open ? `, davon ${s.open} offen` : ''}</summary>
+    ${s.l.length ? `<div class="grid g2" style="margin-top:10px"><div><table class="lst"><tbody>${Object.entries(INC_KIND).map(([k, t]) => `<tr><td>${INC_ICON[k]} ${esc(t)}</td><td class="nw"><b>${s.n(k)}</b></td></tr>`).join('')}</tbody></table>
+      <p class="small muted">${s.n('beinahe') ? 'Beinahe-Fehler sind <b>wertvoll</b>: Sie zeigen Schwachstellen, bevor etwas passiert.' : 'Tipp: Auch Beinahe-Fehler melden – sie zeigen Schwachstellen, bevor etwas passiert.'}${s.nCl ? ' Durchschnittliche Bearbeitungsdauer: <b>' + s.avg + ' Tage</b>.' : ''}</p></div>
+      <div><div class="small muted" style="margin-bottom:4px">Nach Bereich</div>${s.by.map(([a, c]) => `<div class="row small" style="margin:2px 0;flex-wrap:nowrap"><span style="width:210px">${esc(a)}</span><div class="bar" style="flex:1"><i style="width:${Math.round(c * 100 / s.l.length)}%"></i></div><b>${c}</b></div>`).join('')}
+      <div class="small muted" style="margin:8px 0 4px">Nach Monat</div><div style="display:flex;gap:3px;align-items:flex-end;height:46px">${s.mon.map((c, i) => `<div title="${['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'][i]}: ${c}" style="flex:1;background:var(--green);opacity:${c ? 1 : .15};height:${Math.max(3, Math.round(c * 44 / mx))}px;border-radius:2px"></div>`).join('')}</div></div></div>` : '<p class="empty">Keine Meldungen in diesem Jahr.</p>'}</details></div>`;
+}
+
+/* ---------- Melden / Bearbeiten ---------- */
+function incDlg(id, pre){
+  const x = id ? incById(id) : null; pre = pre || {}; const E = canEdit();
+  if (x && !E) return;
+  const v = x || { kind: pre.kind || 'beinahe', date: today(), area: pre.area || '', desc: pre.desc || '', immediate: '', sev: 'gering', by: '', cause: '', resp: '', reply: '', amk: '', amkNote: '', docId: pre.docId || '' };
+  const docs = orderedDocs(x => x.status === 'aktiv');
+  const who = lsGet('incBy') || '';
+  dialog(x ? '✏️ ' + x.no + ' bearbeiten' : '📝 Etwas melden', `
+    <label>Was ist es? *</label><select id="iK" data-nokeep="1" onchange="incKindHint()">${Object.entries(INC_KIND).map(([k, n]) => `<option value="${k}" ${v.kind === k ? 'selected' : ''}>${INC_ICON[k]} ${n}</option>`).join('')}</select>
+    <div class="small muted" id="iKh" style="margin-top:3px"></div>
+    <div class="grid g2" style="margin-top:10px"><div><label>Datum *</label><input id="iD" type="date" value="${esc(v.date)}" max="${today()}"></div>
+      <div><label>Bereich</label><select id="iA"><option value="">– bitte wählen –</option>${INC_AREA.map(a => `<option ${v.area === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></div></div>
+    <label style="margin-top:10px">Was ist passiert? * <span class="small muted">(sachlich, ohne Namen von Patienten/Kunden)</span></label><textarea id="iY" rows="4" maxlength="2000">${esc(v.desc)}</textarea>
+    <label style="margin-top:10px">Was wurde sofort getan?</label><textarea id="iI" rows="2" maxlength="1000" placeholder="z. B. Packung zurückgeholt, Kunde angerufen, Chef informiert">${esc(v.immediate || '')}</textarea>
+    <div class="grid g2" style="margin-top:10px"><div><label>Wie schwer?</label><select id="iS">${Object.entries(INC_SEV).map(([k, n]) => `<option value="${k}" ${v.sev === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div><label>Gemeldet von</label>${x && !E ? '' : `<select id="iW"><option value="">anonym (ohne Namen)</option>${activePeople().map(p => `<option value="${esc(p.name)}" ${(x ? v.by : who) === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}${x && v.by && !activePeople().some(p => p.name === v.by) ? `<option value="${esc(v.by)}" selected>${esc(v.by)}</option>` : ''}</select>`}</div></div>
+    ${E ? `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:6px"><div class="small muted"><b>Bearbeitung durch die Leitung</b></div>
+      <label style="margin-top:6px">Ursache (warum ist es passiert?)</label><textarea id="iC" rows="3" maxlength="2000">${esc(v.cause || '')}</textarea>
+      <div class="grid g2" style="margin-top:10px"><div><label>Verantwortlich für die Bearbeitung</label><input id="iR" list="iPpl" maxlength="80" value="${esc(v.resp || '')}"><datalist id="iPpl">${activePeople().map(p => `<option value="${esc(pplLabel(p))}">`).join('')}</datalist></div>
+        <div><label>Betrifft Kapitel / SOP</label><select id="iDoc"><option value="">–</option>${docs.map(d => `<option value="${esc(d.id)}" ${v.docId === d.id ? 'selected' : ''}>${esc(docName(d))}</option>`).join('')}</select></div>
+        <div><label>AMK / Arzneimittelrisiko</label><select id="iAmk">${Object.entries(INC_AMK).map(([k, n]) => `<option value="${k}" ${(v.amk || '') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div><label>AMK-Hinweis (z. B. Vorgangsnummer)</label><input id="iAn" maxlength="120" value="${esc(v.amkNote || '')}"></div></div>
+      <label style="margin-top:10px">Rückmeldung / Antwort (bei Beschwerden)</label><textarea id="iRe" rows="2" maxlength="1000">${esc(v.reply || '')}</textarea></div>` : ''}`,
+    [['Abbrechen', 'ghost', closeDlg], ['💾 Speichern', 'gold', () => incSave(id, pre)]], true);
+  incKindHint();
+  setTimeout(() => document.getElementById('iY')?.focus(), 60);
+}
+function incKindHint(){
+  const k = document.getElementById('iK'); if (!k) return;
+  const h = { fehler: 'Etwas ist schiefgelaufen und hat den Kunden erreicht.', beinahe: 'Fast wäre etwas passiert – wurde aber rechtzeitig bemerkt.', besch: 'Ein Kunde hat sich beschwert.', amk: 'Verdacht auf Qualitätsmangel, Fälschung oder Nebenwirkung – ggf. Meldung an die AMK (Arzneimittelkommission der Apotheker).', sonst: 'Alles andere, was für das Qualitätsmanagement wichtig ist.' }[k.value];
+  document.getElementById('iKh').textContent = h || '';
+}
+function incSave(id, pre){
+  const E = canEdit(), g = n => { const el = document.getElementById(n); return el ? el.value.trim() : null; };
+  const desc = g('iY'), date = g('iD'); if (!desc) { flash('Bitte beschreiben, was passiert ist'); return document.getElementById('iY').focus(); }
+  if (!date) return document.getElementById('iD').focus(); if (date > today()) return flash('Das Datum liegt in der Zukunft');
+  const val = { kind: g('iK'), date, area: g('iA'), desc, immediate: g('iI'), sev: g('iS') };
+  const by = g('iW'); if (by !== null) val.by = by;
+  if (!E && pre && pre.docId) val.docId = pre.docId;   // aus einem Formular gemeldet: Bezug zum Kapitel bleibt erhalten
+  if (E) Object.assign(val, { cause: g('iC'), resp: g('iR'), docId: g('iDoc'), amk: g('iAmk'), amkNote: g('iAn'), reply: g('iRe') });
+  if (!INC_KIND[val.kind]) return;
+  if (by) lsSet('incBy', by); else if (by === '') lsSet('incBy', null);
+  closeDlg(); let nno = '', nid = id;
+  mutate(d => {
+    if (id) {
+      const y = d.incidents.find(z => z.id === id); if (!y) return false;
+      Object.assign(y, val, { updatedAt: Date.now(), updatedBy: whoAmI() }); if (y.status === 'neu' && (y.cause || y.resp)) y.status = 'bearb';
+      logAdd(d, 'Meldung geändert: ' + y.no);
+    } else {
+      const yr = date.slice(0, 4); let mx = 0; d.incidents.forEach(z => { const m = String(z.no).match(/^V-(\d{4})-(\d+)$/); if (m && m[1] === yr) mx = Math.max(mx, +m[2]); });
+      nno = 'V-' + yr + '-' + String(mx + 1).padStart(3, '0'); nid = uid('v');
+      d.incidents.push({ id: nid, no: nno, ...val, status: 'neu', createdAt: Date.now(), createdBy: whoAmI(), pc: PC, ...(pre && pre.form ? { form: pre.form } : {}) });
+      logAdd(d, 'Meldung angelegt: ' + nno + ' (' + INC_KIND[val.kind] + ')');
+    }
+  }).then(() => { if (!lastSaveOk) return; if (!id) { flash('✓ ' + nno + ' gespeichert. Danke für die Meldung!'); if (view !== 'inc') { view = 'inc'; incFilter = 'offen'; render(); } setTimeout(() => { const el = document.getElementById('inc_' + nid); if (el) el.scrollIntoView({ block: 'center' }); }, 80); } else flash('✓ Gespeichert'); });
+}
+function incMeasure(id){
+  const x = incById(id); if (!x || !canEdit()) return;
+  msDlg('', { src: INC_MS[x.kind] || 'sonst', why: x.no + ' (' + INC_KIND[x.kind] + '): ' + incTitle(x) + (x.cause ? ' – Ursache: ' + x.cause.slice(0, 200) : ''), who: x.resp || '', inc: id });
+}
+function incCloseDlg(id){
+  const x = incById(id); if (!x || !canRelease()) return; const ms = incMeasures(x), open = ms.filter(m => m.status === 'offen');
+  if (x.amk === 'noetig') return alertBox('AMK-Meldung noch offen', 'Bei dieser Meldung ist eine <b>Meldung an die AMK</b> nötig. Bitte zuerst melden und dann unter „✏️ Bearbeiten“ bei <b>AMK</b> auf „AMK-Meldung erfolgt“ stellen. Danach kann abgeschlossen werden.');
+  dialog('✅ ' + x.no + ' abschließen', `<p style="margin-top:0"><b>${esc(incTitle(x))}</b></p>
+    ${!x.cause ? '<div class="hint small">Es ist noch keine <b>Ursache</b> eingetragen. Bitte unter „✏️ Bearbeiten“ ergänzen – das ist der wichtigste Teil.</div>' : ''}
+    ${open.length ? `<div class="warn small">Noch <b>${open.length}</b> offene Maßnahme(n): ${esc(open.map(m => m.title).join('; '))}.<br>Sie können trotzdem abschließen – die Maßnahmen bleiben unter 🛠️ Maßnahmen offen.</div>` : ms.length ? '<div class="okbox small">✓ Alle Maßnahmen sind erledigt.</div>' : '<div class="small muted">Es wurde keine Maßnahme angelegt.</div>'}
+    <label style="margin-top:10px">Ergebnis / Abschluss * <span class="small muted">(z. B. „Ursache behoben, Team informiert, SOP angepasst“)</span></label><textarea id="icN" rows="3" maxlength="1000"></textarea>`,
+    [['Abbrechen', 'ghost', closeDlg], ['✅ Abschließen', 'green', () => {
+      const n = document.getElementById('icN').value.trim(); if (!n) return document.getElementById('icN').focus(); closeDlg(); const by = whoAmI();
+      mutate(d => { const y = d.incidents.find(z => z.id === id); if (!y || y.status === 'zu') return false; y.status = 'zu'; y.closedAt = Date.now(); y.closedBy = by; y.closeNote = n; logAdd(d, 'Meldung abgeschlossen: ' + y.no); });
+    }]]);
+  setTimeout(() => document.getElementById('icN')?.focus(), 50);
+}
+function incReopen(id){ if (!canRelease()) return; mutate(d => { const y = d.incidents.find(z => z.id === id); if (!y || y.status !== 'zu') return false; y.status = 'bearb'; delete y.closedAt; delete y.closedBy; delete y.closeNote; logAdd(d, 'Meldung wieder geöffnet: ' + y.no); }); }
+function incDel(id){
+  const x = incById(id); if (!x || !lead()) return;
+  dialog('🗑️ Meldung löschen?', `<p style="margin-top:0">${esc(x.no)} „${esc(incTitle(x))}“ wird gelöscht. Nur für versehentliche Einträge – Meldungen sind ein Nachweis und sollten erhalten bleiben. Verknüpfte Maßnahmen bleiben bestehen.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { d.incidents = d.incidents.filter(z => z.id !== id); logAdd(d, 'Meldung gelöscht: ' + x.no); }); }]]);
+}
+
+/* ---------- PDF ---------- */
+function incPdf(id){
+  const x = incById(id); if (!x) return; const ms = incMeasures(x), doc = x.docId && byId(x.docId);
+  const body = `${S2_PCSS}<section class="doc first"><h1 class="dt">${esc(INC_KIND[x.kind] || 'Meldung')} – Protokoll ${esc(x.no)}</h1>
+    ${metaTable([['Apotheke', apoName()], ['Nummer', x.no], ['Art', INC_KIND[x.kind] || ''], ['Datum', fmtDate(x.date)], ['Bereich', x.area || '–'], ['Schweregrad', INC_SEV[x.sev] || '–'], ['Gemeldet von', x.by || 'anonym'], ['Status', INC_ST[x.status] + (x.closedAt ? ' am ' + fmtTs(x.closedAt) + (x.closedBy ? ' (' + x.closedBy + ')' : '') : '')],
+      ...(doc ? [['Betrifft', docName(doc)]] : []), ...(x.amk ? [['AMK', INC_AMK[x.amk] + (x.amkNote ? ' – ' + x.amkNote : '')]] : []), ...(x.resp ? [['Verantwortlich', x.resp]] : [])])}
+    <div class="body"><h2>Was ist passiert?</h2><p>${nl2br(x.desc)}</p><h2>Sofortmaßnahme</h2><p>${x.immediate ? nl2br(x.immediate) : '–'}</p><h2>Ursache</h2><p>${x.cause ? nl2br(x.cause) : '<span class="s2line"></span>'}</p>
+    ${x.reply ? `<h2>Rückmeldung / Antwort</h2><p>${nl2br(x.reply)}</p>` : ''}
+    <h2>Maßnahmen</h2>${ms.length ? `<table class="s2"><thead><tr><th>Maßnahme</th><th>Verantwortlich</th><th>Frist</th><th>Stand</th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(m.title)}</td><td>${esc(m.who || '')}</td><td>${fmtDate(m.due)}</td><td>${esc(MS_ST[m.status] || '')}${m.effAt ? ' (' + fmtTs(m.effAt) + ')' : ''}</td></tr>`).join('')}</tbody></table>` : '<p>–</p>'}
+    ${x.closeNote ? `<h2>Abschluss</h2><p>${nl2br(x.closeNote)}</p>` : ''}
+    <div class="sigrow"><div>Datum, Unterschrift Melder/in</div><div>Datum, Unterschrift Apothekenleitung</div></div></div></section>`;
+  pdfHint(() => doPrint(fileSafe('Meldung ' + x.no), body));
+}
+function incYearPdf(year){
+  const s = incStats(year), list = [...s.l].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const body = `${S2_PCSS}${AUD_PCSS}<section class="doc first land"><h1 class="dt">Auswertung Fehler, Beinahe-Fehler und Beschwerden ${esc(year)}</h1>
+    ${metaTable([['Apotheke', apoName()], ['Stand', fmtTsT(Date.now())], ['Meldungen', s.l.length + ' (' + Object.entries(INC_KIND).map(([k, n]) => s.n(k) + ' × ' + n).join(', ') + ')'], ['Offen / abgeschlossen', s.open + ' / ' + (s.l.length - s.open) + (s.nCl ? ' – durchschnittliche Bearbeitungsdauer ' + s.avg + ' Tage' : '')],
+      ['Nach Bereich', s.by.map(([a, c]) => a + ' (' + c + ')').join(', ') || '–']])}
+    <div class="body"><table class="s2"><thead><tr><th>Nr.</th><th>Datum</th><th>Art</th><th>Bereich</th><th>Sachverhalt</th><th>Ursache</th><th>Maßnahmen</th><th>Stand</th></tr></thead><tbody>
+    ${list.map(x => `<tr><td class="nw">${esc(x.no)}</td><td class="nw">${fmtDate(x.date)}</td><td>${esc(INC_KIND[x.kind] || '')}</td><td>${esc(x.area || '')}</td><td>${esc(x.desc)}</td><td>${esc(x.cause || '')}</td><td>${esc(incMeasures(x).map(m => m.title + ' (' + (MS_ST[m.status] || '') + ')').join('; '))}</td><td class="nw">${esc(INC_ST[x.status])}${x.closedAt ? '<br>' + fmtTs(x.closedAt) : ''}</td></tr>`).join('')}</tbody></table></div></section>`;
+  pdfHint(() => doPrint(fileSafe('Auswertung Meldungen ' + year), body));
+}
+/* Nachweis für das Amtsapotheker-Paket (ohne Namen der Meldenden) */
+function incSection(){
+  const yrs = incYears(); let html = '<h2>Übersicht je Jahr</h2>' + htmlTable(['Jahr', ...Object.values(INC_KIND), 'offen'], yrs.map(y => { const s = incStats(y); return [y, ...Object.keys(INC_KIND).map(k => String(s.n(k))), String(s.open)]; }));
+  for (const y of yrs) { const l = incStats(y).l.sort((a, b) => String(a.date).localeCompare(String(b.date))); if (!l.length) continue;
+    html += '<h2>' + esc(y) + '</h2>' + htmlTable(['Nr.', 'Datum', 'Art', 'Bereich', 'Sachverhalt', 'Ursache', 'Maßnahmen', 'Stand'], l.map(x => [x.no, fmtDate(x.date), INC_KIND[x.kind] || '', x.area || '', x.desc, x.cause || '', incMeasures(x).map(m => m.title + ' (' + (MS_ST[m.status] || '') + ')').join('; '), INC_ST[x.status] + (x.closedAt ? ' ' + fmtTs(x.closedAt) : '')])); }
+  return { title: 'Nachweis Fehler, Beinahe-Fehler und Beschwerden', meta: [['Apotheke', apoName()], ['Stand', fmtTsT(Date.now())]], html };
+}
+
+/* ============================================================
+   📄 FORMULARE (seit 2.7) – ausfüllbare Formulare und Protokolle
+   Die Leitung (bzw. wer freigeben darf) legt Vorlagen an (oder übernimmt eine Mustervorlage) und bearbeitet sie.
+   Alle Mitarbeiter füllen sie am PC aus (Name + Datum, Pflichtfelder, Sollbereiche). Werte außerhalb des Sollbereichs
+   werden rot markiert und führen auf Wunsch zu einer Meldung. Gegenzeichnung durch die Leitung, PDF (ausgefüllt,
+   leer zum Ausdrucken, Tabelle für einen Zeitraum).
+   Daten: data.formTpl:[{id,no,title,descr,docId,freq:''|'tag'|'woche'|'monat',counter,fields:[{id,t,label,req,unit,min,max,opts[]}],off,createdAt,createdBy,updatedAt}]
+          data.formRec:[{id,tpl,tplNo,tplTitle,fields(Kopie),vals:{fieldId:wert},date,by,note,counter:{at,by}|null,edits[],createdAt,pc}]
+   ============================================================ */
+const FRM_T = { text: 'Text (kurz)', area: 'Text (lang)', num: 'Zahl (z. B. Temperatur)', date: 'Datum', yn: 'Ja / Nein', check: 'Haken (erledigt)', sel: 'Auswahl', head: '── Zwischenüberschrift' };
+const FRM_FREQ = { '': 'bei Bedarf', tag: 'täglich', woche: 'wöchentlich', monat: 'monatlich' };
+const FRM_YN = { ja: 'Ja', nein: 'Nein', na: 'Entfällt' };
+let frmSel = '', frmMonth = '', frmT = null, frmCur = null;
+
+/* ---------- Mustervorlagen (allgemein gehalten, zum Anpassen) ---------- */
+const FRM_MUSTER = [
+  { key: 'kuehl', title: 'Kühlschrank-Temperaturkontrolle', freq: 'tag', counter: true, descr: 'Arzneimittelkühlschrank täglich ablesen. Sollbereich 2–8 °C.', fields: [
+    { t: 'num', label: 'Aktuelle Temperatur', unit: '°C', min: 2, max: 8, req: 1 }, { t: 'num', label: 'Minimum seit der letzten Kontrolle', unit: '°C', min: 2, max: 8 }, { t: 'num', label: 'Maximum seit der letzten Kontrolle', unit: '°C', min: 2, max: 8 },
+    { t: 'yn', label: 'Tür schließt dicht, Gerät ohne Auffälligkeit', req: 1 }, { t: 'area', label: 'Bemerkung / getroffene Maßnahme' }] },
+  { key: 'reinig', title: 'Reinigungsprotokoll', freq: 'woche', counter: true, descr: 'Regelmäßige Reinigung der Räume und Geräte abhaken.', fields: [
+    { t: 'head', label: 'Bitte abhaken, was erledigt wurde' }, { t: 'check', label: 'Offizin und Handverkaufstische' }, { t: 'check', label: 'Rezeptur: Arbeitsflächen' }, { t: 'check', label: 'Rezeptur: Geräte und Waagen' },
+    { t: 'check', label: 'Waschbecken und Sanitärbereich' }, { t: 'check', label: 'Kühlschrank innen' }, { t: 'check', label: 'Fußböden' }, { t: 'area', label: 'Bemerkung' }] },
+  { key: 'ware', title: 'Wareneingangskontrolle', freq: '', counter: false, descr: 'Stichprobe oder Besonderheiten beim Wareneingang festhalten.', fields: [
+    { t: 'text', label: 'Lieferant', req: 1 }, { t: 'text', label: 'Lieferschein-Nr.' }, { t: 'yn', label: 'Verpackung unbeschädigt', req: 1 }, { t: 'yn', label: 'Kühlware ordnungsgemäß temperiert angeliefert' },
+    { t: 'yn', label: 'Menge und Artikel stimmen mit dem Lieferschein überein', req: 1 }, { t: 'yn', label: 'Verfalldaten in Ordnung' }, { t: 'area', label: 'Auffälligkeiten / Maßnahmen' }] },
+  { key: 'einarb', title: 'Einarbeitung neuer Mitarbeiter (Checkliste)', freq: '', counter: true, descr: 'Pro neuer Mitarbeiterin bzw. neuem Mitarbeiter einmal ausfüllen.', fields: [
+    { t: 'text', label: 'Name der neuen Mitarbeiterin / des neuen Mitarbeiters', req: 1 }, { t: 'date', label: 'Eintrittsdatum' }, { t: 'head', label: 'Eingewiesen in' }, { t: 'check', label: 'Rundgang durch die Apotheke' }, { t: 'check', label: 'QM-Handbuch (Zugang, Aufbau, Lesebestätigung)' },
+    { t: 'check', label: 'Hygiene' }, { t: 'check', label: 'Datenschutz und Schweigepflicht' }, { t: 'check', label: 'Brandschutz und Fluchtwege' }, { t: 'check', label: 'Kasse und Warenwirtschaft' }, { t: 'check', label: 'Rezeptur' }, { t: 'check', label: 'Verhalten bei Notfällen / wichtige Telefonnummern' }, { t: 'area', label: 'Bemerkung' }] },
+  { key: 'geraet', title: 'Gerätewartung / Kalibrierung', freq: '', counter: true, descr: 'Wartung, Kalibrierung oder Prüfung eines Geräts (Waage, Thermometer, Kühlschrank …).', fields: [
+    { t: 'text', label: 'Gerät', req: 1 }, { t: 'sel', label: 'Art', opts: ['Wartung', 'Kalibrierung', 'Prüfung', 'Reparatur'], req: 1 }, { t: 'text', label: 'Durchgeführt von (Firma / Person)' }, { t: 'yn', label: 'Ergebnis in Ordnung', req: 1 }, { t: 'date', label: 'Nächster Termin' }, { t: 'area', label: 'Bemerkung' }] },
+  { key: 'rueck', title: 'Arzneimittel-Rückruf (Bearbeitung)', freq: '', counter: true, descr: 'Jeden Rückruf bzw. jede Chargenüberprüfung dokumentieren.', fields: [
+    { t: 'text', label: 'Arzneimittel / Charge', req: 1 }, { t: 'sel', label: 'Quelle der Meldung', opts: ['AMK', 'Hersteller', 'Behörde (BfArM)', 'Großhandel', 'Sonstige'], req: 1 }, { t: 'yn', label: 'Bestand geprüft', req: 1 },
+    { t: 'yn', label: 'Betroffene Ware ausgesondert / gesperrt' }, { t: 'yn', label: 'Kunden informiert (falls erforderlich)' }, { t: 'check', label: 'Rückgabe bzw. Vernichtung dokumentiert' }, { t: 'area', label: 'Bemerkung' }] }
+];
+
+/* ---------- Hilfen ---------- */
+function frmById(id){ return data.formTpl.find(t => t.id === id); }
+function frmRecs(tid){ return data.formRec.filter(r => r.tpl === tid); }
+function frmRecById(id){ return data.formRec.find(r => r.id === id); }
+function frmList(off){ return data.formTpl.filter(t => !!t.off === !!off).sort((a, b) => String(a.no || '￿').localeCompare(String(b.no || '￿'), 'de', { numeric: true }) || a.title.localeCompare(b.title, 'de')); }
+function frmNum(v){ return String(v).replace('.', ','); }
+function frmIsNum(s){ return /^-?\d+(\.\d+)?$/.test(String(s)); }
+function frmWeekStart(){ const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDate(d); }
+function frmDue(t){
+  if (t.off || !t.freq) return '';
+  const rs = frmRecs(t.id), td = today();
+  if (t.freq === 'tag') return new Date().getDay() === 0 ? '' : rs.some(r => r.date === td) ? 'ok' : 'due';
+  if (t.freq === 'woche') { const w = frmWeekStart(); return rs.some(r => r.date >= w) ? 'ok' : 'due'; }
+  if (t.freq === 'monat') return rs.some(r => String(r.date).slice(0, 7) === td.slice(0, 7)) ? 'ok' : 'due';
+  return '';
+}
+function frmDueTxt(t){ return { tag: 'heute noch nicht ausgefüllt', woche: 'diese Woche noch nicht ausgefüllt', monat: 'diesen Monat noch nicht ausgefüllt' }[t.freq] || ''; }
+function frmDueCount(){ return data.formTpl.filter(t => frmDue(t) === 'due').length; }
+function frmFlags(fields, vals){
+  const out = [];
+  for (const f of fields) {
+    const v = vals[f.id];
+    if (f.t === 'num' && frmIsNum(v)) { const n = parseFloat(v); if (f.min !== '' && f.min != null && n < +f.min) out.push({ f, why: 'unter ' + frmNum(f.min) + (f.unit ? ' ' + f.unit : '') }); else if (f.max !== '' && f.max != null && n > +f.max) out.push({ f, why: 'über ' + frmNum(f.max) + (f.unit ? ' ' + f.unit : '') }); }
+    if (f.t === 'yn' && v === 'nein') out.push({ f, why: 'mit „Nein“ beantwortet' });
+  }
+  return out;
+}
+function frmValTxt(f, v){
+  if (f.t === 'yn') return FRM_YN[v] || '';
+  if (f.t === 'check') return v ? '✓' : '–';
+  if (f.t === 'num') return v === '' || v == null ? '' : frmNum(v) + (f.unit ? ' ' + f.unit : '');
+  if (f.t === 'date') return fmtDate(v);
+  return String(v ?? '');
+}
+function frmRange(f){ return f.t === 'num' && ((f.min !== '' && f.min != null) || (f.max !== '' && f.max != null)) ? 'Soll: ' + (f.min !== '' && f.min != null ? frmNum(f.min) : '') + ' bis ' + (f.max !== '' && f.max != null ? frmNum(f.max) : '') + (f.unit ? ' ' + f.unit : '') : ''; }
+function frmCleanFields(fs){
+  return (Array.isArray(fs) ? fs : []).filter(f => f && FRM_T[f.t] && String(f.label || '').trim()).slice(0, 40).map(f => ({ id: f.id || uid('f'), t: f.t, label: String(f.label).trim().slice(0, 160), req: f.t !== 'head' && !!f.req,
+    ...(f.t === 'num' ? { unit: String(f.unit || '').slice(0, 12), min: frmIsNum(String(f.min ?? '').replace(',', '.')) ? parseFloat(String(f.min).replace(',', '.')) : '', max: frmIsNum(String(f.max ?? '').replace(',', '.')) ? parseFloat(String(f.max).replace(',', '.')) : '' } : {}),
+    ...(f.t === 'sel' ? { opts: (Array.isArray(f.opts) ? f.opts : []).map(o => String(o).trim().slice(0, 80)).filter(Boolean).slice(0, 15) } : {}) }));
+}
+
+/* ---------- Reiter „📄 Formulare“ ---------- */
+function renderForms(){
+  if (frmSel && (!frmById(frmSel) || (frmById(frmSel).off && !canRelease()))) frmSel = '';   // archivierte Vorlagen sehen nur Berechtigte
+  if (frmSel) return renderFormDetail();
+  const R = canRelease(), act = frmList(false), arch = R ? frmList(true) : [];
+  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📄 Formulare ${helpBtn('forms')}</h2>
+      ${R ? `<button class="btn ghost small" id="frmMuster" onclick="frmMusterDlg()">📚 Mustervorlage übernehmen</button><button class="btn gold" id="frmNew" onclick="frmTplDlg('')">➕ Neue Vorlage</button>` : ''}</div>
+    <p class="muted" style="margin-bottom:0">Protokolle und Checklisten <b>am PC ausfüllen</b> statt auf Papier – z. B. Temperaturkontrolle, Reinigung, Wareneingang. Jeder Eintrag wird mit <b>Datum und Name</b> gespeichert. Werte außerhalb des Sollbereichs werden <b style="color:var(--red)">rot</b> markiert.${R ? '' : ' Neue Formulare legt die Leitung an.'}</p></div>
+    ${act.length ? act.map(frmCardHtml).join('') : `<div class="card"><p class="empty">Noch keine Formulare.${R ? ' Über „📚 Mustervorlage übernehmen“ geht es am schnellsten.' : ''}</p></div>`}
+    ${arch.length ? `<div class="card"><details id="frmArch"><summary><b>🗄️ Archivierte Vorlagen (${arch.length})</b></summary><table class="lst" style="margin-top:8px"><tbody>${arch.map(t => `<tr><td>${esc((t.no ? t.no + ' ' : '') + t.title)}<div class="small muted">${frmRecs(t.id).length} Einträge</div></td><td class="nw"><button class="btn ghost small" onclick="frmSel=${jsq(t.id)};render()">📋 Einträge</button><button class="btn ghost small" onclick="frmArchive(${jsq(t.id)},false)">↩ Wiederherstellen</button></td></tr>`).join('')}</tbody></table></details></div>` : ''}`;
+}
+function frmCardHtml(t){
+  const R = canRelease(), rs = frmRecs(t.id), last = rs.map(r => r.date).sort().pop(), due = frmDue(t), doc = t.docId && byId(t.docId);
+  const nFlag = rs.filter(r => frmFlags(r.fields, r.vals).length).length;
+  return `<div class="card frm ${due === 'due' ? 'over' : ''}" id="frm_${esc(t.id)}"><div class="row"><div style="flex:1;min-width:240px"><b style="font-size:17px">${t.no ? `<span style="color:var(--gold)">${esc(t.no)}</span> ` : ''}${esc(t.title)}</b>
+      ${t.freq ? ` <span class="badge">${esc(FRM_FREQ[t.freq])}</span>` : ''}${due === 'due' ? ` <span class="badge red">${esc(frmDueTxt(t))}</span>` : due === 'ok' ? ' <span class="badge green">✓ aktuell</span>' : ''}${t.counter ? ' <span class="badge grey" title="Einträge werden von der Leitung gegengezeichnet">Gegenzeichnung</span>' : ''}
+      ${t.descr ? `<div class="small" style="margin-top:4px">${nl2br(t.descr)}</div>` : ''}
+      <div class="meta" style="margin:4px 0 0"><span>${rs.length} Einträge</span>${last ? `<span>letzter: <b>${fmtDate(last)}</b></span>` : ''}${nFlag && canEdit() ? `<span style="color:var(--red)">${nFlag} mit Abweichung</span>` : ''}${doc && visible(doc) ? `<span>Siehe: <a href="#" onclick="openDoc(${jsq(doc.id)});return false">${esc(docName(doc))}</a></span>` : ''}</div></div>
+    <div class="row"><button class="btn gold small" onclick="frmFill(${jsq(t.id)})">✏️ Ausfüllen</button><button class="btn ghost small" onclick="frmSel=${jsq(t.id)};frmMonth='';render();window.scrollTo(0,0)">📋 Einträge (${rs.length})</button>
+      ${R ? `<button class="btn ghost small" onclick="frmTplDlg(${jsq(t.id)})">⚙️ Vorlage</button>` : ''}</div></div></div>`;
+}
+function renderFormDetail(){
+  const t = frmById(frmSel), E = canEdit(), R = canRelease();
+  const all = frmRecs(t.id).sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
+  const months = [...new Set(all.map(r => String(r.date).slice(0, 7)))].sort().reverse();
+  if (frmMonth && !months.includes(frmMonth)) frmMonth = '';
+  const rs = all.filter(r => !frmMonth || String(r.date).slice(0, 7) === frmMonth), cols = t.fields.filter(f => f.t !== 'head' && f.t !== 'area').slice(0, 12), shown = rs.slice(0, 300);
+  const open = t.counter ? rs.filter(r => !r.counter) : [];
+  app().innerHTML = `<div class="card"><div class="row"><button class="btn ghost small" onclick="frmSel='';render();window.scrollTo(0,0)">‹ Alle Formulare</button><h2 style="margin:0;flex:1">${t.no ? esc(t.no) + ' ' : ''}${esc(t.title)}${t.off ? ' <span class="badge grey">archiviert</span>' : ''}</h2>
+      ${!t.off ? `<button class="btn gold" onclick="frmFill(${jsq(t.id)})">✏️ Ausfüllen</button>` : ''}</div>
+    <div class="row" style="margin-top:10px"><label class="nw">Zeitraum: <select id="frmMonthSel" data-nokeep="1" style="width:auto;font-size:14px;padding:6px 10px" onchange="frmMonth=this.value;render()"><option value="">alle (${all.length})</option>${months.map(m => `<option value="${m}" ${frmMonth === m ? 'selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></label>
+      <button class="btn ghost small" onclick="frmTablePdf(${jsq(t.id)},frmMonth)">📄 Tabelle als PDF</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)})">🖨️ Leeres Formular</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)},true)">🖨️ Leeres Tabellenblatt</button>
+      ${E && open.length ? `<button class="btn green small" onclick="frmCounterAll(${jsq(t.id)})">✍️ Alle ${open.length} offenen gegenzeichnen</button>` : ''}</div></div>
+    <div class="card" style="overflow:auto">${rs.length ? `<table class="lst frmtab"><thead><tr><th>Datum</th><th>Name</th>${cols.map(f => `<th title="${esc(frmRange(f))}">${esc(f.label)}${f.unit ? ' (' + esc(f.unit) + ')' : ''}</th>`).join('')}${t.counter ? '<th>Gegengezeichnet</th>' : ''}<th></th></tr></thead><tbody>
+      ${shown.map(r => { const fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id));
+        return `<tr id="fr_${esc(r.id)}" class="${fl.length ? 'frmbad' : ''}" style="cursor:pointer" onclick="frmRecDlg(${jsq(r.id)})"><td class="nw">${fmtDate(r.date)}</td><td class="nw">${esc(r.by || '')}</td>${cols.map(f => { const fo = r.fields.find(x => x.id === f.id); return `<td class="${bad.has(f.id) ? 'frmx' : ''}">${fo ? esc(frmValTxt(fo, r.vals[f.id])) : ''}</td>`; }).join('')}
+        ${t.counter ? `<td class="small nw">${r.counter ? '✓ ' + fmtTs(r.counter.at) + (r.counter.by ? ' · ' + esc(r.counter.by) : '') : '<span class="muted">offen</span>'}</td>` : ''}<td class="nw"><button class="btn ghost small" onclick="event.stopPropagation();frmRecDlg(${jsq(r.id)})">🔍</button></td></tr>`; }).join('')}</tbody></table>
+      ${rs.length > shown.length ? `<p class="small muted">Es werden die neuesten ${shown.length} von ${rs.length} Einträgen angezeigt. Über „Zeitraum“ lassen sich ältere ansehen.</p>` : ''}` : '<p class="empty">Noch keine Einträge.</p>'}</div>
+    ${R ? `<div class="row" style="margin-top:4px"><button class="btn ghost small" onclick="frmTplDlg(${jsq(t.id)})">⚙️ Vorlage bearbeiten</button><button class="btn ghost small" onclick="frmArchive(${jsq(t.id)},${t.off ? 'false' : 'true'})">${t.off ? '↩ Wiederherstellen' : '🗄️ Archivieren'}</button>${lead() && !all.length ? `<button class="btn danger small" onclick="frmTplDel(${jsq(t.id)})">🗑️ Vorlage löschen</button>` : ''}</div>` : ''}`;
+}
+
+/* ---------- Ausfüllen ---------- */
+function frmFieldHtml(f, v){
+  const id = 'fv_' + f.id, req = f.req ? ' <span style="color:var(--red)">*</span>' : '', rg = frmRange(f);
+  if (f.t === 'head') return `<h3 style="margin:14px 0 2px;color:var(--navy)">${esc(f.label)}</h3>`;
+  let inp = '';
+  if (f.t === 'text') inp = `<input id="${id}" maxlength="200" value="${esc(v || '')}">`;
+  else if (f.t === 'area') inp = `<textarea id="${id}" rows="3" maxlength="2000">${esc(v || '')}</textarea>`;
+  else if (f.t === 'num') inp = `<div class="row" style="flex-wrap:nowrap"><input id="${id}" inputmode="decimal" maxlength="12" value="${esc(v === '' || v == null ? '' : frmNum(v))}" oninput="frmLive()" style="max-width:150px">${f.unit ? `<b>${esc(f.unit)}</b>` : ''}${rg ? `<span class="small muted">${esc(rg)}</span>` : ''}</div><div class="small" id="${id}_w" style="color:var(--red);font-weight:600"></div>`;
+  else if (f.t === 'date') inp = `<input id="${id}" type="date" value="${esc(v || '')}">`;
+  else if (f.t === 'yn') inp = `<div class="row">${Object.entries(FRM_YN).map(([k, n]) => `<label class="chk"><input type="radio" name="${id}" value="${k}" ${v === k ? 'checked' : ''} onchange="frmLive()"> <span>${n}</span></label>`).join('')}</div>`;
+  else if (f.t === 'check') return `<label class="chk" style="margin-top:6px"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}> <span>${esc(f.label)}${req}</span></label>`;
+  else if (f.t === 'sel') inp = `<select id="${id}"><option value="">– bitte wählen –</option>${(f.opts || []).map(o => `<option ${v === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  return `<div style="margin-top:10px" data-ff="${esc(f.id)}"><label>${esc(f.label)}${req}</label>${inp}</div>`;
+}
+function frmCollect(fields){
+  const vals = {};
+  for (const f of fields) {
+    if (f.t === 'head') continue; const id = 'fv_' + f.id;
+    if (f.t === 'yn') { const c = document.querySelector(`[name="${id}"]:checked`); vals[f.id] = c ? c.value : ''; }
+    else if (f.t === 'check') vals[f.id] = !!document.getElementById(id).checked;
+    else { let v = document.getElementById(id).value.trim(); if (f.t === 'num') v = v.replace(',', '.'); vals[f.id] = v; }
+  }
+  return vals;
+}
+function frmLive(){
+  const c = frmCur; if (!c) return; const vals = frmCollect(c.fields), fl = frmFlags(c.fields, vals);
+  for (const f of c.fields) { if (f.t !== 'num' && f.t !== 'yn') continue; const bad = fl.find(x => x.f.id === f.id), w = document.getElementById('fv_' + f.id + '_w');
+    if (f.t === 'num') { const el = document.getElementById('fv_' + f.id); if (el) el.style.borderColor = bad ? 'var(--red)' : ''; if (w) w.textContent = bad ? '⚠️ Wert ' + bad.why + ' – bitte prüfen' : ''; } }
+}
+function frmFill(tid, rid){
+  const t = frmById(tid); if (!t) return; const rec = rid ? frmRecById(rid) : null;
+  if (rec && !canEdit()) return;
+  if (t.off && !rec) return alertBox('Vorlage archiviert', 'Diese Vorlage ist archiviert und kann nicht mehr ausgefüllt werden.');
+  const fields = rec ? rec.fields : t.fields, vals = rec ? rec.vals : {}, ppl = activePeople(), who = rec ? rec.by : (lsGet('frmBy') || '');
+  frmCur = { tid, rid: rid || '', fields };
+  dialog((rec ? '✏️ Eintrag korrigieren – ' : '✏️ ') + t.title, `${rec ? '<div class="hint small" style="margin-top:0">Eine Korrektur wird mit Name und Zeitpunkt protokolliert; eine Gegenzeichnung entfällt dann und muss neu erfolgen.</div>' : ''}
+    <div class="grid g2"><div><label>Datum *</label><input id="fvDate" type="date" value="${esc(rec ? rec.date : today())}" max="${today()}"></div>
+      <div><label>Ausgefüllt von *</label>${ppl.length ? `<select id="fvWho"><option value="">– bitte Namen wählen –</option>${ppl.map(p => `<option value="${esc(p.name)}" ${who === p.name ? 'selected' : ''}>${esc(pplLabel(p))}</option>`).join('')}${who && !ppl.some(p => p.name === who) ? `<option selected>${esc(who)}</option>` : ''}</select>` : `<input id="fvWho" maxlength="80" value="${esc(who)}" placeholder="Name">`}</div></div>
+    ${fields.map(f => frmFieldHtml(f, vals[f.id])).join('')}
+    <label style="margin-top:12px">Bemerkung (optional)</label><input id="fvNote" maxlength="300" value="${esc(rec ? rec.note || '' : '')}">
+    <p class="small muted" style="margin-bottom:0">🔒 Bitte keine Patientennamen oder Gesundheitsdaten eintragen.</p>`,
+    [['Abbrechen', 'ghost', () => { frmCur = null; closeDlg(); }], ['💾 Speichern', 'gold', () => frmSave(tid, rid || '')]], true);
+  frmLive();
+}
+function frmSave(tid, rid){
+  const t = frmById(tid), c = frmCur; if (!t || !c) return; const fields = c.fields;
+  const date = document.getElementById('fvDate').value, by = document.getElementById('fvWho').value.trim(), note = document.getElementById('fvNote').value.trim();
+  if (!date) return document.getElementById('fvDate').focus(); if (date > today()) return flash('Das Datum liegt in der Zukunft');
+  if (!by) { flash('Bitte Ihren Namen wählen'); return document.getElementById('fvWho').focus(); }
+  const vals = frmCollect(fields);
+  for (const f of fields) {
+    if (f.t === 'head') continue; const v = vals[f.id], el = document.getElementById('fv_' + f.id) || document.querySelector(`[name="fv_${f.id}"]`);
+    const miss = f.req && (f.t === 'check' ? !v : v === '' || v == null), badNum = f.t === 'num' && v !== '' && !frmIsNum(v);
+    if (miss || badNum) { flash(badNum ? '„' + f.label + '“: Bitte eine Zahl eintragen (z. B. 4,5)' : 'Bitte ausfüllen: ' + f.label); if (el) { el.scrollIntoView({ block: 'center' }); el.focus && el.focus(); } return; }
+  }
+  const fl = frmFlags(fields, vals); lsSet('frmBy', by); frmCur = null; closeDlg(); let nid = rid;
+  mutate(d => {
+    if (rid) { const y = d.formRec.find(z => z.id === rid); if (!y) return false; Object.assign(y, { date, by, note, vals, counter: null }); y.edits = [...(y.edits || []), { at: Date.now(), by: whoAmI() }]; logAdd(d, 'Formular korrigiert: ' + y.tplTitle + ' ' + fmtDate(date)); }
+    else { nid = uid('r'); d.formRec.push({ id: nid, tpl: tid, tplNo: t.no || '', tplTitle: t.title, fields: JSON.parse(JSON.stringify(fields)), vals, date, by, note, counter: null, createdAt: Date.now(), pc: PC }); logAdd(d, 'Formular ausgefüllt: ' + t.title + ' (' + fmtDate(date) + ', ' + by + ')'); }
+  }).then(() => {
+    if (!lastSaveOk) return;
+    if (fl.length) frmFlagDlg(tid, nid, fl); else flash('✓ Gespeichert – danke, ' + by + '!');
+  });
+}
+function frmFlagDlg(tid, rid, fl){
+  const t = frmById(tid);
+  dialog('⚠️ Abweichung festgestellt', `<p style="margin-top:0">Der Eintrag ist gespeichert. Folgendes liegt <b>nicht im Sollbereich</b>:</p><ul>${fl.map(x => `<li><b>${esc(x.f.label)}</b>: ${esc(x.why)}</li>`).join('')}</ul>
+    <p>Bitte sofort die nötigen Schritte einleiten (z. B. Ware prüfen, Kühlkette kontrollieren). Möchten Sie das gleich unter <b>📝 Fehler &amp; Beschwerden</b> melden, damit die Leitung es bearbeitet?</p>`,
+    [['Später', 'ghost', closeDlg], ['📝 Jetzt melden', 'gold', () => { closeDlg(); incDlg('', { kind: 'sonst', area: 'Sonstiges', docId: t.docId || '', form: rid, desc: 'Abweichung im Formular „' + t.title + '“ (' + fmtDate(frmRecById(rid) ? frmRecById(rid).date : today()) + '): ' + fl.map(x => x.f.label + ' ' + x.why).join('; ') + '.' }); }]]);
+}
+function frmRecDlg(rid){
+  const r = frmRecById(rid); if (!r) return; const t = frmById(r.tpl), fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id)), E = canEdit();
+  dialog('🔍 ' + r.tplTitle, `<div class="meta" style="margin-top:0"><span>Datum: <b>${fmtDate(r.date)}</b></span><span>Ausgefüllt von: <b>${esc(r.by || '')}</b></span><span class="small muted">gespeichert ${fmtTsT(r.createdAt)}</span></div>
+    ${fl.length ? `<div class="warn small">⚠️ Abweichung: ${fl.map(x => esc(x.f.label + ' ' + x.why)).join('; ')}</div>` : ''}
+    <table class="lst"><tbody>${r.fields.map(f => f.t === 'head' ? `<tr><td colspan="2"><b>${esc(f.label)}</b></td></tr>` : `<tr><td>${esc(f.label)}</td><td class="${bad.has(f.id) ? 'frmx' : ''}" style="white-space:pre-wrap"><b>${esc(frmValTxt(f, r.vals[f.id]))}</b></td></tr>`).join('')}${r.note ? `<tr><td>Bemerkung</td><td>${esc(r.note)}</td></tr>` : ''}</tbody></table>
+    ${r.edits && r.edits.length ? `<div class="small muted">Korrigiert: ${r.edits.map(e => fmtTsT(e.at) + (e.by ? ' (' + esc(e.by) + ')' : '')).join('; ')}</div>` : ''}
+    ${t && t.counter ? (r.counter ? `<div class="okbox small">✍️ Gegengezeichnet ${fmtTsT(r.counter.at)}${r.counter.by ? ' von ' + esc(r.counter.by) : ''}</div>` : '<div class="small muted">Noch nicht gegengezeichnet.</div>') : ''}`,
+    [...(E ? [['✏️ Korrigieren', 'ghost', () => { closeDlg(); frmFill(r.tpl, rid); }]] : []), ...(E && t && t.counter && !r.counter ? [['✍️ Gegenzeichnen', 'green', () => { closeDlg(); frmCounter([rid]); }]] : []), ['🖨️ PDF', 'ghost', () => frmRecPdf(rid)],
+      ...(lead() ? [['🗑️ Löschen', 'danger', () => frmRecDel(rid)]] : []), ['Schließen', 'gold', closeDlg]], true);
+}
+function frmCounter(ids){
+  if (!canEdit()) return; const by = whoAmI();
+  mutate(d => { let n = 0; for (const id of ids) { const y = d.formRec.find(z => z.id === id); if (y && !y.counter) { y.counter = { at: Date.now(), by }; n++; } } if (!n) return false; logAdd(d, 'Formular gegengezeichnet (' + n + '): ' + ((d.formRec.find(z => z.id === ids[0]) || {}).tplTitle || '')); }).then(() => { if (lastSaveOk) flash('✓ Gegengezeichnet'); });
+}
+function frmCounterAll(tid){
+  const t = frmById(tid); if (!t || !canEdit()) return;
+  const open = frmRecs(tid).filter(r => !r.counter && (!frmMonth || String(r.date).slice(0, 7) === frmMonth)), bad = open.filter(r => frmFlags(r.fields, r.vals).length);
+  if (!open.length) return;
+  dialog('✍️ Gegenzeichnen', `<p style="margin-top:0"><b>${open.length}</b> Einträge von „${esc(t.title)}“${frmMonth ? ' (' + frmMonth.slice(5) + '/' + frmMonth.slice(0, 4) + ')' : ''} werden von <b>${esc(whoAmI())}</b> gegengezeichnet.</p>
+    ${bad.length ? `<div class="warn small">Davon haben <b>${bad.length}</b> eine Abweichung (rot markiert). Bitte vorher prüfen, ob sie bearbeitet wurde.</div>` : ''}<p class="small muted">Damit bestätigen Sie, dass Sie die Einträge gesehen und geprüft haben.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['✍️ Gegenzeichnen', 'green', () => { closeDlg(); frmCounter(open.map(r => r.id)); }]]);
+}
+function frmRecDel(rid){
+  const r = frmRecById(rid); if (!r || !lead()) return;
+  dialog('🗑️ Eintrag löschen?', `<p style="margin-top:0">Der Eintrag vom ${fmtDate(r.date)} (${esc(r.by || '')}) wird gelöscht. Einträge sind ein Nachweis – bitte nur Fehleingaben löschen (besser: ✏️ korrigieren).</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { d.formRec = d.formRec.filter(z => z.id !== rid); logAdd(d, 'Formular-Eintrag gelöscht: ' + r.tplTitle + ' ' + fmtDate(r.date)); }); }]]);
+}
+
+/* ---------- Vorlagen ---------- */
+function frmMusterDlg(){
+  if (!canRelease()) return;
+  dialog('📚 Mustervorlage übernehmen', `<p style="margin-top:0">Wählen Sie eine Vorlage. Sie wird <b>kopiert</b> und kann danach beliebig angepasst werden.</p>
+    ${FRM_MUSTER.map(m => `<div class="card" style="margin:8px 0;padding:10px 14px"><div class="row"><div style="flex:1"><b>${esc(m.title)}</b> <span class="badge">${esc(FRM_FREQ[m.freq])}</span><div class="small muted">${esc(m.descr)} (${m.fields.filter(f => f.t !== 'head').length} Felder)</div></div><button class="btn small gold" onclick="frmMusterUse(${jsq(m.key)})">Übernehmen</button></div></div>`).join('')}`,
+    [['Schließen', 'ghost', closeDlg]], true);
+}
+function frmMusterUse(key){ const m = FRM_MUSTER.find(x => x.key === key); if (m) { closeDlg(); frmTplDlg('', m); } }
+function frmNextNo(){ let mx = 0; data.formTpl.forEach(t => { const m = String(t.no || '').match(/^F\s?(\d+)$/i); if (m) mx = Math.max(mx, +m[1]); }); return 'F ' + (mx + 1); }
+function frmTplDlg(id, muster){
+  if (!canRelease()) return;
+  const t = id ? frmById(id) : null; if (id && !t) return;
+  const src = t || muster || { title: '', descr: '', freq: '', counter: false, fields: [{ t: 'text', label: '' }] };
+  frmT = { id, no: t ? t.no || '' : frmNextNo(), title: src.title, descr: src.descr || '', docId: t ? t.docId || '' : '', freq: src.freq || '', counter: !!src.counter,
+    fields: JSON.parse(JSON.stringify(src.fields)).map(f => ({ id: f.id || uid('f'), t: f.t, label: f.label || '', req: !!f.req, unit: f.unit || '', min: f.min ?? '', max: f.max ?? '', opts: (f.opts || []).join('; ') })) };
+  dialog(t ? '⚙️ Vorlage bearbeiten' : '➕ Neue Vorlage', '<div id="ftBody"></div>', [['Abbrechen', 'ghost', closeDlg], ['💾 Speichern', 'gold', frmTplSave]], true);
+  frmTDraw();
+}
+function frmTDraw(){
+  const z = frmT, docs = orderedDocs(x => x.status === 'aktiv'), used = z.id ? frmRecs(z.id).length : 0;
+  document.getElementById('ftBody').innerHTML = `${used ? `<div class="hint small" style="margin-top:0">Es gibt schon ${used} Einträge. Diese behalten ihr altes Aussehen – Änderungen gelten nur für <b>neue</b> Einträge.</div>` : ''}
+    <div class="grid g2"><div><label>Titel *</label><input id="ftT" maxlength="120" value="${esc(z.title)}"></div><div><label>Nummer</label><input id="ftN" maxlength="12" value="${esc(z.no)}" placeholder="z. B. F 1"></div>
+      <div><label>Wie oft auszufüllen?</label><select id="ftF">${Object.entries(FRM_FREQ).map(([k, n]) => `<option value="${k}" ${z.freq === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div><label>Gehört zu Kapitel / SOP</label><select id="ftD"><option value="">–</option>${docs.map(d => `<option value="${esc(d.id)}" ${z.docId === d.id ? 'selected' : ''}>${esc(docName(d))}</option>`).join('')}</select></div></div>
+    <label style="margin-top:10px">Kurzbeschreibung / Hinweis zum Ausfüllen</label><textarea id="ftC" rows="2" maxlength="600">${esc(z.descr)}</textarea>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="ftG" ${z.counter ? 'checked' : ''}> <span>Einträge werden von der <b>Leitung gegengezeichnet</b> (z. B. monatlich)</span></label>
+    <h3 style="margin:14px 0 4px">Felder</h3><p class="small muted" style="margin-top:0">Formulieren Sie Ja/Nein-Fragen so, dass <b>„Ja“ = in Ordnung</b> bedeutet – „Nein“ gilt als Abweichung. Bei Zahlen können Sie einen Sollbereich (von – bis) festlegen.</p>
+    ${z.fields.map((f, i) => `<div class="card" style="margin:6px 0;padding:8px 10px"><div class="row" style="flex-wrap:nowrap"><select id="ff_${i}_t" style="width:210px;flex:none" onchange="frmTCollect();frmTDraw()">${Object.entries(FRM_T).map(([k, n]) => `<option value="${k}" ${f.t === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <input id="ff_${i}_l" maxlength="160" value="${esc(f.label)}" placeholder="${f.t === 'head' ? 'Überschrift' : 'Bezeichnung des Felds'}" style="flex:1">
+        <button class="btn ghost small" title="nach oben" onclick="frmTMove(${i},-1)" ${i ? '' : 'disabled'}>↑</button><button class="btn ghost small" title="nach unten" onclick="frmTMove(${i},1)" ${i < z.fields.length - 1 ? '' : 'disabled'}>↓</button><button class="btn danger small" title="Feld löschen" onclick="frmTDel(${i})">🗑️</button></div>
+      <div class="row small" style="margin-top:4px">${f.t !== 'head' ? `<label class="chk"><input type="checkbox" id="ff_${i}_r" ${f.req ? 'checked' : ''}> <span>Pflichtfeld</span></label>` : ''}
+        ${f.t === 'num' ? `<label class="nw">Einheit <input id="ff_${i}_u" maxlength="12" value="${esc(f.unit)}" style="width:70px"></label><label class="nw">Soll von <input id="ff_${i}_a" inputmode="decimal" value="${esc(f.min === '' ? '' : frmNum(f.min))}" style="width:70px"></label><label class="nw">bis <input id="ff_${i}_b" inputmode="decimal" value="${esc(f.max === '' ? '' : frmNum(f.max))}" style="width:70px"></label>` : ''}
+        ${f.t === 'sel' ? `<label style="flex:1">Auswahl (mit Semikolon trennen) <input id="ff_${i}_o" maxlength="600" value="${esc(f.opts)}" placeholder="z. B. Wartung; Prüfung; Reparatur"></label>` : ''}</div></div>`).join('')}
+    <button class="btn ghost" onclick="frmTAdd()">➕ Feld hinzufügen</button>`;
+}
+function frmTCollect(){
+  const z = frmT; if (!z || !document.getElementById('ftBody')) return;
+  z.title = document.getElementById('ftT').value; z.no = document.getElementById('ftN').value; z.freq = document.getElementById('ftF').value; z.docId = document.getElementById('ftD').value; z.descr = document.getElementById('ftC').value; z.counter = document.getElementById('ftG').checked;
+  z.fields.forEach((f, i) => { const g = s => document.getElementById('ff_' + i + '_' + s); f.t = g('t').value; f.label = g('l').value; f.req = f.t !== 'head' && !!(g('r') && g('r').checked);
+    if (g('u')) { f.unit = g('u').value; f.min = g('a').value; f.max = g('b').value; } if (g('o')) f.opts = g('o').value; });
+}
+function frmTAdd(){ frmTCollect(); if (frmT.fields.length >= 40) return flash('Mehr als 40 Felder sind nicht möglich'); frmT.fields.push({ id: uid('f'), t: 'text', label: '', req: false, unit: '', min: '', max: '', opts: '' }); frmTDraw(); setTimeout(() => document.getElementById('ff_' + (frmT.fields.length - 1) + '_l')?.focus(), 30); }
+function frmTDel(i){ frmTCollect(); frmT.fields.splice(i, 1); frmTDraw(); }
+function frmTMove(i, d){ frmTCollect(); const a = frmT.fields; if (i + d < 0 || i + d >= a.length) return; [a[i], a[i + d]] = [a[i + d], a[i]]; frmTDraw(); }
+function frmTplSave(){
+  frmTCollect(); const z = frmT; if (!z) return;
+  if (!z.title.trim()) { flash('Bitte einen Titel eintragen'); return document.getElementById('ftT').focus(); }
+  const fields = frmCleanFields(z.fields.map(f => ({ ...f, opts: String(f.opts || '').split(';') })));
+  if (!fields.some(f => f.t !== 'head')) return flash('Bitte mindestens ein Feld mit Bezeichnung anlegen');
+  for (const f of fields) {
+    if (f.t === 'sel' && f.opts.length < 2) return flash('„' + f.label + '“: Bitte mindestens 2 Auswahlmöglichkeiten angeben');
+    if (f.t === 'num' && f.min !== '' && f.max !== '' && f.min > f.max) return flash('„' + f.label + '“: „Soll von“ ist größer als „bis“');
+  }
+  const val = { no: normNo(z.no) || z.no.trim().slice(0, 12), title: z.title.trim(), descr: z.descr.trim(), docId: z.docId, freq: z.freq, counter: z.counter, fields }, id = z.id; let nid = id;
+  closeDlg(); frmT = null;
+  mutate(d => {
+    if (id) { const y = d.formTpl.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Formularvorlage geändert: ' + val.title); }
+    else { nid = uid('ft'); d.formTpl.push({ id: nid, ...val, off: false, createdAt: Date.now(), createdBy: whoAmI() }); logAdd(d, 'Formularvorlage angelegt: ' + val.title); }
+  }).then(() => { if (lastSaveOk) { flash('✓ Vorlage gespeichert'); setTimeout(() => { const el = document.getElementById('frm_' + nid); if (el) el.scrollIntoView({ block: 'center' }); }, 80); } });
+}
+function frmArchive(id, off){
+  const t = frmById(id); if (!t || !canRelease()) return;
+  mutate(d => { const y = d.formTpl.find(x => x.id === id); if (!y) return false; y.off = !!off; logAdd(d, 'Formularvorlage ' + (off ? 'archiviert' : 'wiederhergestellt') + ': ' + y.title); }).then(() => { if (off && lastSaveOk) { frmSel = ''; render(); } });
+}
+function frmTplDel(id){
+  const t = frmById(id); if (!t || !lead() || frmRecs(id).length) return;
+  dialog('🗑️ Vorlage löschen?', `<p style="margin-top:0">Die Vorlage „${esc(t.title)}“ (noch ohne Einträge) wird gelöscht.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); frmSel = ''; mutate(d => { d.formTpl = d.formTpl.filter(x => x.id !== id); logAdd(d, 'Formularvorlage gelöscht: ' + t.title); }); }]]);
+}
+
+/* ---------- PDF ---------- */
+function frmBlankField(f){
+  if (f.t === 'head') return `<tr><td colspan="2" style="background:#e9f1eb"><b>${esc(f.label)}</b></td></tr>`;
+  const cb = '<span class="s2cb"></span>', rg = frmRange(f);
+  const inp = f.t === 'yn' ? `${cb}Ja &nbsp; ${cb}Nein &nbsp; ${cb}Entfällt` : f.t === 'check' ? cb + 'erledigt' : f.t === 'sel' ? (f.opts || []).map(o => cb + esc(o)).join(' &nbsp; ') : f.t === 'area' ? '<div style="height:20mm"></div>'
+    : f.t === 'num' ? '<span class="s2line" style="min-width:30mm"></span> ' + esc(f.unit || '') + (rg ? ' <span class="s2note">(' + esc(rg) + ')</span>' : '') : f.t === 'date' ? '<span class="s2line" style="min-width:30mm"></span>' : '<span class="s2line" style="min-width:90mm"></span>';
+  return `<tr><td style="width:42%">${esc(f.label)}${f.req ? ' *' : ''}</td><td>${inp}</td></tr>`;
+}
+function frmHead(t, extra){ return metaTable([['Apotheke', apoName()], ['Formular', (t.no ? t.no + ' – ' : '') + t.title], ...(t.descr ? [['Hinweis', t.descr]] : []), ...(extra || [])]); }
+function frmBlankPdf(tid, tab){
+  const t = frmById(tid); if (!t) return;
+  let body;
+  if (tab) {
+    const cols = t.fields.filter(f => f.t !== 'head' && f.t !== 'area');
+    body = `${S2_PCSS}${AUD_PCSS}<section class="doc first land"><h1 class="dt">${esc(t.title)}</h1>${frmHead(t)}<div class="body"><table class="s2"><thead><tr><th>Datum</th><th>Name / Kürzel</th>${cols.map(f => `<th>${esc(f.label)}${f.unit ? ' (' + esc(f.unit) + ')' : ''}${frmRange(f) ? '<br><span class="s2note">' + esc(frmRange(f)) + '</span>' : ''}</th>`).join('')}<th>Bemerkung</th>${t.counter ? '<th>Gegenzeichnung</th>' : ''}</tr></thead><tbody>
+      ${Array.from({ length: 22 }, () => `<tr style="height:8mm"><td></td><td></td>${cols.map(() => '<td></td>').join('')}<td></td>${t.counter ? '<td></td>' : ''}</tr>`).join('')}</tbody></table></div></section>`;
+  } else {
+    body = `${S2_PCSS}<section class="doc first"><h1 class="dt">${esc(t.title)}</h1>${frmHead(t)}<div class="body"><table class="s2"><tbody><tr><td style="width:42%">Datum *</td><td><span class="s2line" style="min-width:40mm"></span></td></tr><tr><td>Ausgefüllt von (Name) *</td><td><span class="s2line"></span></td></tr>
+      ${t.fields.map(frmBlankField).join('')}<tr><td>Bemerkung</td><td><div style="height:14mm"></div></td></tr></tbody></table>
+      <div class="sigrow"><div>Datum, Unterschrift</div>${t.counter ? '<div>Gegenzeichnung Apothekenleitung</div>' : ''}</div></div></section>`;
+  }
+  pdfHint(() => doPrint(fileSafe((tab ? 'Tabellenblatt ' : 'Formular ') + t.title), body));
+}
+function frmRecPdf(rid){
+  const r = frmRecById(rid); if (!r) return; const t = frmById(r.tpl) || { title: r.tplTitle, no: r.tplNo, descr: '', counter: false }, fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id));
+  const body = `${S2_PCSS}<section class="doc first"><h1 class="dt">${esc(r.tplTitle)}</h1>${frmHead(t, [['Datum', fmtDate(r.date)], ['Ausgefüllt von', r.by || ''], ['Gespeichert', fmtTsT(r.createdAt)], ...(fl.length ? [['Abweichung', fl.map(x => x.f.label + ' ' + x.why).join('; ')]] : [])])}
+    <div class="body"><table class="s2"><tbody>${r.fields.map(f => f.t === 'head' ? `<tr><td colspan="2" style="background:#e9f1eb"><b>${esc(f.label)}</b></td></tr>` : `<tr><td style="width:42%">${esc(f.label)}</td><td class="${bad.has(f.id) ? 'r' : ''}">${esc(frmValTxt(f, r.vals[f.id]))}${frmRange(f) ? ' <span class="s2note">(' + esc(frmRange(f)) + ')</span>' : ''}</td></tr>`).join('')}${r.note ? `<tr><td>Bemerkung</td><td>${esc(r.note)}</td></tr>` : ''}</tbody></table>
+    ${r.edits && r.edits.length ? `<p class="s2note">Korrigiert: ${r.edits.map(e => fmtTsT(e.at) + (e.by ? ' (' + esc(e.by) + ')' : '')).join('; ')}</p>` : ''}
+    <div class="sigrow"><div>${r.counter ? 'Gegengezeichnet am ' + fmtTsT(r.counter.at) + (r.counter.by ? ' von ' + esc(r.counter.by) : '') : 'Datum, Unterschrift'}</div>${t.counter && !r.counter ? '<div>Gegenzeichnung Apothekenleitung</div>' : ''}</div></div></section>`;
+  pdfHint(() => doPrint(fileSafe(r.tplTitle + ' ' + r.date), body));
+}
+function frmTablePdf(tid, month){
+  const t = frmById(tid); if (!t) return; const rs = frmRecs(tid).filter(r => !month || String(r.date).slice(0, 7) === month).sort((a, b) => String(a.date).localeCompare(String(b.date)) || (a.createdAt || 0) - (b.createdAt || 0));
+  const cols = t.fields.filter(f => f.t !== 'head');
+  const body = `${S2_PCSS}${AUD_PCSS}<section class="doc first land"><h1 class="dt">${esc(t.title)}</h1>${frmHead(t, [['Zeitraum', month ? month.slice(5) + '/' + month.slice(0, 4) : 'alle Einträge'], ['Einträge', rs.length + (rs.filter(r => frmFlags(r.fields, r.vals).length).length ? ' (davon mit Abweichung: ' + rs.filter(r => frmFlags(r.fields, r.vals).length).length + ')' : '')], ['Stand', fmtTsT(Date.now())]])}
+    <div class="body"><table class="s2"><thead><tr><th>Datum</th><th>Name</th>${cols.map(f => `<th>${esc(f.label)}${f.unit ? ' (' + esc(f.unit) + ')' : ''}</th>`).join('')}<th>Bemerkung</th>${t.counter ? '<th>Gegenzeichnung</th>' : ''}</tr></thead><tbody>
+    ${rs.map(r => { const bad = new Set(frmFlags(r.fields, r.vals).map(x => x.f.id)); return `<tr><td class="nw">${fmtDate(r.date)}</td><td>${esc(r.by || '')}</td>${cols.map(f => { const fo = r.fields.find(x => x.id === f.id); return `<td class="${bad.has(f.id) ? 'r' : ''}">${fo ? esc(frmValTxt(fo, r.vals[f.id])) : ''}</td>`; }).join('')}<td>${esc(r.note || '')}</td>${t.counter ? `<td class="nw">${r.counter ? esc(fmtTs(r.counter.at) + (r.counter.by ? ' ' + r.counter.by : '')) : ''}</td>` : ''}</tr>`; }).join('')}</tbody></table>
+    ${t.counter ? '<div class="sigrow"><div>Datum, Unterschrift Apothekenleitung</div></div>' : ''}</div></section>`;
+  pdfHint(() => doPrint(fileSafe(t.title + (month ? ' ' + month : '')), body));
+}
+
+/* ---------- Verknüpfungen im Kapitel: Formulare und Schulungen zum Dokument ---------- */
+function docLinksHtml(x){
+  const fs = data.formTpl.filter(t => !t.off && t.docId === x.id), ts = data.trainings.filter(t => !t.closedAt && (t.docIds || []).includes(x.id));
+  if (!fs.length && !ts.length) return '';
+  return `<div class="bakbox" id="doclinks"><h3>🔗 Dazu im Programm</h3>
+    ${fs.length ? `<p style="margin:4px 0"><b>📄 Formulare:</b> ${fs.map(t => `<a href="#" onclick="setView('forms');frmSel=${jsq(t.id)};render();return false">${esc((t.no ? t.no + ' ' : '') + t.title)}</a> <button class="btn small ghost" onclick="setView('forms');frmFill(${jsq(t.id)})">✏️ Ausfüllen</button>`).join(' · ')}</p>` : ''}
+    ${ts.length ? `<p style="margin:4px 0"><b>🎓 Offene Schulungen:</b> ${ts.map(t => `<a href="#" onclick="setView('train');setTimeout(()=>document.getElementById('tr_${esc(t.id)}')?.scrollIntoView({block:'center'}),60);return false">${esc(t.title)}</a>`).join(' · ')}</p>` : ''}</div>`;
+}
+
+/* ---------- Reiter-Zähler und Kacheln auf der Startseite (Stufe 2) ---------- */
+function s2Badge(k){
+  if (k === 'train') { const o = data.trainings.filter(t => !t.closedAt && trStats(t).done < trStats(t).total), over = o.filter(trOver).length; return over ? ` <span class="count red" title="Schulungen mit überschrittener Frist">${over}</span>` : o.length ? ` <span class="count" title="offene Schulungen">${o.length}</span>` : ''; }
+  if (k === 'inc' && canEdit()) { const o = data.incidents.filter(incOpen), n = o.filter(x => x.status === 'neu').length; return n ? ` <span class="count red" title="neue Meldungen">${n}</span>` : o.length ? ` <span class="count" title="offene Meldungen">${o.length}</span>` : ''; }
+  if (k === 'forms') { const n = frmDueCount(); return n ? ` <span class="count red" title="Formulare, die jetzt ausgefüllt werden sollten">${n}</span>` : ''; }
+  return '';
+}
+function s2Tiles(tile){
+  const to = data.trainings.filter(t => !t.closedAt && trStats(t).done < trStats(t).total), tov = to.filter(trOver), io = data.incidents.filter(incOpen), inew = io.filter(x => x.status === 'neu'), fd = frmDueCount();
+  return `${tile('🎓', 'Schulungen', to.length, tov.length ? tov.length + ' mit überschrittener Frist' : to.length ? 'noch offen' : 'alles erledigt', tov.length ? 'bad' : to.length ? 'mid' : 'good', "setView('train')")}
+    ${tile('📝', 'Fehler & Beschwerden', io.length, inew.length ? inew.length + ' neu – bitte ansehen' : io.length ? 'in Bearbeitung' : 'nichts offen', inew.length ? 'bad' : io.length ? 'mid' : 'good', "incFilter='offen';setView('inc')")}
+    ${tile('📄', 'Formulare', fd, fd ? 'jetzt auszufüllen' : 'alles aktuell', fd ? 'mid' : 'good', "setView('forms')")}`;
+}
+
+/* ---------- Hilfe (Anleitung) ---------- */
+Object.assign(HELP, {
+  train: ['Schulungen und Unterweisungen', `<p style="margin-top:0">Hier stehen alle Schulungen der Apotheke (z. B. Hygiene, Brandschutz, Datenschutz, neue SOPs).</p>
+    <p><b>Als Mitarbeiter:</b></p><ol class="steps"><li>Reiter <b>🎓 Schulungen</b> öffnen.</li><li>Bei der Schulung auf <b>Ihren Namen</b> klicken (oder oben Ihren Namen wählen – dann sehen Sie nur Ihre offenen Schulungen).</li>
+    <li>Ohne Quiz: Kästchen „Ich habe teilgenommen und verstanden“ anhaken und <b>Bestätigen</b>. Mit Quiz: alle Fragen beantworten und <b>Auswerten</b>. Das Quiz darf beliebig oft wiederholt werden.</li></ol>
+    <p><b>Als Leitung / mit Rechten:</b></p><ol class="steps"><li><b>➕ Neue Schulung</b>: Titel, Termin, Frist, Teilnehmerkreis (alle, nach Position oder ausgewählte Personen), Inhalt, passende Kapitel.</li>
+    <li>Optional <b>🧠 Quiz</b> anlegen: Fragen mit 2–6 Antworten, die richtigen Antworten anhaken, Bestehensgrenze festlegen.</li>
+    <li>Fand die Schulung vor Ort statt: <b>👥 Teilnahme erfassen</b> – Anwesende anhaken.</li><li><b>🖨️ Teilnehmerliste</b> druckt eine Liste mit Unterschriftenfeldern, <b>Schulungsnachweis</b> je Mitarbeiter gibt es über den Namen.</li>
+    <li>Wenn alle fertig sind: <b>✅ Abschließen</b>. Bei Wiederholung (z. B. jährlich) erinnert das Programm rechtzeitig und legt mit <b>🔁 Wiederholung</b> die nächste Schulung an.</li></ol>
+    <p class="small muted">Neue Mitarbeiter, die später eingetragen werden, erscheinen automatisch bei den offenen Schulungen.</p>`],
+  inc: ['Fehler und Beschwerden melden', `<p style="margin-top:0">Hier werden Fehler, <b>Beinahe-Fehler</b> und Beschwerden festgehalten – damit sie sich <b>nicht wiederholen</b>. Es geht nicht um Schuld.</p>
+    <p><b>Melden (jeder):</b></p><ol class="steps"><li>Reiter <b>📝 Fehler &amp; Beschwerden</b> → <b>➕ Etwas melden</b>.</li><li>Art, Datum und Bereich wählen, kurz und sachlich beschreiben, was passiert ist und was sofort getan wurde.</li>
+    <li>Namen wählen – oder <b>anonym</b> lassen. Speichern.</li></ol><div class="hint small">🔒 Bitte <b>keine Patienten- oder Kundennamen</b> und keine Gesundheitsdaten eintragen.</div>
+    <p><b>Bearbeiten (Leitung / mit Rechten):</b></p><ol class="steps"><li><b>✏️ Bearbeiten</b>: Ursache, Verantwortlichen und – bei Arzneimittelrisiken – den Stand der <b>AMK-Meldung</b> eintragen.</li><li><b>🛠️ Maßnahme</b> legt direkt eine Maßnahme an (mit Frist und Verantwortlichem); sie erscheint auch unter 🛠️ Maßnahmen.</li>
+    <li><b>✅ Abschließen</b> (Leitung): Ergebnis eintragen. Bei „AMK-Meldung nötig“ geht das erst, wenn sie erfolgt ist.</li><li><b>📊 Auswertung</b> zeigt die Zahlen je Jahr; <b>📄 Auswertung als PDF</b> und <b>🖨️ Protokoll</b> sind die Nachweise für Behörde und Managementbewertung.</li></ol>`],
+  forms: ['Formulare ausfüllen und anlegen', `<p style="margin-top:0">Protokolle und Checklisten werden am PC ausgefüllt statt auf Papier. Jeder Eintrag bekommt <b>Datum, Name und Zeitstempel</b>.</p>
+    <p><b>Ausfüllen:</b></p><ol class="steps"><li>Reiter <b>📄 Formulare</b> → beim Formular auf <b>✏️ Ausfüllen</b>.</li><li>Datum prüfen, <b>Ihren Namen wählen</b>, Felder ausfüllen (<b>*</b> = Pflicht). Zahlen mit Komma, z. B. 4,5.</li>
+    <li>Liegt ein Wert <b>außerhalb des Sollbereichs</b> (z. B. Kühlschrank über 8 °C), wird er rot markiert; danach können Sie die Abweichung gleich melden.</li></ol>
+    <p><b>Einträge ansehen / korrigieren:</b> <b>📋 Einträge</b> zeigt die Tabelle (Monat wählbar). Ein Klick auf eine Zeile zeigt Einzelheiten; Berechtigte können <b>korrigieren</b> (wird protokolliert) und <b>gegenzeichnen</b>.</p>
+    <p><b>Drucken:</b> <b>📄 Tabelle als PDF</b> (ausgefüllt), <b>🖨️ Leeres Formular</b> oder <b>Leeres Tabellenblatt</b> (z. B. falls der PC mal nicht zur Verfügung steht).</p>
+    <p><b>Neue Vorlage (Leitung / Freigeber):</b> <b>📚 Mustervorlage übernehmen</b> (Temperatur, Reinigung, Wareneingang, Einarbeitung, Gerätewartung, Rückruf) oder <b>➕ Neue Vorlage</b>. Felder: Text, Zahl mit Sollbereich, Datum, Ja/Nein, Haken, Auswahl. Formulieren Sie Ja/Nein-Fragen so, dass <b>„Ja“ = in Ordnung</b> ist.</p>
+    <p class="small muted">Wer ein Formular einem Kapitel zuordnet, sieht im Kapitel einen Link zum Ausfüllen. Fehlt ein Eintrag (z. B. täglich), zeigt das Programm ein rotes Zeichen am Reiter.</p>`]
+});
+HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'train', 'inc', 'forms');
+
+/* ---------- Darstellung ---------- */
+(function(){
+  const st = document.createElement('style');
+  st.textContent = `.frmtab{min-width:100%}.frmtab th{font-size:13px;vertical-align:bottom;max-width:150px}.frmtab td{vertical-align:top}.frmtab td.frmx,td.frmx{color:var(--red);font-weight:700;background:#fdecea}.frmtab tr.frmbad td:first-child{border-left:3px solid var(--red)}.frmtab tr:hover td{background:#f4f8f3}
+  .card.tr.over,.card.frm.over,.card.inc.over{border-left:4px solid var(--red)}.card.tr .chip.old{border-style:dashed}`;
+  document.head.appendChild(st);
 })();
 
 /* ============================================================

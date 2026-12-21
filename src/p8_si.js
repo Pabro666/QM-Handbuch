@@ -188,7 +188,7 @@ function renderMass(){
     <div class="ftabs">${[['offen', 'Offen'], ['erledigt', 'Wirksamkeit prüfen'], ['wirksam', 'Abgeschlossen'], ['alle', 'Alle']].map(([k, t]) => `<button class="${msFilter === k ? 'on' : ''}" onclick="msFilter='${k}';render()">${t} <span class="n">${cnt(k)}</span></button>`).join('')}</div></div>
     ${list.length ? list.map(m => `<div class="card ms ${msOver(m) ? 'over' : ''}" id="ms_${esc(m.id)}"><div class="row"><div style="flex:1;min-width:240px"><b style="font-size:17px">${esc(m.title)}</b> ${msBadge(m)}
         <div class="meta" style="margin:4px 0 0"><span>Anlass: <b>${esc(MS_SRC[m.src] || 'Sonstiges')}</b></span>${m.who ? `<span>Verantwortlich: <b>${esc(m.who)}</b></span>` : ''}${m.due ? `<span>Frist: <b ${msOver(m) ? 'style="color:var(--red)"' : ''}>${fmtDate(m.due)}</b></span>` : ''}<span>angelegt ${fmtTs(m.created)}${m.createdBy ? ' von ' + esc(m.createdBy) : ''}</span></div>
-        ${m.why ? `<div class="small" style="margin-top:6px"><b>Anlass / Ursache:</b> ${esc(m.why)}</div>` : ''}${m.siQ ? `<div class="small muted">Frage der Selbstinspektion: ${esc(m.siQ)}</div>` : ''}
+        ${m.why ? `<div class="small" style="margin-top:6px"><b>Anlass / Ursache:</b> ${esc(m.why)}</div>` : ''}${m.siQ ? `<div class="small muted">Frage der Selbstinspektion: ${esc(m.siQ)}</div>` : ''}${typeof incRefHtml === 'function' ? incRefHtml(m) : ''}
         ${m.doneAt ? `<div class="small" style="margin-top:4px">✓ Erledigt ${fmtTs(m.doneAt)} (${esc(m.doneBy || '')})${m.doneNote ? ': ' + esc(m.doneNote) : ''}</div>` : ''}
         ${m.effAt ? `<div class="small">✔ Wirksamkeit geprüft ${fmtTs(m.effAt)} (${esc(m.effBy || '')})${m.effNote ? ': ' + esc(m.effNote) : ''}</div>` : ''}</div>
       <div class="row">${m.status === 'offen' ? `<button class="btn green small" onclick="msDone(${jsq(m.id)})">✓ Erledigt …</button>` : m.status === 'erledigt' ? `<button class="btn green small" onclick="msEff(${jsq(m.id)})">✔ Hat gewirkt …</button><button class="btn ghost small" onclick="msReopen(${jsq(m.id)})">↩ Wieder offen</button>` : ''}
@@ -199,7 +199,7 @@ function msShow(id){ const m = data.measures.find(x => x.id === id); if (!m) ret
 function msDlg(id, pre){
   if (!canEdit()) return;
   const m = id ? data.measures.find(x => x.id === id) : null; pre = pre || {};
-  const v = m || { title: '', src: pre.src || 'sonst', who: '', due: addMonths(today(), 1), why: pre.why || (pre.q ? 'Selbstinspektion: ' + pre.q : '') };
+  const v = m || { title: pre.title || '', src: pre.src || 'sonst', who: pre.who || '', due: addMonths(today(), 1), why: pre.why || (pre.q ? 'Selbstinspektion: ' + pre.q : '') };
   dialog(m ? '✏️ Maßnahme bearbeiten' : '🛠️ Neue Maßnahme', `<label>Was ist zu tun? *</label><input id="mT" maxlength="200" value="${esc(v.title)}" placeholder="z. B. Kühlschrank-Thermometer kalibrieren lassen">
     <div class="grid g2" style="margin-top:10px"><div><label>Anlass</label><select id="mS">${Object.entries(MS_SRC).map(([k, t]) => `<option value="${k}" ${v.src === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div><label>Frist</label><input id="mD" type="date" value="${esc(v.due || '')}"></div>
@@ -212,7 +212,7 @@ function msDlg(id, pre){
       closeDlg();
       mutate(d => {
         if (m) { const y = d.measures.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Maßnahme geändert: ' + t); }
-        else { d.measures.push({ id: uid('m'), ...val, status: 'offen', created: Date.now(), createdBy: whoAmI(), ...(pre.run ? { run: pre.run, item: pre.item, siQ: pre.q } : {}), ...(pre.audit ? { audit: pre.audit, ap: pre.ap, ad: pre.ad } : {}) }); logAdd(d, 'Maßnahme angelegt: ' + t); }
+        else { d.measures.push({ id: uid('m'), ...val, status: 'offen', created: Date.now(), createdBy: whoAmI(), ...(pre.run ? { run: pre.run, item: pre.item, siQ: pre.q } : {}), ...(pre.audit ? { audit: pre.audit, ap: pre.ap, ad: pre.ad } : {}), ...(pre.inc ? { inc: pre.inc } : {}) }); logAdd(d, 'Maßnahme angelegt: ' + t); if (pre.inc) { const iv = (d.incidents || []).find(z => z.id === pre.inc); if (iv && iv.status === 'neu') iv.status = 'bearb'; } }
       }).then(() => { if (lastSaveOk) flash('✓ Maßnahme gespeichert'); });
     }]], true);
   setTimeout(() => document.getElementById('mT')?.focus(), 50);
@@ -254,7 +254,7 @@ function tabBadge(k){
   if (k === 'mass') { const o = data.measures.filter(msOver).length, n = data.measures.filter(m => m.status === 'offen').length; return o ? ` <span class="count red" title="überfällige Maßnahmen">${o}</span>` : n ? ` <span class="count" title="offene Maßnahmen">${n}</span>` : ''; }
   if (k === 'si') { const s = siState(); return s === 'over' ? ' <span class="count red" title="Selbstinspektion fällig">!</span>' : s === 'run' ? ' <span class="count" title="Selbstinspektion läuft">…</span>' : ''; }
   if (k === 'reads' && typeof audState === 'function') { const s = audState(); return s === 'late' ? ' <span class="count red" title="Internes Audit: Frist überschritten">!</span>' : s === 'due' && canRelease() ? ' <span class="count" title="Internes Audit noch nicht begonnen">!</span>' : ''; }
-  return '';
+  return typeof s2Badge === 'function' ? s2Badge(k) : '';
 }
 function dashHtml(){
   if (!canEdit()) return '';
@@ -266,6 +266,7 @@ function dashHtml(){
     ${tile('🔍', 'Selbstinspektion', run ? siStats(run).pct + ' %' : st === 'never' ? '–' : fmtDate(nd), run ? 'läuft – weitermachen' : st === 'never' ? 'noch keine durchgeführt' : st === 'over' ? 'überfällig!' : 'nächste fällig', st === 'over' || st === 'never' ? 'bad' : st === 'soon' || st === 'run' ? 'mid' : 'good', "setView('si')")}
     ${tile('🛠️', 'Maßnahmen', mo.length, mov.length ? mov.length + ' überfällig' : me2.length ? me2.length + ' × Wirksamkeit prüfen' : 'offen', mov.length ? 'bad' : mo.length || me2.length ? 'mid' : 'good', "msFilter='offen';setView('mass')")}
     ${(() => { const as = audState(), ar = audOpen()[0], ap = audPeriodOf(today()); return tile('📋', 'Interne Audits', ar ? audStats(ar).pct + ' %' : as === 'ok' ? '✓' : '–', ar ? 'läuft – ' + (audOpen().length > 1 ? audOpen().length + ' Audits' : esc(audTitle(ar).slice(0, 40))) : as === 'ok' ? 'Audit ' + esc(audPeriodLabel(ap)) + ' erledigt' : 'Audit ' + esc(audPeriodLabel(ap)) + ' noch offen', as === 'late' ? 'bad' : as === 'ok' ? 'good' : 'mid', "setView('reads')"); })()}
+    ${typeof s2Tiles === 'function' ? s2Tiles(tile) : ''}
     ${tile('✅', 'Lesebestätigungen', rd, rd ? 'noch offen (alle Mitarbeiter)' : 'alles gelesen', rd ? 'mid' : 'good', "setView('reads');setTimeout(()=>document.getElementById('lesebest')?.scrollIntoView(),50)")}
     ${tile('⏰', 'Überprüfung', due.length, due.length ? 'Kapitel fällig' : 'nichts fällig', due.some(x => reviewState(x) === 'over') ? 'bad' : due.length ? 'mid' : 'good', "tocFilter='review';lsSet('tocFilter','review');render()")}
     ${tile('✏️', 'Entwürfe', drafts.length, drafts.length ? 'warten auf Freigabe' : 'keine', drafts.length ? 'mid' : 'good', "tocFilter='draft';lsSet('tocFilter','draft');render()")}
@@ -498,6 +499,9 @@ const HELP = {
   start: ['Überblick: Was kann das QM-Handbuch?', `<p style="margin-top:0">Das Programm ist das <b>Qualitätsmanagement-Handbuch</b> der Apotheke – am Bildschirm statt im Ordner. Oben sind die Reiter:</p><ul>
     <li><b>📘 Handbuch</b> – alle Kapitel und SOPs (Arbeitsanweisungen) mit Ablaufdiagrammen. Links das Inhaltsverzeichnis, rechts der Text.</li>
     <li><b>📋 Interne Audits</b> – oben die <b>internen Audits</b> (Mitarbeiter auditieren sich gegenseitig und haken Kapitel ab), darunter die <b>Lesebestätigungen</b> (jede/r bestätigt, dass er/sie die gültige Fassung gelesen hat).</li>
+    <li><b>🎓 Schulungen</b> – Schulungen und Unterweisungen: Teilnahme am PC bestätigen oder ein kurzes Quiz machen; Nachweise als PDF.</li>
+    <li><b>📝 Fehler &amp; Beschwerden</b> – Fehler, Beinahe-Fehler und Beschwerden melden (auch anonym); die Leitung sucht die Ursache und legt Maßnahmen fest.</li>
+    <li><b>📄 Formulare</b> – Protokolle und Checklisten am PC ausfüllen (z. B. Temperaturkontrolle, Reinigung, Wareneingang).</li>
     <li><b>🔍 Selbstinspektion</b> – die jährliche Selbstüberprüfung nach § 2a ApBetrO mit fertigen Fragen und PDF-Protokoll (nur Leitung / Berechtigte).</li>
     <li><b>🛠️ Maßnahmen</b> – was verbessert werden muss, mit Verantwortlichem, Frist und Wirksamkeitsprüfung (nur Leitung / Berechtigte).</li>
     <li><b>🔗 Links</b> – wichtige Internetseiten (ABDA, AMK, Behörden …).</li>

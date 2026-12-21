@@ -11,3 +11,5 @@ Archiv, Links, Download als Word/PDF (einzeln, ganzes Handbuch, Paket für den A
 
 Neu in 1.1: Hauptkapitel A–E mit Nummern wie „A 1“, Rechte für einzelne Mitarbeiter (mit persönlicher PIN), Archivordner für alte Versionen
 (5 Jahre Aufbewahrung, manuell löschbar, abschaltbar), Installation als App über die Einstellungen, Nummerierung wie in Word.
+
+Neu in 2.7 (Stufe 2): **🎓 Schulungen** (Teilnahme per Klick oder Quiz, Präsenzliste, Wiederholung, Nachweise als PDF), **📝 Fehler & Beschwerden** (auch anonym meldbar, Ursache, Maßnahmen, AMK-Hinweis, Jahresauswertung) und **📄 Formulare** (ausfüllbare Protokolle mit Sollbereich, Gegenzeichnung, Mustervorlagen, PDF).

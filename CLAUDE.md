@@ -107,6 +107,22 @@
   über „📥 Einlesen“ (`bakImportDlg`) setzt nur Links. QM-Paket trägt `bak` mit; nur Links geändert → Aktion `meta`.
   Die Zuordnung der Kapitel des Nutzers zu BAK-Links ist dessen Inhalt → **nie ins Repository** (nur im privaten Arbeitsordner).
 
+## Seit 2.7 (Stufe 2)
+Neue Quelltext-Teile `src/p10_train.js`, `p11_incident.js`, `p12_forms.js` (in `build.py` nach p9). Drei neue Reiter für **alle** Rollen (`train`, `inc`, `forms`);
+Schreibrechte im Kleinen wie bei den Lesebestätigungen: Mitarbeiter handeln per Namensklick ohne PIN, Verwalten nur mit `canEdit()` / `canRelease()` / `lead()`.
+- **🎓 Schulungen** (`trainings[]`): Art, Termin, Frist, Referent, Inhalt, verknüpfte Kapitel `docIds`, Teilnehmerkreis (`pos[]` | `sel[]` | alle; Mitarbeiter ohne Position zählen zu „sonst“),
+  Wiederholung `recur` (Monate; `trRepeatDue`, `trRepeatDlg` legt Kopie mit `prev` an), optional Quiz `quiz:{pass,qs:[{q,opts:[{t,ok}],expl}]}` (Einfach-/Mehrfachwahl, `trCleanQuiz`, Auswertung `trTakeGo`,
+  beliebig wiederholbar, nicht bestanden = `att.passed:false` + `tries`). Teilnahme `att[personId]` (Art `klick`|`quiz`|`praesenz`). Abschluss `closedAt`. PDFs: Teilnehmerliste (mit Unterschriftsfeldern, **ohne** Quizlösungen),
+  Einzelnachweis je Person, Übersicht; `trainSection()` für das Amtsapotheker-Paket. Neue Mitarbeiter erscheinen automatisch bei offenen Schulungen.
+- **📝 Fehler & Beschwerden** (`incidents[]`, Nummer `V-JJJJ-NNN` je Jahr): Art (Fehler, Beinahe-Fehler, Beschwerde, AMK/Qualitätsmangel, Sonstiges), Schweregrad, Bereich, Sofortmaßnahme; Meldung durch jeden (auch anonym, `by:''`);
+  Ursache/Verantwortlich/AMK/Kapitel nur `canEdit()`; Abschluss/Wiederöffnen `canRelease()` (bei `amk:'noetig'` gesperrt), Löschen `lead()`. Mitarbeiter sehen den Melder nicht. Verknüpfung zu Maßnahmen über `measures[].inc`
+  (`incMeasure` → `msDlg('', {inc,…})`, `incRefHtml`). Auswertung je Jahr (`incStats`), PDF (`incPdf`, `incYearPdf`), `incSection()` für das Paket (ohne Namen der Meldenden).
+- **📄 Formulare**: Vorlagen `formTpl[]` (Feldtypen text, area, num mit Sollbereich `min`/`max`/`unit`, date, yn, check, sel, head; Häufigkeit `freq` ''|tag|woche|monat → Hinweis „noch nicht ausgefüllt“ und roter Zähler; `counter` = Gegenzeichnung;
+  `docId` verknüpft ein Kapitel → Box `docLinksHtml` im Kapitel) und Einträge `formRec[]` mit **Kopie der Felder** (alte Einträge behalten ihr Aussehen). Ja/Nein: „Nein“ = Abweichung. Abweichung → Dialog → Meldung (`incDlg('', {form})`).
+  Ausfüllen: alle; korrigieren/gegenzeichnen `canEdit()` (Korrektur wird protokolliert, setzt Gegenzeichnung zurück); Vorlagen `canRelease()`; Vorlage löschen nur `lead()` und nur ohne Einträge. Sechs allgemeine Mustervorlagen `FRM_MUSTER`
+  (erfunden/allgemein, kein Inhalt des Nutzers). PDF: Eintrag, Tabelle (quer), leeres Formular, leeres Tabellenblatt.
+- Startseite: drei neue Kacheln (`s2Tiles`), Reiter-Zähler (`s2Badge`), Hilfe-Themen `train`, `inc`, `forms`. Das Amtsapotheker-Paket enthält `3 Nachweise/Schulungen und Unterweisungen.docx` und `…/Fehler und Beschwerden.docx`.
+
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
   docs:[…], reads:{docId:{personId:{v,at,pc}}}, links:[{id,title,url,group,note}], log:[{at,who,pc,what}], savedAt, savedBy }`
@@ -124,6 +140,10 @@ Seit 2.2 zusätzlich: `people[].pos`, `settings.auditPerYear`, `settings.auditRo
 `measures[].audit/ap/ad`, `auditQ:[{id,no,q,hint,off,offAt,offBy}]` (off seit 2.5), `docs[].bak:[{t,u}]` (seit 2.6),
 `audits:[{id,kind:'plan'|'extra'|'nach'|'neu',year,half,start,due,reason,chapters:[{id,no,title,roles:[]}],people:[{id,added,late}],
 ticks:{personId:{docId:{at,date,by,res:'ok'|'abw',note,pc}}},createdAt,createdBy,closedAt,closedBy,summary,complete}]`.
+Seit 2.7 zusätzlich (alle optional, alte Dateien bleiben lesbar – `normData` ergänzt/bereinigt):
+`trainings:[{id,title,kind:'schulung'|'unterweisung'|'einarbeitung'|'sonst',date,due,trainer,descr,docIds[],pos[],sel[],recur,quiz|null,att:{pid:{at,date,by,mode,passed,score,total,pct,tries,note,pc}},closedAt,closedBy,prev,createdAt,createdBy}]`,
+`incidents:[{id,no,kind,date,area,desc,immediate,sev,by,cause,resp,reply,amk,amkNote,docId,form,status:'neu'|'bearb'|'zu',closedAt,closedBy,closeNote,createdAt,createdBy,pc}]`, `measures[].inc`,
+`formTpl:[{id,no,title,descr,docId,freq,counter,fields:[{id,t,label,req,unit,min,max,opts}],off,createdAt,createdBy}]`, `formRec:[{id,tpl,tplNo,tplTitle,fields,vals,date,by,note,counter:{at,by}|null,edits[],createdAt,pc}]`.
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
 
 Lesestatus: bestätigt, wenn `reads[doc][person].v >= readV`; älter = orange („neu lesen“).
@@ -133,14 +153,17 @@ Lesestatus: bestätigt, wenn `reads[doc][person].v >= readV`; älter = orange (�
 python3 tests/make_fixtures.py          # erzeugt Test-Word-Dateien in tests/out (nicht im Repo)
 python3 tests/testserver.py &           # vor jedem Lauf frisch starten (Port 8765)
 cd tests && CHROME=/opt/pw-browsers/chromium python3 test_qm.py   # muss „ERGEBNIS: alles OK“ melden
+# Testserver zwischen den Läufen neu starten, dann:  CHROME=/opt/pw-browsers/chromium python3 test_stufe2.py   # ebenfalls „alles OK"
+# (einmalig: pip install playwright python-docx – Chromium liegt schon unter /opt/pw-browsers)
 ```
 Geprüft u. a.: Word-Import (Überschriften, Listen, verbundene Zellen, Links, Bilder, Sonderzeichen), Entwurf/Freigabe/Versionen, Lesebestätigung,
 SOP-Aufklappfelder, Archiv, Rechte/Anmeldung, Hauptkapitel, Archiv alter Versionen (5 Jahre, löschen, ausschalten), Nummerierung, App-Installation, Mustergliederung, Suche, Word-Export (mit python-docx geprüft, Rundreise), PDF-Druckansicht, Amtsapotheker-Paket, Links, PIN, zwei PCs;
 seit 2.6: BAK-Leitlinien (Anzeige, Editor, nur https, Word/PDF, Datei, Paket); seit 2.5: Auditfragen archivieren/wiederherstellen (nicht im Audit, Druck, Filter, Datei); seit 2.4: Speichern-Knopf; seit 2.3: Paket-Rundreise (herunterladen, unverändert/geändert/neu, SOP über Kapitelnummer);
 seit 2.2: Positionen, Mitarbeiterliste (Editor, Druck, Word, Sicherheit), Auditfragen (hochladen, ändern, löschen, sichern), Audits (starten, abhaken, Abweichung → Maßnahme, neue Mitarbeiter, Drucke, Abschluss, 2× jährlich, außerplanmäßig);
+seit 2.7: eigene Datei `tests/test_stufe2.py` (Schulungen mit Quiz/Präsenz/Wiederholung, Fehler & Beschwerden mit Maßnahme/AMK/Abschluss, Formulare mit Sollbereich/Gegenzeichnung/Korrektur/PDF, alte und beschädigte Daten, Amtsapotheker-Paket, Sicherung);
 seit 2.0: Ablaufdiagramme (anlegen, bearbeiten, speichern, Suche, Word/PDF, Sicherheit), Selbstinspektion, Maßnahmen, QM-Paket, Sammel-Freigabe, Anleitung/?-Hilfe.
 Der Testserver hält die Dateien nur im Speicher: vor jedem Lauf neu starten.
 
 ## Ausbaustufen (geplant)
-- Stufe 2 (Rest): Schulungen (mit Lesebestätigung/Quiz), eigenes Fehler-/Beschwerdeprotokoll (heute über „Maßnahmen“ mit Anlass), ausfüllbare Formulare.
+- Stufe 2: **erledigt in 2.7** (Schulungen mit Quiz, Fehler-/Beschwerdeprotokoll, ausfüllbare Formulare). Denkbar als Feinschliff: Formular-Bilder/Unterschrift, Schulungen aus Kapitel-Änderungen automatisch vorschlagen.
 - Stufe 3: Erinnerungen mit den vollständigen Benachrichtigungs-Einstellungen wie im Kalender (je Bereich/Arbeitsplatz), Fristen-Übersicht, Managementbewertung.

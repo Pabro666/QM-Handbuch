@@ -412,7 +412,7 @@ async def main():
         await L.evaluate("ssSet('leitOk',''); enterApp()"); await L.wait_for_timeout(200)
         check(await L.locator("#pinIn").count() == 1, "Leitung mit PIN: Abfrage beim Öffnen")
         await L.fill("#pinIn", "0000"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check('falsch' in await L.inner_text("#app"), "Falsche PIN abgelehnt")
-        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab").count() == 8, "Richtige PIN öffnet")
+        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab").count() == 11, "Richtige PIN öffnet (11 Reiter seit 2.7)")
 
         # ---------- 2.0: Ablaufdiagramme
         await sync(L); await L.evaluate(f"setView('hb'); openDoc({json.dumps(k1['id'])})"); await L.wait_for_timeout(200)
@@ -459,7 +459,7 @@ async def main():
         nd = await L.evaluate("orderedDocs(visible).filter(x => x.draft || !x.v).length")
         check(await L.locator(".toc .it").count() == nd, f"Inhaltsverzeichnis-Filter 'Entwürfe' ({nd})")
         await L.select_option("#tocF", "alle"); await L.evaluate("cur=''; render()"); await L.wait_for_timeout(150)
-        check(await L.locator(".tiles .tile").count() == 6, "Startseite: Übersicht mit 6 Kacheln")
+        check(await L.locator(".tiles .tile").count() == 9, "Startseite: Übersicht mit 9 Kacheln (seit 2.7)")
         check(await T.locator(".tab[data-view=si]").count() == 0 and await T.locator(".tab[data-view=mass]").count() == 0 and await T.locator(".tab[data-view=hilfe]").count() == 1, "Mitarbeiter: keine Selbstinspektion/Maßnahmen, aber Anleitung")
 
         # ---------- 2.0: Selbstinspektion
@@ -637,7 +637,7 @@ async def main():
         await T.evaluate(f"audTickDlg({json.dumps(rid)}, {json.dumps(ids['Anna'])}, [{json.dumps(k1['id'])}])"); await T.wait_for_timeout(150)
         await T.fill("#atBy", "Bert Beispiel"); await T.click("#dlgF >> text=✓ Abhaken"); await T.wait_for_timeout(600)
         r = await raw(T); tk = r['audits'][0]['ticks'].get(ids['Anna'], {}).get(k1['id'])
-        check(tk and tk['by'] == 'Bert Beispiel' and tk['res'] == 'ok' and tk['date'] == '2026-12-18', f"Kapitel abgehakt mit Auditor und Datum {tk}")
+        check(tk and tk['by'] == 'Bert Beispiel' and tk['res'] == 'ok' and tk['date'] == __import__('datetime').date.today().isoformat(), f"Kapitel abgehakt mit Auditor und Datum {tk}")
         await T.evaluate("render()"); await T.wait_for_timeout(150)
         n_open = await T.locator(f"#audl_{rid} .audC").count()
         await T.check(f"#audl_{rid} input[data-nokeep][type=checkbox]:not(.audC)"); await T.click("text=✓ Ausgewählte Kapitel abhaken"); await T.wait_for_timeout(150)
