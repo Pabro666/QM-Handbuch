@@ -7,7 +7,7 @@
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '2.7';
+const APP_VERSION = '2.8';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -22,7 +22,7 @@ let dirHandle = null, demo = false, data = emptyData(), lastMod = 0;
 let role = lsGet('rolle'), connected = false, queue = Promise.resolve(), lastSaveOk = true;
 let view = 'hb', cur = '', showDraft = false, editing = null, search = '', readPerson = '', readFilter = 'offen', tocOpen = new Set(JSON.parse(lsGet('tocOpen') || '[]'));
 
-function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [], trainings: [], incidents: [], formTpl: [], formRec: [] }; }
+function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [], trainings: [], incidents: [], formTpl: [], formRec: [], mgmt: [] }; }
 function lsGet(k){ try { return localStorage.getItem('qm_' + k); } catch(e){ return null; } }
 function lsSet(k, v){ try { v == null ? localStorage.removeItem('qm_' + k) : localStorage.setItem('qm_' + k, v); } catch(e){} }
 function ssGet(k){ try { return sessionStorage.getItem('qm_' + k); } catch(e){ return null; } }
@@ -67,6 +67,9 @@ function normData(d){
   if (!Array.isArray(d.settings.groups)) d.settings.groups = [];
   /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Formulare */
   for (const k of ['trainings', 'incidents', 'formTpl', 'formRec']) if (!Array.isArray(d[k])) d[k] = [];
+  if (!Array.isArray(d.mgmt)) d.mgmt = [];   /* seit 2.8: Managementbewertung */
+  d.mgmt = d.mgmt.filter(m => m && typeof m === 'object' && m.id && m.snap && typeof m.snap === 'object');
+  d.mgmt.forEach(m => { m.status = m.status === 'zu' ? 'zu' : 'entwurf'; if (!Array.isArray(m.goals)) m.goals = []; if (!Array.isArray(m.prevGoals)) m.prevGoals = []; for (const k of ['hb', 'reads', 'ms', 'inc', 'tr', 'fr']) if (!m.snap[k] || typeof m.snap[k] !== 'object') m.snap[k] = {}; if (!Array.isArray(m.snap.aud)) m.snap.aud = []; if (!Array.isArray(m.snap.si)) m.snap.si = []; });
   d.trainings = d.trainings.filter(t => t && typeof t === 'object' && t.id && typeof t.title === 'string');
   d.trainings.forEach(t => { t.att = t.att && typeof t.att === 'object' && !Array.isArray(t.att) ? t.att : {}; for (const k of ['docIds', 'pos', 'sel']) if (!Array.isArray(t[k])) t[k] = []; t.recur = +t.recur || 0; t.quiz = trCleanQuiz(t.quiz); });
   d.incidents = d.incidents.filter(x => x && typeof x === 'object' && x.id && typeof x.desc === 'string');
@@ -264,6 +267,7 @@ function enterApp(){
   render();
   updateUserBtn(); updateInstBtn();
   if (lead()) setTimeout(varchCleanup, 3000);
+  setTimeout(() => { if (typeof rmCheck === 'function') rmCheck(true); }, 3500);
   if (!lsGet('welcome1')) { lsSet('welcome1', '1'); setTimeout(welcome, 300); }
 }
 function welcome(){

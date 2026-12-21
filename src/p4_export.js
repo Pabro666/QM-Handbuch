@@ -163,6 +163,7 @@ async function exportPackage(withOld){
   const au = data.audits.length && typeof auditsSection === 'function' ? await buildDocx([auditsSection()], { title: 'Interne Audits' }) : null;
   const tr = data.trainings.length && typeof trainSection === 'function' ? await buildDocx([trainSection()], { title: 'Schulungen und Unterweisungen' }) : null;
   const inc = data.incidents.length && typeof incSection === 'function' ? await buildDocx([incSection()], { title: 'Fehler, Beinahe-Fehler und Beschwerden' }) : null;
+  const mg = data.mgmt.some(m => m.status === 'zu') && typeof mgmtSection === 'function' ? await buildDocx([mgmtSection()], { title: 'Managementbewertung' }) : null;
   const ent = [
     { name: '1 ' + fileSafe(hbTitle()) + ' komplett.docx', data: new Uint8Array(await all.arrayBuffer()) },
     ...(await chaptersZipEntries('2 Kapitel einzeln/')),
@@ -170,6 +171,7 @@ async function exportPackage(withOld){
     { name: '3 Nachweise/Änderungsübersicht.docx', data: new Uint8Array(await ch.arrayBuffer()) },
     ...(au ? [{ name: '3 Nachweise/Interne Audits.docx', data: new Uint8Array(await au.arrayBuffer()) }] : []),
     ...(tr ? [{ name: '3 Nachweise/Schulungen und Unterweisungen.docx', data: new Uint8Array(await tr.arrayBuffer()) }] : []),
+    ...(mg ? [{ name: '3 Nachweise/Managementbewertung.docx', data: new Uint8Array(await mg.arrayBuffer()) }] : []),
     ...(inc ? [{ name: '3 Nachweise/Fehler und Beschwerden.docx', data: new Uint8Array(await inc.arrayBuffer()) }] : []),
     { name: 'Hinweis.txt', data: 'QM-Handbuch der ' + apoName() + '\r\nErstellt am ' + fmtTsT(Date.now()) + '\r\n\r\n1  Das ganze Handbuch in einer Word-Datei (mit Deckblatt und Inhaltsverzeichnis)\r\n2  Jedes Kapitel und jede SOP einzeln\r\n3  Nachweise: Lesebestätigungen der Mitarbeiter und Änderungsübersicht (Versionen, Freigaben, Archiv), ggf. interne Audits, Schulungen sowie Fehler und Beschwerden (ohne Namen der Meldenden)\r\n' + (withOld ? '4  Frühere, abgelöste Versionen (Kopien aus dem Archivordner)\r\n' : '') }
   ];

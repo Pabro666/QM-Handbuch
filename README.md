@@ -13,3 +13,8 @@ Neu in 1.1: Hauptkapitel A–E mit Nummern wie „A 1“, Rechte für einzelne M
 (5 Jahre Aufbewahrung, manuell löschbar, abschaltbar), Installation als App über die Einstellungen, Nummerierung wie in Word.
 
 Neu in 2.7 (Stufe 2): **🎓 Schulungen** (Teilnahme per Klick oder Quiz, Präsenzliste, Wiederholung, Nachweise als PDF), **📝 Fehler & Beschwerden** (auch anonym meldbar, Ursache, Maßnahmen, AMK-Hinweis, Jahresauswertung) und **📄 Formulare** (ausfüllbare Protokolle mit Sollbereich, Gegenzeichnung, Mustervorlagen, PDF).
+
+## Neu in 2.8
+- ⏰ Fristen-Übersicht (alles Fällige an einer Stelle, je Person, PDF)
+- 🔔 Erinnerungen je Arbeitsplatz (Hinweisleiste, optional Systembenachrichtigung)
+- 🧭 Managementbewertung mit automatischen Zahlen, Zielen, Entscheidungen und PDF-Bericht

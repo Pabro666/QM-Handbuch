@@ -123,6 +123,13 @@ Schreibrechte im Kleinen wie bei den Lesebestätigungen: Mitarbeiter handeln per
   (erfunden/allgemein, kein Inhalt des Nutzers). PDF: Eintrag, Tabelle (quer), leeres Formular, leeres Tabellenblatt.
 - Startseite: drei neue Kacheln (`s2Tiles`), Reiter-Zähler (`s2Badge`), Hilfe-Themen `train`, `inc`, `forms`. Das Amtsapotheker-Paket enthält `3 Nachweise/Schulungen und Unterweisungen.docx` und `…/Fehler und Beschwerden.docx`.
 
+## Seit 2.8 (Stufe 3)
+Neue Teile `src/p13_deadlines.js`, `p14_mgmt.js` (in `build.py` nach p12). Neue Reiter `dl` (⏰ Fristen, alle Rollen) und `mgmt` (🧭 Managementbewertung, nur `canRelease()`); jetzt 13 Reiter, 11 Startseiten-Kacheln.
+- **Fristen-Übersicht** (`dlItems(person)`, `renderDl`): sammelt Überprüfungen, Maßnahmen, SI, Audits, Meldungen, Schulungen, Formulare, Lesebestätigungen, Managementbewertung; Gruppen überfällig / 7 Tage / 30 Tage / später / offen; Filter je Bereich, Ansicht je Person, PDF (`dlPdf`), „Öffnen“ springt zur Aufgabe.
+- **Erinnerungen** je Arbeitsplatz (localStorage `qm_remind` `{on,sys,lead,person,areas,last,sig}`): Hinweisleiste oben (`rmBanner`, nicht blockierend), optional Systembenachrichtigung (`rmNotify`, SW `notificationclick`), einmal pro Tag und Inhalt (`rmCheck`), Vorlauf `lead` Tage, Bereiche wählbar, Leitung/Team mit eigenen Standardwerten. Einstellungskarte `remindCardHtml` unter ⚙️ Einstellungen.
+- **Managementbewertung** (`mgmt[]`): Zahlen-Schnappschuss `mgmtSnap()`, Vorjahresziele mit Ergebnis, Bewertung, neue Ziele, Entscheidungen, Maßnahmen (`measures[].mgmt`), Abschluss/Wiederöffnen, Rhythmus `settings.mgmtMonths` (6/12/24), PDF-Bericht, `mgmtSection()` → `3 Nachweise/Managementbewertung.docx` im Amtsapotheker-Paket.
+- Tests: `tests/test_stufe3.py` (muss „alles OK“ melden; Testserver vorher neu starten). `open_pc` in test_qm schaltet Erinnerungen ab.
+
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
   docs:[…], reads:{docId:{personId:{v,at,pc}}}, links:[{id,title,url,group,note}], log:[{at,who,pc,what}], savedAt, savedBy }`
@@ -144,6 +151,7 @@ Seit 2.7 zusätzlich (alle optional, alte Dateien bleiben lesbar – `normData` 
 `trainings:[{id,title,kind:'schulung'|'unterweisung'|'einarbeitung'|'sonst',date,due,trainer,descr,docIds[],pos[],sel[],recur,quiz|null,att:{pid:{at,date,by,mode,passed,score,total,pct,tries,note,pc}},closedAt,closedBy,prev,createdAt,createdBy}]`,
 `incidents:[{id,no,kind,date,area,desc,immediate,sev,by,cause,resp,reply,amk,amkNote,docId,form,status:'neu'|'bearb'|'zu',closedAt,closedBy,closeNote,createdAt,createdBy,pc}]`, `measures[].inc`,
 `formTpl:[{id,no,title,descr,docId,freq,counter,fields:[{id,t,label,req,unit,min,max,opts}],off,createdAt,createdBy}]`, `formRec:[{id,tpl,tplNo,tplTitle,fields,vals,date,by,note,counter:{at,by}|null,edits[],createdAt,pc}]`.
+Seit 2.8: `mgmt:[{id,date,people,status:'entwurf'|'zu',snap,prevGoals[],goals[],wirk,aend,res,entsch,closedAt,closedBy,…}]`, `settings.mgmtMonths`, `measures[].mgmt`.
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
 
 Lesestatus: bestätigt, wenn `reads[doc][person].v >= readV`; älter = orange („neu lesen“).
@@ -166,4 +174,4 @@ Der Testserver hält die Dateien nur im Speicher: vor jedem Lauf neu starten.
 
 ## Ausbaustufen (geplant)
 - Stufe 2: **erledigt in 2.7** (Schulungen mit Quiz, Fehler-/Beschwerdeprotokoll, ausfüllbare Formulare). Denkbar als Feinschliff: Formular-Bilder/Unterschrift, Schulungen aus Kapitel-Änderungen automatisch vorschlagen.
-- Stufe 3: Erinnerungen mit den vollständigen Benachrichtigungs-Einstellungen wie im Kalender (je Bereich/Arbeitsplatz), Fristen-Übersicht, Managementbewertung.
+- Stufe 3: **erledigt in 2.8** (Erinnerungen je Bereich/Arbeitsplatz, Fristen-Übersicht, Managementbewertung).

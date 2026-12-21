@@ -338,7 +338,7 @@ function s2Badge(k){
   if (k === 'train') { const o = data.trainings.filter(t => !t.closedAt && trStats(t).done < trStats(t).total), over = o.filter(trOver).length; return over ? ` <span class="count red" title="Schulungen mit überschrittener Frist">${over}</span>` : o.length ? ` <span class="count" title="offene Schulungen">${o.length}</span>` : ''; }
   if (k === 'inc' && canEdit()) { const o = data.incidents.filter(incOpen), n = o.filter(x => x.status === 'neu').length; return n ? ` <span class="count red" title="neue Meldungen">${n}</span>` : o.length ? ` <span class="count" title="offene Meldungen">${o.length}</span>` : ''; }
   if (k === 'forms') { const n = frmDueCount(); return n ? ` <span class="count red" title="Formulare, die jetzt ausgefüllt werden sollten">${n}</span>` : ''; }
-  return '';
+  return typeof s3Badge === 'function' ? s3Badge(k) : '';
 }
 function s2Tiles(tile){
   const to = data.trainings.filter(t => !t.closedAt && trStats(t).done < trStats(t).total), tov = to.filter(trOver), io = data.incidents.filter(incOpen), inew = io.filter(x => x.status === 'neu'), fd = frmDueCount();

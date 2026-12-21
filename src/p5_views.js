@@ -1,7 +1,7 @@
 /* ============================================================
    ANZEIGE
    ============================================================ */
-const VIEWS = [['hb', '📘 Handbuch'], ['reads', '📋 Interne Audits'], ['train', '🎓 Schulungen'], ['inc', '📝 Fehler & Beschwerden'], ['forms', '📄 Formulare'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Anleitung'], ['settings', '⚙️ Einstellungen']];
+const VIEWS = [['hb', '📘 Handbuch'], ['reads', '📋 Interne Audits'], ['dl', '⏰ Fristen'], ['train', '🎓 Schulungen'], ['inc', '📝 Fehler & Beschwerden'], ['forms', '📄 Formulare'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['mgmt', '🧭 Managementbewertung', 'rel'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Anleitung'], ['settings', '⚙️ Einstellungen']];
 function updateTabs(){
   updateUserBtn();
   const n = openReadCount();
@@ -21,7 +21,7 @@ function render(){
   const act = document.activeElement && app().contains(document.activeElement) ? document.activeElement.id : '';
   const opened = [...app().querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id);
   const sy = window.scrollY, tocEl = document.querySelector('.toc'), tocY = tocEl ? tocEl.scrollTop : 0;
-  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else if (view === 'train') renderTrain(); else if (view === 'inc') renderInc(); else if (view === 'forms') renderForms(); else { view = 'hb'; renderHb(); }
+  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else if (view === 'train') renderTrain(); else if (view === 'inc') renderInc(); else if (view === 'forms') renderForms(); else if (view === 'dl') renderDl(); else if (view === 'mgmt' && canRelease()) renderMgmt(); else { view = 'hb'; renderHb(); }
   if (typeof renderFlows === 'function') renderFlows(app());
   if (typeof renderStaff === 'function') renderStaff(app());
   Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && app().contains(el)) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } });
@@ -549,6 +549,7 @@ function renderSettings(){
     <p>Ordner: <b>${demo ? 'Probemodus' : esc(dirHandle && dirHandle.name || '')}</b> ${demo ? '' : '<button class="btn ghost small" onclick="pickFolder()">Anderen Ordner wählen</button>'}</p>
     <p>Programmversion: <b>${APP_VERSION}</b> · Updates kommen automatisch. <button class="btn ghost small" onclick="checkUpdate(true)">Nach Update suchen</button></p>
     </div>
+  ${typeof remindCardHtml === 'function' ? remindCardHtml() : ''}
   ${installCard()}
   ${!L ? loginCard() : ''}`;
 }

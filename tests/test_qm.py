@@ -35,7 +35,7 @@ async def open_pc(b, origin, roleText, errs):
     await pg.evaluate("(async()=>{ dirHandle = window.__fake; await afterConnect(); })()"); await pg.wait_for_timeout(500)
     await pg.click(f".choice button:has-text('{roleText}')"); await pg.wait_for_timeout(500)
     await pg.click("#dlgF >> text=Los geht’s")
-    await pg.evaluate("lsSet('pdfHint', '1')")
+    await pg.evaluate("lsSet('pdfHint', '1'); lsSet('remind', JSON.stringify({on: 0}))")
     return pg
 
 async def sync(*pgs):
@@ -412,7 +412,7 @@ async def main():
         await L.evaluate("ssSet('leitOk',''); enterApp()"); await L.wait_for_timeout(200)
         check(await L.locator("#pinIn").count() == 1, "Leitung mit PIN: Abfrage beim Öffnen")
         await L.fill("#pinIn", "0000"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check('falsch' in await L.inner_text("#app"), "Falsche PIN abgelehnt")
-        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab").count() == 11, "Richtige PIN öffnet (11 Reiter seit 2.7)")
+        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab").count() == 13, "Richtige PIN öffnet (13 Reiter seit 2.8)")
 
         # ---------- 2.0: Ablaufdiagramme
         await sync(L); await L.evaluate(f"setView('hb'); openDoc({json.dumps(k1['id'])})"); await L.wait_for_timeout(200)
@@ -459,7 +459,7 @@ async def main():
         nd = await L.evaluate("orderedDocs(visible).filter(x => x.draft || !x.v).length")
         check(await L.locator(".toc .it").count() == nd, f"Inhaltsverzeichnis-Filter 'Entwürfe' ({nd})")
         await L.select_option("#tocF", "alle"); await L.evaluate("cur=''; render()"); await L.wait_for_timeout(150)
-        check(await L.locator(".tiles .tile").count() == 9, "Startseite: Übersicht mit 9 Kacheln (seit 2.7)")
+        check(await L.locator(".tiles .tile").count() == 11, "Startseite: Übersicht mit 11 Kacheln (seit 2.8)")
         check(await T.locator(".tab[data-view=si]").count() == 0 and await T.locator(".tab[data-view=mass]").count() == 0 and await T.locator(".tab[data-view=hilfe]").count() == 1, "Mitarbeiter: keine Selbstinspektion/Maßnahmen, aber Anleitung")
 
         # ---------- 2.0: Selbstinspektion

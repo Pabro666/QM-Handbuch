@@ -212,7 +212,7 @@ function msDlg(id, pre){
       closeDlg();
       mutate(d => {
         if (m) { const y = d.measures.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Maßnahme geändert: ' + t); }
-        else { d.measures.push({ id: uid('m'), ...val, status: 'offen', created: Date.now(), createdBy: whoAmI(), ...(pre.run ? { run: pre.run, item: pre.item, siQ: pre.q } : {}), ...(pre.audit ? { audit: pre.audit, ap: pre.ap, ad: pre.ad } : {}), ...(pre.inc ? { inc: pre.inc } : {}) }); logAdd(d, 'Maßnahme angelegt: ' + t); if (pre.inc) { const iv = (d.incidents || []).find(z => z.id === pre.inc); if (iv && iv.status === 'neu') iv.status = 'bearb'; } }
+        else { d.measures.push({ id: uid('m'), ...val, status: 'offen', created: Date.now(), createdBy: whoAmI(), ...(pre.run ? { run: pre.run, item: pre.item, siQ: pre.q } : {}), ...(pre.audit ? { audit: pre.audit, ap: pre.ap, ad: pre.ad } : {}), ...(pre.inc ? { inc: pre.inc } : {}), ...(pre.mgmt ? { mgmt: pre.mgmt } : {}) }); logAdd(d, 'Maßnahme angelegt: ' + t); if (pre.inc) { const iv = (d.incidents || []).find(z => z.id === pre.inc); if (iv && iv.status === 'neu') iv.status = 'bearb'; } }
       }).then(() => { if (lastSaveOk) flash('✓ Maßnahme gespeichert'); });
     }]], true);
   setTimeout(() => document.getElementById('mT')?.focus(), 50);
@@ -267,6 +267,7 @@ function dashHtml(){
     ${tile('🛠️', 'Maßnahmen', mo.length, mov.length ? mov.length + ' überfällig' : me2.length ? me2.length + ' × Wirksamkeit prüfen' : 'offen', mov.length ? 'bad' : mo.length || me2.length ? 'mid' : 'good', "msFilter='offen';setView('mass')")}
     ${(() => { const as = audState(), ar = audOpen()[0], ap = audPeriodOf(today()); return tile('📋', 'Interne Audits', ar ? audStats(ar).pct + ' %' : as === 'ok' ? '✓' : '–', ar ? 'läuft – ' + (audOpen().length > 1 ? audOpen().length + ' Audits' : esc(audTitle(ar).slice(0, 40))) : as === 'ok' ? 'Audit ' + esc(audPeriodLabel(ap)) + ' erledigt' : 'Audit ' + esc(audPeriodLabel(ap)) + ' noch offen', as === 'late' ? 'bad' : as === 'ok' ? 'good' : 'mid', "setView('reads')"); })()}
     ${typeof s2Tiles === 'function' ? s2Tiles(tile) : ''}
+    ${typeof s3Tiles === 'function' ? s3Tiles(tile) : ''}
     ${tile('✅', 'Lesebestätigungen', rd, rd ? 'noch offen (alle Mitarbeiter)' : 'alles gelesen', rd ? 'mid' : 'good', "setView('reads');setTimeout(()=>document.getElementById('lesebest')?.scrollIntoView(),50)")}
     ${tile('⏰', 'Überprüfung', due.length, due.length ? 'Kapitel fällig' : 'nichts fällig', due.some(x => reviewState(x) === 'over') ? 'bad' : due.length ? 'mid' : 'good', "tocFilter='review';lsSet('tocFilter','review');render()")}
     ${tile('✏️', 'Entwürfe', drafts.length, drafts.length ? 'warten auf Freigabe' : 'keine', drafts.length ? 'mid' : 'good', "tocFilter='draft';lsSet('tocFilter','draft');render()")}
