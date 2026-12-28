@@ -21,4 +21,4 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_PUT(s):
         k = urllib.parse.unquote(s.path[4:]); n = int(s.headers['Content-Length']); store[k] = (s.rfile.read(n), int(time.time() * 1000))
         s.send_response(200); s.end_headers()
-http.server.ThreadingHTTPServer(('0.0.0.0', 8765), H).serve_forever()
+http.server.ThreadingHTTPServer(('0.0.0.0', int(__import__('os').environ.get('QMPORT', '8765'))), H).serve_forever()

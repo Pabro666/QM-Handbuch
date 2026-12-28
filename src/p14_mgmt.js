@@ -26,7 +26,7 @@ function mgmtSnap(){
   const inc = data.incidents.filter(x => inP(x.date)), cl = inc.filter(x => x.status === 'zu');
   const trs = data.trainings.filter(t => inP(t.date) || inP(ts(t.createdAt)) || !t.closedAt); let tn = 0, td = 0; trs.forEach(t => { const s = trStats(t); tn += s.total; td += s.done; });
   const fr = data.formRec.filter(r => inP(r.date));
-  return { from, to, people: ppl.length,
+  return { from, to, people: ppl.length, eq: eqSnap(from, to),
     hb: { kap: rel.filter(x => x.kind === 'kap').length, sop: rel.filter(x => x.kind === 'sop').length, over: rel.filter(x => reviewState(x) === 'over').length, drafts: docs.filter(x => x.draft || !x.v).length, changed: rel.filter(x => inP(ts(x.relAt)) && x.v > 1).length },
     reads: { pairs, done, pct: pairs ? Math.round(done * 100 / pairs) : 100 }, aud, si,
     ms: { neu: msNew.length, open: msOpen.length, over: msOpen.filter(msOver).length, eff: data.measures.filter(m => m.status === 'wirksam' && inP(ts(m.effAt))).length, pending: data.measures.filter(m => m.status === 'erledigt').length },
@@ -44,7 +44,8 @@ function mgmtSnapRows(s){
     ['Maßnahmen', s.ms.neu + ' neu angelegt · ' + s.ms.eff + ' als wirksam abgeschlossen · ' + s.ms.open + ' offen (' + s.ms.over + ' überfällig) · ' + s.ms.pending + ' warten auf Wirksamkeitsprüfung'],
     ['Fehler, Beinahe-Fehler, Beschwerden', s.inc.n + ' Meldungen (' + s.inc.fehler + ' Fehler, ' + s.inc.beinahe + ' Beinahe-Fehler, ' + s.inc.besch + ' Beschwerden, ' + s.inc.amk + ' Arzneimittelrisiko) · ' + s.inc.open + ' noch offen' + (s.inc.avg ? ' · Bearbeitung durchschnittlich ' + s.inc.avg + ' Tage' : '')],
     ['Schulungen', s.tr.n + ' Schulungen · Teilnahmequote ' + s.tr.pct + ' % · ' + s.tr.open + ' noch offen'],
-    ['Anleitungen / Protokolle', s.fr.n + ' Einträge in ' + s.fr.tpl + ' Vorlagen · ' + s.fr.abw + ' mit Abweichung']
+    ['Anleitungen / Protokolle', s.fr.n + ' Einträge in ' + s.fr.tpl + ' Vorlagen · ' + s.fr.abw + ' mit Abweichung'],
+    ...eqSnapRows(s.eq)
   ];
 }
 

@@ -29,3 +29,8 @@ Neu in 2.7 (Stufe 2): **🎓 Schulungen** (Teilnahme per Klick oder Quiz, Präse
 - Die ausfüllbaren Protokolle heißen jetzt „Anleitungen“, die Anleitung des Programms „Hilfe“
 - Suche nach Name oder Inhalt auch bei Anleitungen und Arbeitshilfen
 - Einstellungen sind nach den Reitern geordnet
+
+## Neu in 3.1
+- 🔧 Geräte & Prüfmittel: Wartung, Kalibrierung, Eichung mit Terminen, Verlauf, Zertifikaten und Defektmeldung
+- 🚚 Lieferanten: Bewertung in Schulnoten, Erlaubnis mit Ablaufdatum, Reklamationen
+- Behoben: „Sicherung wiederherstellen“ holt jetzt alle Bereiche zurück

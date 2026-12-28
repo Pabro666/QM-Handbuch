@@ -6,10 +6,10 @@
    Erinnerungen: je Arbeitsplatz (localStorage qm_remind) – Hinweis oben im Programm (beim Öffnen und einmal täglich) und
    optional Windows-Benachrichtigung; Bereiche, Vorlauf und Person frei wählbar. Das Programm erinnert, solange es geöffnet ist.
    ============================================================ */
-const DL_AREA = { review: 'Kapitel-Überprüfung', mass: 'Maßnahmen', si: 'Selbstinspektion', audit: 'Interne Audits', train: 'Schulungen', inc: 'Fehler & Beschwerden', forms: 'Anleitungen', reads: 'Lesebestätigungen', mgmt: 'Managementbewertung' };
-const DL_ICON = { review: '⏰', mass: '🛠️', si: '🔍', audit: '📋', train: '🎓', inc: '📝', forms: '📄', reads: '✅', mgmt: '🧭' };
+const DL_AREA = { review: 'Kapitel-Überprüfung', mass: 'Maßnahmen', si: 'Selbstinspektion', audit: 'Interne Audits', train: 'Schulungen', inc: 'Fehler & Beschwerden', forms: 'Anleitungen', reads: 'Lesebestätigungen', mgmt: 'Managementbewertung', dev: 'Geräte & Prüfmittel', sup: 'Lieferanten' };
+const DL_ICON = { review: '⏰', mass: '🛠️', si: '🔍', audit: '📋', train: '🎓', inc: '📝', forms: '📄', reads: '✅', mgmt: '🧭', dev: '🔧', sup: '🚚' };
 const DL_TEAM = ['train', 'forms', 'reads'];           // Bereiche, die auch Mitarbeiter ohne Rechte sehen
-const DL_VIEW = { review: 'hb', mass: 'mass', si: 'si', audit: 'reads', train: 'train', inc: 'inc', forms: 'forms', reads: 'reads', mgmt: 'mgmt' };
+const DL_VIEW = { review: 'hb', mass: 'mass', si: 'si', audit: 'reads', train: 'train', inc: 'inc', forms: 'forms', reads: 'reads', mgmt: 'mgmt', dev: 'dev', sup: 'sup' };
 let dlArea = '', dlPerson = null;                      // dlPerson: null = Einstellung dieses Arbeitsplatzes, '' = alle
 
 /* ---------- Termine einsammeln ---------- */
@@ -39,6 +39,7 @@ function dlItems(person){
     data.incidents.filter(x => x.status === 'neu').forEach(x => add('inc', x.id, x.no + ': ' + incTitle(x), isoDate(new Date((x.createdAt || Date.now()) + 7 * 86400000)), `incShow(${jsq(x.id)})`, { sub: 'neue Meldung – bitte bearbeiten (innerhalb 7 Tagen)' }));
     data.incidents.filter(x => x.amk === 'noetig' && x.status !== 'zu').forEach(x => add('inc', x.id + 'a', 'AMK-Meldung nötig: ' + x.no, x.date, `incShow(${jsq(x.id)})`, { sub: incTitle(x), late: true }));
     data.trainings.filter(trRepeatDue).forEach(t => add('train', t.id + 'r', 'Wiederholung: ' + t.title, trNextDate(t), "setView('train')", { sub: 'Schulung wiederholen' }));
+    eqDlItems(add);
     if (R) {
       const n = typeof mgmtNextDue === 'function' ? mgmtNextDue() : null;
       if (n !== null) { const dr = data.mgmt.find(m => m.status !== 'zu'); add('mgmt', 'next', dr ? 'Managementbewertung abschließen' : 'Managementbewertung', n || '', "setView('mgmt')", { sub: n ? (dr ? 'Entwurf liegt vor' : 'jährliche Bewertung durch die Leitung') : 'noch nie durchgeführt', late: !n }); }
@@ -81,7 +82,7 @@ function dlPdf(){
 function s3Badge(k){
   if (k === 'dl') { const c = dlCounts(dlItems(dlWho()).filter(i => dlAreas().includes(i.area))); return c.over ? ` <span class="count red" title="überfällig">${c.over}</span>` : c.soon ? ` <span class="count" title="in den nächsten 7 Tagen fällig">${c.soon}</span>` : ''; }
   if (k === 'mgmt' && typeof mgmtNextDue === 'function') { const n = mgmtNextDue(); return n !== null && (!n || n < today()) ? ' <span class="count red" title="Managementbewertung fällig">!</span>' : ''; }
-  return '';
+  return s4Badge(k);
 }
 function s3Tiles(tile){
   const c = dlCounts(dlItems('').filter(i => dlAreas().includes(i.area))), n = typeof mgmtNextDue === 'function' && canRelease() ? mgmtNextDue() : null;
@@ -95,7 +96,8 @@ function s3Tiles(tile){
 function rmGet(){
   let o = {}; try { o = JSON.parse(lsGet('remind') || '{}') || {}; } catch(e){}
   const def = canEdit() ? dlAreas() : DL_TEAM;
-  return { on: o.on == null ? 1 : +!!o.on, sys: +!!o.sys, lead: [3, 7, 14, 30].includes(+o.lead) ? +o.lead : 7, person: o.person || '', areas: Array.isArray(o.areas) ? o.areas : def, last: o.last || '', sig: o.sig || '' };
+  return { on: o.on == null ? 1 : +!!o.on, sys: +!!o.sys, lead: [3, 7, 14, 30].includes(+o.lead) ? +o.lead : 7, person: o.person || '', areas: Array.isArray(o.areas) ? (o.v >= 2 || !canEdit() ? o.areas : [...o.areas, 'dev', 'sup']) : def,   /* v 2: Geräte und Lieferanten (3.1) sind bei älteren Einstellungen erst einmal an */
+     last: o.last || '', sig: o.sig || '' };
 }
 function rmPut(o){ lsSet('remind', JSON.stringify(o)); }
 function rmItems(){
@@ -151,7 +153,7 @@ function remindCardHtml(){
     <div class="row" style="margin-top:10px">${perm === 'default' ? '<button class="btn ghost small" onclick="rmPerm()">🔓 Erlaubnis erteilen</button>' : ''}<button class="btn ghost small" id="rmTest" onclick="rmTest()">🔔 Test-Erinnerung jetzt zeigen</button><button class="btn ghost small" onclick="setView('dl')">⏰ Zur Fristen-Übersicht</button></div></div>`;
 }
 function rmSave(){
-  const o = { ...JSON.parse(lsGet('remind') || '{}'), on: document.getElementById('rmOn').checked ? 1 : 0, sys: document.getElementById('rmSys').checked ? 1 : 0, lead: +document.getElementById('rmLead').value, person: document.getElementById('rmWho').value, areas: [...document.querySelectorAll('.rmA:checked')].map(x => x.value), last: '', sig: '' };
+  const o = { ...JSON.parse(lsGet('remind') || '{}'), on: document.getElementById('rmOn').checked ? 1 : 0, sys: document.getElementById('rmSys').checked ? 1 : 0, lead: +document.getElementById('rmLead').value, person: document.getElementById('rmWho').value, areas: [...document.querySelectorAll('.rmA:checked')].map(x => x.value), v: canEdit() ? 2 : undefined, last: '', sig: '' };
   rmPut(o); flash('✓ Gespeichert'); if (o.sys && 'Notification' in window && Notification.permission === 'default') rmPerm(); else render();
 }
 async function rmPerm(){ try { await Notification.requestPermission(); } catch(e){} render(); }

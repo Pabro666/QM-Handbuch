@@ -27,6 +27,7 @@ FAKE = r"""(()=>{ async function names(prefix){ return await (await fetch('/fs/?
  window.__fake = dh('', 'QM-Handbuch'); })();"""
 
 async def open_pc(b, origin, roleText, errs):
+    origin = origin.replace(':8765', ':' + os.environ.get('QMPORT', '8765'))   # eigener Port je Testdatei (run_all.sh)
     c = await b.new_context(viewport={'width': 1400, 'height': 1000}, locale='de-DE', timezone_id='Europe/Berlin', accept_downloads=True)
     pg = await c.new_page(); pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
     pg.on('pageerror', lambda e: errs.append(origin + ': ' + str(e)))
@@ -412,7 +413,7 @@ async def main():
         await L.evaluate("ssSet('leitOk',''); enterApp()"); await L.wait_for_timeout(200)
         check(await L.locator("#pinIn").count() == 1, "Leitung mit PIN: Abfrage beim Öffnen")
         await L.fill("#pinIn", "0000"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check('falsch' in await L.inner_text("#app"), "Falsche PIN abgelehnt")
-        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab.sub").count() == 15, "Richtige PIN öffnet (15 Reiter seit 3.0)")
+        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab.sub").count() == 17, "Richtige PIN öffnet (17 Reiter seit 3.1)")
 
         # ---------- 2.0: Ablaufdiagramme
         await sync(L); await L.evaluate(f"setView('hb'); openDoc({json.dumps(k1['id'])})"); await L.wait_for_timeout(200)

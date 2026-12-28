@@ -1,7 +1,7 @@
 /* ============================================================
    ANZEIGE
    ============================================================ */
-const VIEWS = [['hb', '📘 Handbuch'], ['ah', '🧰 Arbeitshilfen'], ['dfl', '📑 Formulare'], ['reads', '📋 Interne Audits'], ['dl', '⏰ Fristen'], ['train', '🎓 Schulungen'], ['inc', '📝 Fehler & Beschwerden'], ['forms', '📄 Anleitungen'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['mgmt', '🧭 Managementbewertung', 'rel'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Hilfe'], ['settings', '⚙️ Einstellungen']];
+const VIEWS = [['hb', '📘 Handbuch'], ['ah', '🧰 Arbeitshilfen'], ['dfl', '📑 Formulare'], ['reads', '📋 Interne Audits'], ['dl', '⏰ Fristen'], ['train', '🎓 Schulungen'], ['inc', '📝 Fehler & Beschwerden'], ['forms', '📄 Anleitungen'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['mgmt', '🧭 Managementbewertung', 'rel'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Hilfe'], ['dev', '🔧 Geräte'], ['sup', '🚚 Lieferanten'], ['settings', '⚙️ Einstellungen']];
 function updateTabs(){
   updateUserBtn();
   if (typeof viewOk === 'function' && !viewOk(view) && !editing) view = 'hb';
@@ -20,7 +20,7 @@ function render(){
   const act = document.activeElement && app().contains(document.activeElement) ? document.activeElement.id : '';
   const opened = [...app().querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id);
   const sy = window.scrollY, tocEl = document.querySelector('.toc'), tocY = tocEl ? tocEl.scrollTop : 0;
-  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else if (view === 'train') renderTrain(); else if (view === 'inc') renderInc(); else if (view === 'forms') renderForms(); else if (view === 'dl') renderDl(); else if (view === 'ah') renderAh(); else if (view === 'dfl') renderDfl(); else if (view === 'mgmt' && canRelease()) renderMgmt(); else { view = 'hb'; renderHb(); }
+  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else if (view === 'train') renderTrain(); else if (view === 'inc') renderInc(); else if (view === 'forms') renderForms(); else if (view === 'dl') renderDl(); else if (view === 'ah') renderAh(); else if (view === 'dfl') renderDfl(); else if (view === 'dev') renderDev(); else if (view === 'sup') renderSup(); else if (view === 'mgmt' && canRelease()) renderMgmt(); else { view = 'hb'; renderHb(); }
   if (typeof renderFlows === 'function') renderFlows(app());
   if (typeof renderStaff === 'function') renderStaff(app());
   Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && app().contains(el)) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } });
@@ -721,6 +721,6 @@ function restoreDlg(){
       let d; try { d = normData(JSON.parse(await f.text())); if (d.app !== 'luisen-qm') throw new Error(); } catch(e){ return alertBox('Falsche Datei', 'Das ist keine Sicherung des QM-Handbuchs.'); }
       const n = new Date(); if (!await backupNow('sicherung-' + today() + '-' + pad(n.getHours()) + pad(n.getMinutes()) + '-vor-wiederherstellung.json')) return;
       closeDlg();
-      mutate(x => { const pin = x.settings.pinHash; for (const k of ['docs', 'reads', 'links', 'people', 'log', 'settings', 'varch', 'siRuns', 'measures', 'audits', 'auditQ']) x[k] = d[k]; if (pin) x.settings.pinHash = pin; logAdd(x, 'Sicherung wiederhergestellt: ' + f.name); }).then(() => { cur = ''; flash('✓ Sicherung wiederhergestellt'); });
+      mutate(x => { const pin = x.settings.pinHash; for (const k of Object.keys(emptyData())) if (!['format', 'app'].includes(k) && d[k] !== undefined) x[k] = d[k]; if (pin) x.settings.pinHash = pin; logAdd(x, 'Sicherung wiederhergestellt: ' + f.name); }).then(() => { cur = ''; flash('✓ Sicherung wiederhergestellt'); });
     }]]);
 }

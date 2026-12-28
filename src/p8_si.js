@@ -268,6 +268,7 @@ function dashHtml(){
     ${(() => { const as = audState(), ar = audOpen()[0], ap = audPeriodOf(today()); return tile('📋', 'Interne Audits', ar ? audStats(ar).pct + ' %' : as === 'ok' ? '✓' : '–', ar ? 'läuft – ' + (audOpen().length > 1 ? audOpen().length + ' Audits' : esc(audTitle(ar).slice(0, 40))) : as === 'ok' ? 'Audit ' + esc(audPeriodLabel(ap)) + ' erledigt' : 'Audit ' + esc(audPeriodLabel(ap)) + ' noch offen', as === 'late' ? 'bad' : as === 'ok' ? 'good' : 'mid', "setView('reads')"); })()}
     ${typeof s2Tiles === 'function' ? s2Tiles(tile) : ''}
     ${typeof s3Tiles === 'function' ? s3Tiles(tile) : ''}
+    ${s4Tiles(tile)}
     ${tile('✅', 'Lesebestätigungen', rd, rd ? 'noch offen (alle Mitarbeiter)' : 'alles gelesen', rd ? 'mid' : 'good', "setView('reads');setTimeout(()=>document.getElementById('lesebest')?.scrollIntoView(),50)")}
     ${tile('⏰', 'Überprüfung', due.length, due.length ? 'Kapitel fällig' : 'nichts fällig', due.some(x => reviewState(x) === 'over') ? 'bad' : due.length ? 'mid' : 'good', "tocFilter='review';lsSet('tocFilter','review');render()")}
     ${tile('✏️', 'Entwürfe', drafts.length, drafts.length ? 'warten auf Freigabe' : 'keine', drafts.length ? 'mid' : 'good', "tocFilter='draft';lsSet('tocFilter','draft');render()")}

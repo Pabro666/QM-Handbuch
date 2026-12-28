@@ -135,7 +135,7 @@ Neues Teil `src/p15_mods.js` (in `build.py` nach p14). **Reiter in 5 Gruppen** (
 - **Bereiche ein-/ausschalten** (`MODS`, `modOn(k)`, `modSet`, Karte `modsCardHtml` in ⚙️ Einstellungen, nur `lead()`): `settings.mods = {schluessel: 0}` (fehlt = an), gilt für alle PCs. Ausgeschaltet = kein Reiter, keine Kachel, nicht in Fristen/Erinnerungen (`MOD_AREA`, `MOD_VIEW`); Daten bleiben. Aktuell schaltbar: ah, train, inc, forms, mgmt. **Neue Bereiche (Geräte, Lieferanten, Temperatur/Hygiene …) müssen hier eingetragen werden.**
 - **🧰 Arbeitshilfen** (`helps[]`): `{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,createdBy,updatedAt,updatedBy,hist[≤10]}`. Jeder (auch Team ohne Anmeldung) darf anlegen/ändern; frühere Fassungen im Verlauf (`ahHist`, wiederherstellbar); archivieren `canEdit()`, löschen `lead()`; Suche, Rubriken, PDF, Paket-Abschnitt `helpsSection()` → `3 Nachweise/Arbeitshilfen.docx`. Alles Text (wird immer escaped).
 - Tests: `tests/test_stufe4.py`; Tab-Zahl in test_qm: 14 Unterreiter (`#tabs .tab.sub`).
-- Noch offen aus Stufe 4: Geräte & Prüfmittel, Lieferanten, Dokumentenlenkung (Schulungsvorschlag), Temperatur-/Hygienepläne (Auswertung), Sicherungs-Hinweise.
+- Noch offen aus Stufe 4: Dokumentenlenkung (Schulungsvorschlag), Temperatur-/Hygienepläne (Auswertung), Sicherungs-Hinweise.
 
 ## Seit 3.0 (Stufe 4, Teil 2)
 Neues Teil `src/p16_docs.js` (in `build.py` nach p15). **Umbenennung:** die ausfüllbaren Protokolle (Reiter-Schlüssel `forms`, Daten `formTpl/formRec`) heißen jetzt **„Anleitungen“**; der Reiter „❓ Anleitung“ heißt **„❓ Hilfe“**. Der Name **„Formulare“** gehört jetzt dem neuen Reiter `dfl`.
@@ -143,6 +143,14 @@ Neues Teil `src/p16_docs.js` (in `build.py` nach p15). **Umbenennung:** die ausf
 - **Gemeinsame Suche** `smBar(key,…)`/`smMatch(key,q,name,content)` mit Auswahl „Name und Inhalt / nur Name / nur Inhalt“ (`SM`, `SQ`): Formulare (Inhalt = Suchtext + Beschreibung), Anleitungen (Inhalt = Beschreibung, Feldnamen, Eintragswerte), Arbeitshilfen.
 - **⚙️ Einstellungen nach Reitern geordnet** (`renderSettings` in p15; Karten als `setCard*()` in p5): Abschnitte `setSec` = hb (Apotheke, Hauptkapitel, alte Versionen, Bereich Arbeitshilfen) · dl (Erinnerungen dieses PCs) · q (Rhythmen: Audits/Selbstinspektion/Managementbewertung, Bereiche Fehler & Beschwerden, Managementbewertung) · al (Bereiche Formulare, Anleitungen, Schulungen) · allg (Mitarbeiter, PIN, Sicherung, dieser PC, App). Mitarbeiter-PCs sehen nur dl und allg. **Neue Einstellungen immer dem passenden Abschnitt zuordnen.** Tests öffnen einen Abschnitt mit `setSec='…'; setView('settings')`.
 - Tests: `tests/test_stufe4.py` deckt auch 3.0 ab (Formulare, Suche, Einstellungen). 15 Unterreiter.
+
+## Seit 3.1 (Stufe 4, Teil 3)
+Neues Teil `src/p17_equip.js` (in `build.py` nach p16), zwei schaltbare Reiter in der Gruppe Alltag, für alle Rollen; jetzt 17 Unterreiter, 11 Fristen-Bereiche (Leitung).
+- **🔧 Geräte & Prüfmittel** (`dev`, `devices[]`): je Gerät mehrere Prüfungen `checks[]` (was, Abstand in Monaten, nächster Termin `due`), Verlauf `log[]`. Prüfung eintragen (alle; nächsten Termin nur `canEdit()` änderbar) setzt `due` weiter; „nicht bestanden“ lässt den Termin stehen und setzt `status:'defekt'`; ältere nachgetragene Prüfungen verschieben den Termin nicht. Defekt melden: alle (optional → `incDlg`), wieder freigeben/ausmustern `canEdit()`, löschen `lead()`. Zertifikate im Unterordner `Nachweise Geräte/` (`eqSaveFile`; werden beim Löschen eines Eintrags nicht mitgelöscht). `EQ_MUSTER` = allgemeine Vorschläge ohne Gewähr.
+- **🚚 Lieferanten** (`sup`, `suppliers[]`): Bewertung in Schulnoten (`SUP_CRIT`, 0 = nicht beurteilbar; Schnitt ≤ 2,5 geeignet, ≤ 3,9 bedingt, sonst nicht; änderbar), nächste Bewertung `supNext` (je Lieferant `months`, sonst `settings.supMonths`), Erlaubnis mit Ablaufdatum, Reklamationen (eintragen alle, erledigen `canEdit()`; Frist 14 Tage).
+- Anbindung: `eqDlItems` (Fristen), `s4Badge`, `s4Tiles` (Kacheln nur, wenn es Einträge gibt), `eqSnap`/`eqSnapRows` (Managementbewertung, `snap.eq`, fehlt bei alten Bewertungen), `eqSections` → `3 Nachweise/Geräte und Lieferanten.docx`. `qm_remind.v = 2`: ältere Erinnerungs-Einstellungen bekommen `dev`/`sup` automatisch dazu.
+- **Behobener Fehler (2.7–3.0):** „Sicherung wiederherstellen“ übernahm nur die Bereiche bis 2.6. Jetzt alle Schlüssel aus `emptyData()` – **neue Datenbereiche deshalb immer in `emptyData()` eintragen.** (Die Sicherungsdateien selbst waren immer vollständig. Abgelegte Dateien in `Formulare/`, `Originale/`, `Nachweise Geräte/` stehen nicht in der Sicherungsdatei.)
+- Tests: `tests/test_stufe5.py`; **alle auf einmal: `bash tests/run_all.sh`** (gleichzeitig, eigener Port je Datei über `QMPORT`, ca. 2 Minuten).
 
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
@@ -168,6 +176,8 @@ Seit 2.7 zusätzlich (alle optional, alte Dateien bleiben lesbar – `normData` 
 Seit 2.8: `mgmt:[{id,date,people,status:'entwurf'|'zu',snap,prevGoals[],goals[],wirk,aend,res,entsch,closedAt,closedBy,…}]`, `settings.mgmtMonths`, `measures[].mgmt`.
 Seit 2.9: `helps:[{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,createdBy,updatedAt,updatedBy,hist[]}]`, `settings.mods {key:0}`.
 Seit 3.0: `dfCats:[{id,name,parent}]`, `dfiles:[{id,title,fname,path,size,ext,cat,note,text,at,by,updatedAt,updatedBy}]` (Dateien in `Formulare/`).
+Seit 3.1: `devices:[{id,no,name,maker,serial,loc,resp,firm,note,checks:[{id,what,months,due}],status:'ok'|'defekt',off,log:[{id,date,kind:'pruef'|'defekt'|'ok'|'info',check,what,res:'ok'|'maengel'|'nein'|'',by,note,file,at,pc}],createdAt,createdBy}]`,
+`suppliers:[{id,no,name,cat,contact,phone,mail,note,months,permit,permitUntil,status:''|'ja'|'bedingt'|'nein',off,evals:[{id,date,by,sc,avg,res,note,at}],claims:[{id,date,desc,by,done,doneNote,at}],createdAt,createdBy}]`, `settings.supMonths`.
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
 
 Lesestatus: bestätigt, wenn `reads[doc][person].v >= readV`; älter = orange („neu lesen“).
@@ -191,4 +201,4 @@ Der Testserver hält die Dateien nur im Speicher: vor jedem Lauf neu starten.
 ## Ausbaustufen (geplant)
 - Stufe 2: **erledigt in 2.7** (Schulungen mit Quiz, Fehler-/Beschwerdeprotokoll, ausfüllbare Formulare). Denkbar als Feinschliff: Formular-Bilder/Unterschrift, Schulungen aus Kapitel-Änderungen automatisch vorschlagen.
 - Stufe 3: **erledigt in 2.8** (Erinnerungen je Bereich/Arbeitsplatz, Fristen-Übersicht, Managementbewertung).
-- Stufe 4: **Teil 1 in 2.9** (Reiter-Gruppen, Bereiche ausschaltbar, Arbeitshilfen); Teil 2 in 3.0 (Formulare-Ablage, Anleitungen, Einstellungen nach Reitern); Rest (Geräte, Lieferanten, Temperaturauswertung …) siehe „Seit 2.9“.
+- Stufe 4: **Teil 1 in 2.9** (Reiter-Gruppen, Bereiche ausschaltbar, Arbeitshilfen); Teil 2 in 3.0 (Formulare-Ablage, Anleitungen, Einstellungen nach Reitern); Teil 3 in 3.1 (Geräte, Lieferanten); Rest (Temperaturauswertung …) siehe „Seit 2.9“.

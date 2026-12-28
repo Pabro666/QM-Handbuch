@@ -3,7 +3,7 @@ python3 testserver.py (frisch) ; CHROME=/opt/pw-browsers/chromium python3 test_s
 import asyncio, os, json, io
 import docx as pydocx
 from playwright.async_api import async_playwright
-from test_qm import open_pc, check, CHROME, HERE
+from test_qm import open_pc, sync, check, CHROME, HERE
 from test_stufe3 import btn, app_text, dlg_text, last_print, flash_txt, d
 
 async def main():
@@ -30,7 +30,7 @@ async def main():
         check('Bereiche ein- und ausschalten' not in await app_text(T) if await T.evaluate("setView('settings'),0") == 0 else True, "Team sieht die Karte nicht")
         await L.evaluate("modSet('forms', false)"); await L.wait_for_timeout(500)
         check(await L.locator('.tab[data-view=forms]').count() == 0 and await T.evaluate("(sync => 1)()") == 1, "Formulare: Reiter weg")
-        await T.wait_for_timeout(11000)
+        await sync(T)
         check(await T.locator('.tab[data-view=forms]').count() == 0, "Formulare: auch am anderen PC weg (nach Abgleich)")
         await L.evaluate("setView('dash') || 0; view='hb'; render()"); await L.wait_for_timeout(200)
         check('Formulare' not in await L.evaluate("[...document.querySelectorAll('.tile .tt')].map(e=>e.textContent).join('|')"), "Startseite: Kachel Formulare weg")
@@ -58,7 +58,7 @@ async def main():
         check('Retoure abwickeln' in tx and 'Beleg suchen' in tx and 'Erstattung buchen' in tx and await T.locator('.ahsteps li').count() == 3, "Mitarbeiter legt Arbeitshilfe an (3 Schritte, Nummern bereinigt)")
         check(await T.evaluate("document.querySelectorAll('#app script').length") == 0 and '<script>' in tx, "Text wird nicht als HTML ausgeführt")
         check('Mitarbeiter' in tx, "Bearbeiter wird genannt")
-        await L.wait_for_timeout(11000)
+        await sync(L)
         await L.evaluate("setView('ah')"); await L.wait_for_timeout(250)
         check('Retoure abwickeln' in await app_text(L) and 'Kasse' in await app_text(L), "Leitung sieht sie nach Abgleich")
         await L.click('.ahrow'); await L.wait_for_timeout(250)
@@ -173,7 +173,7 @@ async def main():
         check((await L.evaluate("data.settings.auditPerYear")) == 2, "Rhythmus Audits in den Einstellungen änderbar")
         await L.select_option('#stMg', '6'); await L.wait_for_timeout(300); check((await L.evaluate("data.settings.mgmtMonths")) == '6', "Rhythmus Managementbewertung")
         await L.select_option('#stSi', '24'); await L.wait_for_timeout(300); check((await L.evaluate("siMonths()")) == 24, "Rhythmus Selbstinspektion")
-        await L.evaluate("setSec='al'; render()"); check(await L.locator("#app button[onclick^=\"modSet\"]").count() == 3, "Alltag: 3 Schalter (Formulare, Anleitungen, Schulungen)")
+        await L.evaluate("setSec='al'; render()"); check(await L.locator("#app button[onclick^=\"modSet\"]").count() == 5, "Alltag: 5 Schalter")
         await L.evaluate("modSet('dfl', false)"); await L.wait_for_timeout(500); check(await L.locator('.tab[data-view=dfl]').count() == 0 and await L.evaluate("data.dfiles.length") == 1, "Formulare ausschaltbar, Dateien bleiben")
         await L.evaluate("modSet('dfl', true)"); await L.wait_for_timeout(500)
         for pg, nm in ((L, 'l'), (T, 't')):

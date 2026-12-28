@@ -86,9 +86,9 @@ async def main():
         check('Fristen' in tx and 'Managementbewertung' in tx and await L.locator('.tiles .tile').count() == 11, "Startseite: Kacheln Fristen und Managementbewertung")
 
         # ================= ERINNERUNGEN =================
-        check(await L.evaluate("rmGet().areas.length") == 9 and await T.evaluate("rmGet().areas.join()") == 'train,forms,reads', "Standard: Leitung alle Bereiche, Mitarbeiter nur ihre drei")
+        check(await L.evaluate("rmGet().areas.length") == 11 and await T.evaluate("rmGet().areas.join()") == 'train,forms,reads', "Standard: Leitung alle Bereiche, Mitarbeiter nur ihre drei")
         await L.evaluate("setSec='dl'; setView('settings')"); await L.wait_for_timeout(250)
-        check(await L.locator('#remindCard').count() == 1 and await L.locator('.rmA').count() == 9, "Einstellungen: Erinnerungs-Karte mit 9 Bereichen (Leitung)")
+        check(await L.locator('#remindCard').count() == 1 and await L.locator('.rmA').count() == 11, "Einstellungen: Erinnerungs-Karte mit 11 Bereichen (Leitung)")
         await T.evaluate("setView('settings')"); await T.wait_for_timeout(250); check(await T.locator('#remindCard').count() == 1 and await T.locator('.rmA').count() == 3, "Mitarbeiter-PC: Erinnerungs-Karte mit 3 Bereichen")
         # Banner
         await L.evaluate("lsSet('remind', JSON.stringify({on:1, lead:7}))"); await L.evaluate("rmCheck(true)"); await L.wait_for_timeout(300)
@@ -110,7 +110,7 @@ async def main():
         # Einstellungen per Oberfläche
         await L.evaluate("lsSet('remind', null); setSec='dl'; setView('settings')"); await L.wait_for_timeout(250)
         await L.select_option('#rmLead', '14'); await L.wait_for_timeout(250); await L.uncheck('.rmA[value=review]'); await L.wait_for_timeout(250)
-        o = json.loads(await L.evaluate("lsGet('remind')")); check(o['lead'] == 14 and 'review' not in o['areas'] and len(o['areas']) == 8 and o['on'] == 1, f"Einstellungen werden je Arbeitsplatz gespeichert {o['lead']}")
+        o = json.loads(await L.evaluate("lsGet('remind')")); check(o['lead'] == 14 and 'review' not in o['areas'] and len(o['areas']) == 10 and o['on'] == 1, f"Einstellungen werden je Arbeitsplatz gespeichert {o['lead']}")
         check('Gespeichert' in await flash_txt(L), "Rückmeldung „Gespeichert“")
         # Windows-Benachrichtigung (nachgebaut)
         await L.evaluate("window.__notes = []; window.Notification = class { static get permission(){ return 'granted'; } static requestPermission(){ return Promise.resolve('granted'); } constructor(t, o){ window.__notes.push([t, o]); } }; 0")

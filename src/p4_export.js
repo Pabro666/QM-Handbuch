@@ -164,6 +164,7 @@ async function exportPackage(withOld){
   const tr = data.trainings.length && typeof trainSection === 'function' ? await buildDocx([trainSection()], { title: 'Schulungen und Unterweisungen' }) : null;
   const inc = data.incidents.length && typeof incSection === 'function' ? await buildDocx([incSection()], { title: 'Fehler, Beinahe-Fehler und Beschwerden' }) : null;
   const ahS = typeof helpsSection === 'function' ? helpsSection() : null, ah = ahS ? await buildDocx([ahS], { title: 'Arbeitshilfen' }) : null;
+  const eqS = eqSections(), eq = eqS.length ? await buildDocx(eqS, { title: 'Geräte und Lieferanten' }) : null;
   const mg = data.mgmt.some(m => m.status === 'zu') && typeof mgmtSection === 'function' ? await buildDocx([mgmtSection()], { title: 'Managementbewertung' }) : null;
   const ent = [
     { name: '1 ' + fileSafe(hbTitle()) + ' komplett.docx', data: new Uint8Array(await all.arrayBuffer()) },
@@ -173,6 +174,7 @@ async function exportPackage(withOld){
     ...(au ? [{ name: '3 Nachweise/Interne Audits.docx', data: new Uint8Array(await au.arrayBuffer()) }] : []),
     ...(tr ? [{ name: '3 Nachweise/Schulungen und Unterweisungen.docx', data: new Uint8Array(await tr.arrayBuffer()) }] : []),
     ...(ah ? [{ name: '3 Nachweise/Arbeitshilfen.docx', data: new Uint8Array(await ah.arrayBuffer()) }] : []),
+    ...(eq ? [{ name: '3 Nachweise/Geräte und Lieferanten.docx', data: new Uint8Array(await eq.arrayBuffer()) }] : []),
     ...(mg ? [{ name: '3 Nachweise/Managementbewertung.docx', data: new Uint8Array(await mg.arrayBuffer()) }] : []),
     ...(inc ? [{ name: '3 Nachweise/Fehler und Beschwerden.docx', data: new Uint8Array(await inc.arrayBuffer()) }] : []),
     { name: 'Hinweis.txt', data: 'QM-Handbuch der ' + apoName() + '\r\nErstellt am ' + fmtTsT(Date.now()) + '\r\n\r\n1  Das ganze Handbuch in einer Word-Datei (mit Deckblatt und Inhaltsverzeichnis)\r\n2  Jedes Kapitel und jede SOP einzeln\r\n3  Nachweise: Lesebestätigungen der Mitarbeiter und Änderungsübersicht (Versionen, Freigaben, Archiv), ggf. interne Audits, Schulungen sowie Fehler und Beschwerden (ohne Namen der Meldenden)\r\n' + (withOld ? '4  Frühere, abgelöste Versionen (Kopien aus dem Archivordner)\r\n' : '') }
