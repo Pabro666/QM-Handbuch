@@ -1,6 +1,7 @@
 """Test 2.9: Reiter-Gruppen, Bereiche ein-/ausschalten, Arbeitshilfen (nur erfundene Namen und Inhalte).
 python3 testserver.py (frisch) ; CHROME=/opt/pw-browsers/chromium python3 test_stufe4.py"""
-import asyncio, os, json
+import asyncio, os, json, io
+import docx as pydocx
 from playwright.async_api import async_playwright
 from test_qm import open_pc, check, CHROME, HERE
 from test_stufe3 import btn, app_text, dlg_text, last_print, flash_txt, d
@@ -24,8 +25,8 @@ async def main():
         await L.click('.tab.grp[data-grp=g_dl]'); await L.wait_for_timeout(250)
         check(await L.evaluate("view") == 'dl' and await L.locator('#tabs .subrow.on').count() == 0, "Fristen: Einzelreiter ohne Unterzeile")
         # ---------- Bereiche ausschalten
-        await L.evaluate("setView('settings')"); await L.wait_for_timeout(250)
-        check('Bereiche ein- und ausschalten' in await app_text(L) and await L.locator("#app button[onclick^=\"modSet\"]").count() == 5, "Einstellungen: Karte Bereiche mit 5 Schaltern")
+        await L.evaluate("setSec='hb'; setView('settings')"); await L.wait_for_timeout(250)
+        check('Bereiche ein- und ausschalten' in await app_text(L) and await L.locator("#app button[onclick^=\"modSet\"]").count() == 1, "Einstellungen: Karte Bereiche")
         check('Bereiche ein- und ausschalten' not in await app_text(T) if await T.evaluate("setView('settings'),0") == 0 else True, "Team sieht die Karte nicht")
         await L.evaluate("modSet('forms', false)"); await L.wait_for_timeout(500)
         check(await L.locator('.tab[data-view=forms]').count() == 0 and await T.evaluate("(sync => 1)()") == 1, "Formulare: Reiter weg")
@@ -93,10 +94,93 @@ async def main():
         check(nd == [2, 0, 'x,3', '', True], f"normData bereinigt kaputte Arbeitshilfen {nd}")
         await L.evaluate("setView('hilfe')"); await L.wait_for_timeout(200)
         check(await L.locator('#hl_ah').count() == 1 and await L.locator('#hl_mods').count() == 1, "Anleitung: Themen vorhanden")
+        # ---------- 📑 Formulare (Dateiablage, Kategorien, Suche, Drucken)
+        def mkdocx(txt):
+            dd = pydocx.Document(); dd.add_heading('Bestellformular', 1); dd.add_paragraph(txt); t = dd.add_table(rows=2, cols=2); t.cell(0, 0).text = 'Artikel'; t.cell(0, 1).text = 'Menge'; bb = io.BytesIO(); dd.save(bb); return bb.getvalue()
+        check(await L.evaluate("modOn('dfl')") and await L.locator('.tab[data-view=dfl]').count() == 1 and await T.locator('.tab[data-view=dfl]').count() == 1, "Reiter Formulare für alle")
+        await L.evaluate("setView('dfl')"); await L.wait_for_timeout(250)
+        check('Noch keine Formulare' in await app_text(L), "Leere Ablage mit Hinweis")
+        await L.click("button:has-text('Neue Kategorie')"); await L.fill('#dcN', 'Druckvorlagen'); await btn(L, 'Speichern')
+        check(await L.evaluate("data.dfCats.length") == 1 and 'Druckvorlagen' in await app_text(L), "Kategorie Druckvorlagen angelegt (und geöffnet)")
+        await L.click("button:has-text('Neuer Unterordner')"); await L.fill('#dcN', 'Rezeptur'); await btn(L, 'Speichern')
+        check(await L.evaluate("dfPathTxt(dfCur)") == 'Druckvorlagen › Rezeptur', "Unterordner Rezeptur in Druckvorlagen")
+        rz = await L.evaluate("dfCur"); await L.evaluate("dfCur = data.dfCats.find(c => c.name === 'Druckvorlagen').id; render()"); await L.wait_for_timeout(200)
+        await L.click("button:has-text('Neuer Unterordner')"); await L.fill('#dcN', 'rezeptur'); await L.click("#dlgF button:has-text('Speichern')"); await L.wait_for_timeout(300)
+        check('schon' in await flash_txt(L) and await L.evaluate("data.dfCats.length") == 2, "Doppelter Name im selben Ordner abgelehnt")
+        await btn(L, 'Abbrechen'); await L.evaluate(f"dfCur = {json.dumps(rz)}; render()"); await L.wait_for_timeout(200)
+        await L.click("button:has-text('Hochladen')"); await L.wait_for_timeout(250)
+        await L.set_input_files('#dfF', files=[{'name': 'Bestellung Rezeptur.docx', 'mimeType': 'application/octet-stream', 'buffer': mkdocx('Zitronensaft und Salbe bestellen')}, {'name': 'Plan.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4 test'}, {'name': 'virus.exe', 'mimeType': 'application/octet-stream', 'buffer': b'MZ'}])
+        await L.fill('#dfN', 'Wochenbestellung'); await btn(L, 'Hochladen'); await L.wait_for_timeout(800)
+        fl = await L.evaluate("data.dfiles.map(f => [f.fname, f.cat === dfCur, f.ext, f.text.includes('Zitronensaft'), !!f.path])")
+        check(len(fl) == 2 and fl[0][1] and fl[0][3] and fl[0][4], f"Zwei Dateien abgelegt, .exe abgelehnt, Inhalt des Word-Dokuments gelesen {fl}")
+        check('nicht erlaubt' in await dlg_text(L) or 'nicht erlaubt' in await app_text(L), "Hinweis zur abgelehnten Datei")
+        if await L.evaluate("document.getElementById('dlg').open"): await btn(L, 'OK')
+        check(await L.locator('.dfrow:not(.dffold)').count() == 2, "Beide Dateien in der Kategorie sichtbar")
+        check(await T.evaluate("(async () => { await new Promise(r => setTimeout(r, 11000)); return data.dfiles.length; })()") == 2, "Mitarbeiter-PC sieht die Dateien (Abgleich)")
+        # Suche
+        await L.evaluate("SQ.dfl='zitronensaft'; SM.dfl='both'; render()"); await L.wait_for_timeout(200)
+        check(await L.locator('.dfrow').count() == 1 and 'Zitronensaft' in await L.inner_text('.dfsnip'), "Suche im Inhalt: Treffer mit Fundstelle")
+        await L.evaluate("SM.dfl='name'; render()"); check(await L.locator('.dfrow').count() == 0, "Nur Name: Inhalt wird nicht durchsucht")
+        await L.evaluate("SQ.dfl='plan'; render()"); check(await L.locator('.dfrow').count() == 1, "Nur Name: Dateiname gefunden")
+        await L.evaluate("SM.dfl='content'; render()"); check(await L.locator('.dfrow').count() == 0, "Nur Inhalt: Dateiname zählt nicht")
+        await L.evaluate("SQ.dfl='wochenbestellung'; render()"); check(await L.locator('.dfrow').count() == 2, "Beschreibung wird mit durchsucht")
+        await L.evaluate("SQ.dfl=''; SM.dfl='both'; dfCur=''; render()")
+        check(await L.locator('.dffold').count() == 1 and await L.locator('.dfrow:not(.dffold)').count() == 0, "Oberste Ebene: nur Ordner Druckvorlagen")
+        # Drucken / Öffnen
+        did = await L.evaluate("data.dfiles.find(f => f.ext==='docx').id")
+        await L.evaluate(f"dfPrint({json.dumps(did)})"); await L.wait_for_timeout(700)
+        h = await last_print(L); check('Bestellformular' in h and 'Zitronensaft' in h and 'Artikel' in h and '<table' in h, "Word-Datei wird zum Ausdruck umgesetzt (Text und Tabelle)")
+        await L.evaluate("window.__dl = []; const o = saveBlob; window.saveBlob = (b, n) => { window.__dl.push([n, b.size]); }; 0")
+        await L.evaluate(f"dfOpen({json.dumps(did)})"); await L.wait_for_timeout(500)
+        check(await L.evaluate("window.__dl.length") == 1 and 'Bestellung Rezeptur.docx' in (await L.evaluate("window.__dl[0][0]")), "Öffnen lädt die Originaldatei")
+        # Ändern, verschieben, ersetzen
+        await L.evaluate(f"dfEditDlg({json.dumps(did)})"); await L.wait_for_timeout(250)
+        await L.fill('#dfT', 'Rezeptur-Bestellung'); await L.select_option('#dfC', ''); await L.set_input_files('#dfF', files=[{'name': 'neu.docx', 'mimeType': 'application/octet-stream', 'buffer': mkdocx('Neue Fassung Kamille')}]); await btn(L, 'Speichern'); await L.wait_for_timeout(500)
+        x = await L.evaluate("data.dfiles.find(f => f.id === %s)" % json.dumps(did))
+        check(x['title'] == 'Rezeptur-Bestellung' and x['cat'] == '' and 'Kamille' in x['text'] and x['fname'] == 'neu.docx', "Datei geändert, verschoben, ersetzt (Suchtext neu)")
+        # Rechte
+        check(await T.locator("button:has-text('Hochladen')").count() == 0, "Team: kein Hochladen") if await T.evaluate("setView('dfl'),0") == 0 else None
+        await T.evaluate("SQ.dfl='rezeptur'; SM.dfl='both'; render()"); await T.wait_for_timeout(300); check(await T.locator("button:has-text('Drucken')").count() >= 1 and await T.locator("button:has-text('Neue Kategorie')").count() == 0, "Team sieht Drucken, aber keine Verwaltung")
+        # Kategorien löschen
+        await L.evaluate("dfCur=''; render()"); cid = await L.evaluate("data.dfCats.find(c => c.parent === '').id")
+        await L.evaluate(f"dfCatDel({json.dumps(cid)})"); await L.wait_for_timeout(250); check('nicht leer' in await dlg_text(L), "Kategorie mit Inhalt lässt sich nicht löschen"); await btn(L, 'OK')
+        pid = await L.evaluate("data.dfiles.find(f => f.ext==='pdf').id")
+        await L.evaluate(f"dfDel({json.dumps(pid)})"); await btn(L, 'Löschen'); await L.wait_for_timeout(400)
+        check(await L.evaluate("data.dfiles.length") == 1, "Datei gelöscht")
+        # Daten-Sicherheit
+        nd = await L.evaluate("(() => { const x = {dfCats:[{id:'a',name:'A',parent:'b'},{id:'b',name:'B',parent:'a'},{id:'c',name:'C',parent:'zzz'},null], dfiles:[{id:'f',title:'T',path:'p',cat:'nix'},{id:'g'},5]}; normData(x); return [x.dfCats.length, x.dfCats.every(c => c.parent === '' || x.dfCats.some(y => y.id === c.parent)), x.dfiles.length, x.dfiles[0].cat, x.dfiles[0].text]; })()")
+        check(nd[0] == 3 and nd[1] and nd[2] == 1 and nd[3] == '' and nd[4] == '', f"normData: Zyklen/fehlende Eltern/kaputte Dateien bereinigt {nd}")
+        # Suche bei Anleitungen und Arbeitshilfen
+        await L.evaluate("mutate(dd => { dd.formTpl.push({id:'fx', no:'F 9', title:'Kühlschrank', freq:'', counter:false, fields:[{id:'a', t:'num', label:'Gefriertemperatur', min:-25, max:-15, req:true}], createdAt:Date.now()}); })"); await L.wait_for_timeout(400)
+        await L.evaluate("SQ.forms='gefriertemperatur'; SM.forms='both'; setView('forms')"); await L.wait_for_timeout(250)
+        check('Kühlschrank' in await app_text(L), "Anleitungen: Suche im Inhalt (Feldname) findet")
+        await L.evaluate("SM.forms='name'; render()"); check('Kühlschrank' not in (await app_text(L)).split('Noch keine')[0].replace('Anleitung suchen', '') or 'Noch keine' in await app_text(L), "Anleitungen: nur Name findet Feldname nicht")
+        await L.evaluate("SQ.forms=''; SM.forms='both'; setView('ah')"); await L.wait_for_timeout(250)
+        check(await L.locator('#sm_ah').count() == 1, "Arbeitshilfen: Auswahl Name/Inhalt vorhanden")
+        await L.evaluate("ahQ='kamille'; SM.ah='name'; ahList()"); check(await L.locator('.ahrow').count() == 0, "Arbeitshilfen: nur Name")
+        await L.evaluate("SM.ah='both'; ahQ=''; render()")
+        # ---------- Einstellungen nach Reitern
+        await L.evaluate("setSec=''; setView('settings')"); await L.wait_for_timeout(250)
+        secs = await L.evaluate("[...document.querySelectorAll('.setnav [data-sec]')].map(b => b.dataset.sec)")
+        check(secs == ['hb', 'dl', 'q', 'al', 'allg'], f"Einstellungen: 5 Abschnitte wie die Reiter {secs}")
+        tsx = await T.evaluate("setView('settings'),[...document.querySelectorAll('.setnav [data-sec]')].map(b => b.dataset.sec)"); await T.wait_for_timeout(200)
+        tsx = await T.evaluate("[...document.querySelectorAll('.setnav [data-sec]')].map(b => b.dataset.sec)")
+        check(tsx == ['dl', 'allg'], f"Mitarbeiter-PC: nur Erinnerungen und Allgemein {tsx}")
+        for k, need in [('hb', 'Apotheke und Handbuch'), ('q', 'Rhythmen und Fristen'), ('al', 'Schulungen'), ('allg', 'Mitarbeiter'), ('dl', 'Erinnerungen')]:
+            await L.evaluate(f"setSec='{k}'; render()"); await L.wait_for_timeout(150)
+            check(need in await app_text(L), f"Abschnitt {k}: {need}")
+        await L.evaluate("setSec='q'; render()"); await L.select_option('#stAud', '2'); await L.wait_for_timeout(400)
+        check((await L.evaluate("data.settings.auditPerYear")) == 2, "Rhythmus Audits in den Einstellungen änderbar")
+        await L.select_option('#stMg', '6'); await L.wait_for_timeout(300); check((await L.evaluate("data.settings.mgmtMonths")) == '6', "Rhythmus Managementbewertung")
+        await L.select_option('#stSi', '24'); await L.wait_for_timeout(300); check((await L.evaluate("siMonths()")) == 24, "Rhythmus Selbstinspektion")
+        await L.evaluate("setSec='al'; render()"); check(await L.locator("#app button[onclick^=\"modSet\"]").count() == 3, "Alltag: 3 Schalter (Formulare, Anleitungen, Schulungen)")
+        await L.evaluate("modSet('dfl', false)"); await L.wait_for_timeout(500); check(await L.locator('.tab[data-view=dfl]').count() == 0 and await L.evaluate("data.dfiles.length") == 1, "Formulare ausschaltbar, Dateien bleiben")
+        await L.evaluate("modSet('dfl', true)"); await L.wait_for_timeout(500)
         for pg, nm in ((L, 'l'), (T, 't')):
             await pg.evaluate("view='hb'; render()"); await pg.wait_for_timeout(200); await pg.screenshot(path=os.path.join(HERE, f'screenshot_s4_{nm}_tabs.png'))
+        await L.evaluate("setView('dfl')"); await L.wait_for_timeout(200); await L.screenshot(path=os.path.join(HERE, 'screenshot_s4_l_dfl.png'), full_page=True)
         await L.evaluate("ahOpen(data.helps[0].id); view='ah'; render()"); await L.wait_for_timeout(200); await L.screenshot(path=os.path.join(HERE, 'screenshot_s4_l_ah.png'), full_page=True)
-        await L.evaluate("setView('settings')"); await L.wait_for_timeout(200); await L.screenshot(path=os.path.join(HERE, 'screenshot_s4_l_settings.png'), full_page=True)
+        await L.evaluate("setSec='q'; setView('settings')"); await L.wait_for_timeout(200); await L.screenshot(path=os.path.join(HERE, 'screenshot_s4_l_settings.png'), full_page=True)
         check(not errs, f"Keine JavaScript-Fehler {errs}")
         await b.close()
     print('\nERGEBNIS: ' + ('FEHLER gefunden' if check.failed else 'alles OK'))

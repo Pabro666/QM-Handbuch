@@ -137,6 +137,13 @@ Neues Teil `src/p15_mods.js` (in `build.py` nach p14). **Reiter in 5 Gruppen** (
 - Tests: `tests/test_stufe4.py`; Tab-Zahl in test_qm: 14 Unterreiter (`#tabs .tab.sub`).
 - Noch offen aus Stufe 4: Geräte & Prüfmittel, Lieferanten, Dokumentenlenkung (Schulungsvorschlag), Temperatur-/Hygienepläne (Auswertung), Sicherungs-Hinweise.
 
+## Seit 3.0 (Stufe 4, Teil 2)
+Neues Teil `src/p16_docs.js` (in `build.py` nach p15). **Umbenennung:** die ausfüllbaren Protokolle (Reiter-Schlüssel `forms`, Daten `formTpl/formRec`) heißen jetzt **„Anleitungen“**; der Reiter „❓ Anleitung“ heißt **„❓ Hilfe“**. Der Name **„Formulare“** gehört jetzt dem neuen Reiter `dfl`.
+- **📑 Formulare** (`dfl`, Gruppe Alltag, schaltbar): Dateiablage. Dateien (beliebige Typen außer Programmdateien, `DF_BLOCK`; max. 30 MB) liegen im QM-Ordner im Unterordner `Formulare/` (`dfSaveFile`, wie `Originale/`), in den Daten `dfiles:[{id,title,fname,path,size,ext,cat,note,text,at,by,updatedAt,updatedBy}]` (`text` = Suchtext, nur .docx/.txt/.csv). Kategorien `dfCats:[{id,name,parent}]` beliebig verschachtelt bis Tiefe 4 (`DF_DEPTH`), Ansicht wie ein Explorer mit Pfad. Hochladen/Ändern/Löschen/Kategorien `canEdit()`; Ansehen/Drucken/Öffnen alle. Drucken: .docx → `docxToHtml` → `doPrint` (kann vom Original abweichen; „Öffnen“ lädt das Original), PDF → neuer Tab, Bilder/.txt → Druckfenster, sonst Download. Im Probemodus kein Hochladen. Löschen/Ersetzen entfernt auch die Datei im Ordner (`dfRemove`).
+- **Gemeinsame Suche** `smBar(key,…)`/`smMatch(key,q,name,content)` mit Auswahl „Name und Inhalt / nur Name / nur Inhalt“ (`SM`, `SQ`): Formulare (Inhalt = Suchtext + Beschreibung), Anleitungen (Inhalt = Beschreibung, Feldnamen, Eintragswerte), Arbeitshilfen.
+- **⚙️ Einstellungen nach Reitern geordnet** (`renderSettings` in p15; Karten als `setCard*()` in p5): Abschnitte `setSec` = hb (Apotheke, Hauptkapitel, alte Versionen, Bereich Arbeitshilfen) · dl (Erinnerungen dieses PCs) · q (Rhythmen: Audits/Selbstinspektion/Managementbewertung, Bereiche Fehler & Beschwerden, Managementbewertung) · al (Bereiche Formulare, Anleitungen, Schulungen) · allg (Mitarbeiter, PIN, Sicherung, dieser PC, App). Mitarbeiter-PCs sehen nur dl und allg. **Neue Einstellungen immer dem passenden Abschnitt zuordnen.** Tests öffnen einen Abschnitt mit `setSec='…'; setView('settings')`.
+- Tests: `tests/test_stufe4.py` deckt auch 3.0 ab (Formulare, Suche, Einstellungen). 15 Unterreiter.
+
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
   docs:[…], reads:{docId:{personId:{v,at,pc}}}, links:[{id,title,url,group,note}], log:[{at,who,pc,what}], savedAt, savedBy }`
@@ -160,6 +167,7 @@ Seit 2.7 zusätzlich (alle optional, alte Dateien bleiben lesbar – `normData` 
 `formTpl:[{id,no,title,descr,docId,freq,counter,fields:[{id,t,label,req,unit,min,max,opts}],off,createdAt,createdBy}]`, `formRec:[{id,tpl,tplNo,tplTitle,fields,vals,date,by,note,counter:{at,by}|null,edits[],createdAt,pc}]`.
 Seit 2.8: `mgmt:[{id,date,people,status:'entwurf'|'zu',snap,prevGoals[],goals[],wirk,aend,res,entsch,closedAt,closedBy,…}]`, `settings.mgmtMonths`, `measures[].mgmt`.
 Seit 2.9: `helps:[{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,createdBy,updatedAt,updatedBy,hist[]}]`, `settings.mods {key:0}`.
+Seit 3.0: `dfCats:[{id,name,parent}]`, `dfiles:[{id,title,fname,path,size,ext,cat,note,text,at,by,updatedAt,updatedBy}]` (Dateien in `Formulare/`).
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
 
 Lesestatus: bestätigt, wenn `reads[doc][person].v >= readV`; älter = orange („neu lesen“).
@@ -183,4 +191,4 @@ Der Testserver hält die Dateien nur im Speicher: vor jedem Lauf neu starten.
 ## Ausbaustufen (geplant)
 - Stufe 2: **erledigt in 2.7** (Schulungen mit Quiz, Fehler-/Beschwerdeprotokoll, ausfüllbare Formulare). Denkbar als Feinschliff: Formular-Bilder/Unterschrift, Schulungen aus Kapitel-Änderungen automatisch vorschlagen.
 - Stufe 3: **erledigt in 2.8** (Erinnerungen je Bereich/Arbeitsplatz, Fristen-Übersicht, Managementbewertung).
-- Stufe 4: **Teil 1 in 2.9** (Reiter-Gruppen, Bereiche ausschaltbar, Arbeitshilfen); Rest siehe „Seit 2.9“.
+- Stufe 4: **Teil 1 in 2.9** (Reiter-Gruppen, Bereiche ausschaltbar, Arbeitshilfen); Teil 2 in 3.0 (Formulare-Ablage, Anleitungen, Einstellungen nach Reitern); Rest (Geräte, Lieferanten, Temperaturauswertung …) siehe „Seit 2.9“.

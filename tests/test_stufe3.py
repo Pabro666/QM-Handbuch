@@ -87,7 +87,7 @@ async def main():
 
         # ================= ERINNERUNGEN =================
         check(await L.evaluate("rmGet().areas.length") == 9 and await T.evaluate("rmGet().areas.join()") == 'train,forms,reads', "Standard: Leitung alle Bereiche, Mitarbeiter nur ihre drei")
-        await L.evaluate("setView('settings')"); await L.wait_for_timeout(250)
+        await L.evaluate("setSec='dl'; setView('settings')"); await L.wait_for_timeout(250)
         check(await L.locator('#remindCard').count() == 1 and await L.locator('.rmA').count() == 9, "Einstellungen: Erinnerungs-Karte mit 9 Bereichen (Leitung)")
         await T.evaluate("setView('settings')"); await T.wait_for_timeout(250); check(await T.locator('#remindCard').count() == 1 and await T.locator('.rmA').count() == 3, "Mitarbeiter-PC: Erinnerungs-Karte mit 3 Bereichen")
         # Banner
@@ -108,7 +108,7 @@ async def main():
         await L.evaluate("lsSet('remind', JSON.stringify({on:1, lead:7, areas:[]}))"); check(await L.evaluate("rmItems().length") == 0, "Kein Bereich gewählt → keine Erinnerung")
         await L.evaluate("rmBanner(null); rmCheck(true)"); await L.wait_for_timeout(200); check(await L.locator('#rmBanner').count() == 0, "Ohne Punkte kein Hinweis")
         # Einstellungen per Oberfläche
-        await L.evaluate("lsSet('remind', null); setView('settings')"); await L.wait_for_timeout(250)
+        await L.evaluate("lsSet('remind', null); setSec='dl'; setView('settings')"); await L.wait_for_timeout(250)
         await L.select_option('#rmLead', '14'); await L.wait_for_timeout(250); await L.uncheck('.rmA[value=review]'); await L.wait_for_timeout(250)
         o = json.loads(await L.evaluate("lsGet('remind')")); check(o['lead'] == 14 and 'review' not in o['areas'] and len(o['areas']) == 8 and o['on'] == 1, f"Einstellungen werden je Arbeitsplatz gespeichert {o['lead']}")
         check('Gespeichert' in await flash_txt(L), "Rückmeldung „Gespeichert“")
@@ -117,9 +117,9 @@ async def main():
         await L.evaluate("lsSet('remind', JSON.stringify({on:0, sys:1, lead:7}))"); await L.evaluate("rmCheck(false)"); await L.wait_for_timeout(400)
         nt = await L.evaluate("window.__notes"); check(len(nt) == 1 and 'Erinnerung' in nt[0][0] and 'Maßnahmen' in nt[0][1]['body'] and await L.locator('#rmBanner').count() == 0, "Nur Windows-Benachrichtigung (ohne Hinweis im Programm)")
         await L.evaluate("rmCheck(false)"); await L.wait_for_timeout(300); check(len(await L.evaluate("window.__notes")) == 1, "Dieselbe Benachrichtigung wird am selben Tag nicht wiederholt")
-        await L.evaluate("lsSet('remind', JSON.stringify({on:1, sys:1, lead:7}))"); await L.evaluate("setView('settings')"); await L.click('#rmTest'); await L.wait_for_timeout(500)
+        await L.evaluate("lsSet('remind', JSON.stringify({on:1, sys:1, lead:7}))"); await L.evaluate("setSec='dl'; setView('settings')"); await L.click('#rmTest'); await L.wait_for_timeout(500)
         check(len(await L.evaluate("window.__notes")) == 2 and await L.locator('#rmBanner').count() == 1, "Test-Erinnerung zeigt Hinweis und Benachrichtigung")
-        await L.evaluate("window.Notification = class { static get permission(){ return 'denied'; } }; 0; lsSet('remind', JSON.stringify({on:1, sys:1}))"); await L.evaluate("setView('settings')"); await L.wait_for_timeout(250)
+        await L.evaluate("window.Notification = class { static get permission(){ return 'denied'; } }; 0; lsSet('remind', JSON.stringify({on:1, sys:1}))"); await L.evaluate("setSec='dl'; setView('settings')"); await L.wait_for_timeout(250)
         check('blockiert' in await app_text(L), "Blockierte Benachrichtigung: verständlicher Hinweis")
         await L.evaluate("lsSet('remind', JSON.stringify({on:0}))"); await L.evaluate("rmBanner(null)")
 
@@ -199,7 +199,7 @@ async def main():
         await L.evaluate("setView('hilfe')"); await L.wait_for_timeout(200); check(await L.locator('#hl_dl').count() == 1 and await L.locator('#hl_mgmt').count() == 1, "Anleitung: Themen Fristen und Managementbewertung")
         for pg, nm in ((L, 'l'), (T, 't')):
             await pg.evaluate("dlArea=''; setView('dl')"); await pg.wait_for_timeout(200); await pg.screenshot(path=os.path.join(HERE, f'screenshot_s3_{nm}_dl.png'), full_page=True)
-        await L.evaluate("lsSet('remind', JSON.stringify({on:1})); rmBanner(null); setView('settings')"); await L.evaluate("rmTest()"); await L.wait_for_timeout(300); await L.screenshot(path=os.path.join(HERE, 'screenshot_s3_l_settings.png'), full_page=True)
+        await L.evaluate("lsSet('remind', JSON.stringify({on:1})); rmBanner(null); setSec='dl'; setView('settings')"); await L.evaluate("rmTest()"); await L.wait_for_timeout(300); await L.screenshot(path=os.path.join(HERE, 'screenshot_s3_l_settings.png'), full_page=True)
         await L.evaluate("setView('mgmt')"); await L.wait_for_timeout(200); await L.screenshot(path=os.path.join(HERE, 'screenshot_s3_l_mgmt.png'), full_page=True)
         check(not errs, f"Keine JavaScript-Fehler {errs}")
         await b.close()

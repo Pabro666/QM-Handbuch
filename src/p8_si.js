@@ -502,7 +502,7 @@ const HELP = {
     <li><b>📋 Interne Audits</b> – oben die <b>internen Audits</b> (Mitarbeiter auditieren sich gegenseitig und haken Kapitel ab), darunter die <b>Lesebestätigungen</b> (jede/r bestätigt, dass er/sie die gültige Fassung gelesen hat).</li>
     <li><b>🎓 Schulungen</b> – Schulungen und Unterweisungen: Teilnahme am PC bestätigen oder ein kurzes Quiz machen; Nachweise als PDF.</li>
     <li><b>📝 Fehler &amp; Beschwerden</b> – Fehler, Beinahe-Fehler und Beschwerden melden (auch anonym); die Leitung sucht die Ursache und legt Maßnahmen fest.</li>
-    <li><b>📄 Formulare</b> – Protokolle und Checklisten am PC ausfüllen (z. B. Temperaturkontrolle, Reinigung, Wareneingang).</li>
+    <li><b>📄 Anleitungen</b> – Protokolle und Checklisten am PC ausfüllen (z. B. Temperaturkontrolle, Reinigung, Wareneingang).</li>
     <li><b>🔍 Selbstinspektion</b> – die jährliche Selbstüberprüfung nach § 2a ApBetrO mit fertigen Fragen und PDF-Protokoll (nur Leitung / Berechtigte).</li>
     <li><b>🛠️ Maßnahmen</b> – was verbessert werden muss, mit Verantwortlichem, Frist und Wirksamkeitsprüfung (nur Leitung / Berechtigte).</li>
     <li><b>🔗 Links</b> – wichtige Internetseiten (ABDA, AMK, Behörden …).</li>
@@ -564,7 +564,7 @@ const HELP = {
 };
 const HELP_ORDER = ['start', 'hb', 'bak', 'audit', 'reads', 'edit', 'release', 'flow', 'import', 'si', 'mass', 'links', 'archiv', 'download', 'people', 'install', 'backup', 'faq'];
 function renderHilfe(){
-  app().innerHTML = `<div class="card"><h2 style="margin-bottom:4px">❓ Anleitung</h2><p class="muted" style="margin-top:0">Klicken Sie auf ein Thema, um es aufzuklappen. Im Programm führt das runde <span class="qhelp" style="cursor:default">?</span> neben einer Überschrift direkt zur passenden Erklärung.</p>
+  app().innerHTML = `<div class="card"><h2 style="margin-bottom:4px">❓ Hilfe</h2><p class="muted" style="margin-top:0">Klicken Sie auf ein Thema, um es aufzuklappen. Im Programm führt das runde <span class="qhelp" style="cursor:default">?</span> neben einer Überschrift direkt zur passenden Erklärung.</p>
     ${HELP_ORDER.filter(k => HELP[k]).map((k, i) => `<details class="hlp" id="hl_${k}" ${i === 0 ? 'open' : ''}><summary>${esc(HELP[k][0])}</summary><div class="hlpb">${HELP[k][1]}</div></details>`).join('')}</div>
     <p class="small muted">Programmversion ${esc(APP_VERSION)} · Bei Fragen zur Einrichtung hilft Claude.</p>`;
 }

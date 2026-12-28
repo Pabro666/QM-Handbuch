@@ -23,3 +23,9 @@ Neu in 2.7 (Stufe 2): **🎓 Schulungen** (Teilnahme per Klick oder Quiz, Präse
 - Reiter übersichtlich in 5 Gruppen mit Unterzeile
 - Bereiche in den Einstellungen ein- und ausschaltbar (Daten bleiben erhalten)
 - 🧰 Arbeitshilfen: Abläufe Schritt für Schritt, von allen schreib- und änderbar, mit früheren Fassungen und PDF
+
+## Neu in 3.0
+- 📑 Formulare: Dateien (z. B. Word-Vorlagen) dauerhaft ablegen, in Kategorien und Unterordnern ordnen, suchen (Name/Inhalt) und drucken
+- Die ausfüllbaren Protokolle heißen jetzt „Anleitungen“, die Anleitung des Programms „Hilfe“
+- Suche nach Name oder Inhalt auch bei Anleitungen und Arbeitshilfen
+- Einstellungen sind nach den Reitern geordnet

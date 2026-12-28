@@ -1,7 +1,7 @@
 /* ============================================================
    🧭 MANAGEMENTBEWERTUNG (seit 2.8) – jährliche Bewertung des QM-Systems durch die Apothekenleitung
    Das Programm trägt die Zahlen des Zeitraums automatisch zusammen (Audits, Selbstinspektion, Maßnahmen, Fehler & Beschwerden,
-   Schulungen, Lesebestätigungen, Formulare, Handbuch); die Leitung bewertet, legt Ziele/Entscheidungen fest und schließt ab.
+   Schulungen, Lesebestätigungen, Anleitungen, Handbuch); die Leitung bewertet, legt Ziele/Entscheidungen fest und schließt ab.
    Daten: data.mgmt:[{id,date,people,status:'entwurf'|'zu',snap,snapAt,prevGoals:[{t,res,note}],goals:[t],wirk,aend,res,entsch,
      closedAt,closedBy,createdAt,createdBy}]   Verknüpfung zu Maßnahmen: measures[].mgmt = Bewertungs-ID (Anlass „mgmt“)
    Rhythmus: settings.mgmtMonths (6|12|24, Standard 12)
@@ -44,7 +44,7 @@ function mgmtSnapRows(s){
     ['Maßnahmen', s.ms.neu + ' neu angelegt · ' + s.ms.eff + ' als wirksam abgeschlossen · ' + s.ms.open + ' offen (' + s.ms.over + ' überfällig) · ' + s.ms.pending + ' warten auf Wirksamkeitsprüfung'],
     ['Fehler, Beinahe-Fehler, Beschwerden', s.inc.n + ' Meldungen (' + s.inc.fehler + ' Fehler, ' + s.inc.beinahe + ' Beinahe-Fehler, ' + s.inc.besch + ' Beschwerden, ' + s.inc.amk + ' Arzneimittelrisiko) · ' + s.inc.open + ' noch offen' + (s.inc.avg ? ' · Bearbeitung durchschnittlich ' + s.inc.avg + ' Tage' : '')],
     ['Schulungen', s.tr.n + ' Schulungen · Teilnahmequote ' + s.tr.pct + ' % · ' + s.tr.open + ' noch offen'],
-    ['Formulare / Protokolle', s.fr.n + ' Einträge in ' + s.fr.tpl + ' Vorlagen · ' + s.fr.abw + ' mit Abweichung']
+    ['Anleitungen / Protokolle', s.fr.n + ' Einträge in ' + s.fr.tpl + ' Vorlagen · ' + s.fr.abw + ' mit Abweichung']
   ];
 }
 
@@ -141,7 +141,7 @@ function mgmtSection(){
 }
 Object.assign(HELP, {
   mgmt: ['Managementbewertung', `<p style="margin-top:0">Einmal im Jahr bewertet die Apothekenleitung, ob das QM-System <b>funktioniert</b> – das fordern QM-Normen und prüft gern die Behörde. Das Programm erledigt die Fleißarbeit.</p>
-    <ol class="steps"><li>Reiter <b>🧭 Managementbewertung</b> → <b>➕ Neue Managementbewertung</b>. Die <b>Zahlen</b> (Audits, Selbstinspektion, Maßnahmen, Meldungen, Schulungen, Lesebestätigungen, Formulare) stehen automatisch da.</li>
+    <ol class="steps"><li>Reiter <b>🧭 Managementbewertung</b> → <b>➕ Neue Managementbewertung</b>. Die <b>Zahlen</b> (Audits, Selbstinspektion, Maßnahmen, Meldungen, Schulungen, Lesebestätigungen, Anleitungen) stehen automatisch da.</li>
     <li>Sie tragen ein: Teilnehmer, ob die <b>Ziele der letzten Bewertung</b> erreicht wurden, Ihre <b>Bewertung</b>, Verbesserungsbedarf, Ressourcen, Entscheidungen und <b>neue Qualitätsziele</b>.</li>
     <li>Folgt aus der Bewertung etwas zu tun, legen Sie mit <b>🛠️ Maßnahme</b> eine Maßnahme an (Frist, Verantwortlicher).</li>
     <li><b>✅ Abschließen</b> hält die Zahlen fest. Danach <b>🖨️ Bericht (PDF)</b> drucken und <b>unterschreiben</b>. Die nächste Bewertung wird rechtzeitig angezeigt (⏰ Fristen).</li></ol>

@@ -5,13 +5,14 @@
    Jeder darf Arbeitshilfen schreiben und ändern (Verlauf bleibt erhalten); archivieren canEdit(), löschen lead().
    ============================================================ */
 const MODS = {
+  dfl:   { ic: '📑', t: 'Formulare', d: 'Dateien (z. B. Word-Vorlagen) ablegen, in Kategorien ordnen, suchen und ausdrucken.' },
   ah:    { ic: '🧰', t: 'Arbeitshilfen', d: 'Einzelne Abläufe Schritt für Schritt erklärt – auch von Mitarbeitern selbst geschrieben.' },
   train: { ic: '🎓', t: 'Schulungen', d: 'Schulungen und Unterweisungen mit Nachweis und Quiz.' },
   inc:   { ic: '📝', t: 'Fehler & Beschwerden', d: 'Meldungen von Fehlern, Beinahe-Fehlern und Beschwerden.' },
-  forms: { ic: '📄', t: 'Formulare', d: 'Ausfüllbare Formulare (z. B. Temperaturprotokoll).' },
+  forms: { ic: '📄', t: 'Anleitungen', d: 'Ausfüllbare Anleitungen (z. B. Temperaturprotokoll).' },
   mgmt:  { ic: '🧭', t: 'Managementbewertung', d: 'Jährliche Bewertung des QM durch die Leitung.' }
 };
-const MOD_VIEW = { ah: 'ah', train: 'train', inc: 'inc', forms: 'forms', mgmt: 'mgmt' };
+const MOD_VIEW = { dfl: 'dfl', ah: 'ah', train: 'train', inc: 'inc', forms: 'forms', mgmt: 'mgmt' };
 const MOD_AREA = { train: 'train', inc: 'inc', forms: 'forms', mgmt: 'mgmt' };   // Bereich in der Fristen-Übersicht → Schlüssel
 function modOn(k){ const m = S().mods; return !(m && typeof m === 'object' && m[k] === 0) ; }
 function modSet(k, on){
@@ -19,15 +20,51 @@ function modSet(k, on){
   mutate(d => { const m = d.settings.mods = d.settings.mods && typeof d.settings.mods === 'object' ? d.settings.mods : {}; if (on) delete m[k]; else m[k] = 0; if (!Object.keys(m).length) delete d.settings.mods; logAdd(d, 'Bereich „' + (MODS[k] ? MODS[k].t : k) + '“ ' + (on ? 'eingeschaltet' : 'ausgeschaltet')); })
     .then(() => { if (!on && view === MOD_VIEW[k]) view = 'hb'; render(); flash(on ? '✓ Eingeschaltet' : '✓ Ausgeschaltet – die Daten bleiben erhalten'); });
 }
-function modsCardHtml(){
+function modsCardHtml(keys){
   if (!lead()) return '';
+  const ks = (keys || Object.keys(MODS)).filter(k => MODS[k]);
   return `<div class="card"><h2>🧩 Bereiche ein- und ausschalten ${helpBtn('mods')}</h2>
-    <p class="small muted" style="margin-top:0">Hier bestimmen Sie, welche Bereiche das Programm zeigt – für <b>alle</b> Arbeitsplätze. Ausgeschaltete Bereiche verschwinden aus den Reitern, von der Startseite und aus den Fristen. <b>Nichts wird gelöscht</b>: Beim Wiedereinschalten ist alles wieder da.</p>
-    <table class="lst"><tbody>${Object.entries(MODS).map(([k, m]) => `<tr><td style="width:36px;font-size:20px">${m.ic}</td><td><b>${esc(m.t)}</b><div class="small muted">${esc(m.d)}</div></td><td style="width:170px;text-align:right">${modOn(k) ? '<span class="badge green">eingeschaltet</span> <button class="btn ghost small" onclick="modSet(\'' + k + '\',false)">Ausschalten</button>' : '<span class="badge">ausgeschaltet</span> <button class="btn gold small" onclick="modSet(\'' + k + '\',true)">Einschalten</button>'}</td></tr>`).join('')}</tbody></table></div>`;
+    <p class="small muted" style="margin-top:0">Welche Bereiche zeigt das Programm? Gilt für <b>alle</b> Arbeitsplätze. Ein ausgeschalteter Bereich verschwindet aus den Reitern, von der Startseite und aus den Fristen. <b>Nichts wird gelöscht</b> – beim Wiedereinschalten ist alles wieder da.</p>
+    <table class="lst"><tbody>${ks.map(k => { const m = MODS[k]; return `<tr><td style="width:36px;font-size:20px">${m.ic}</td><td><b>${esc(m.t)}</b><div class="small muted">${esc(m.d)}</div></td><td style="width:210px;text-align:right">${modOn(k) ? '<span class="badge green">eingeschaltet</span> <button class="btn ghost small" onclick="modSet(\'' + k + '\',false)">Ausschalten</button>' : '<span class="badge">ausgeschaltet</span> <button class="btn gold small" onclick="modSet(\'' + k + '\',true)">Einschalten</button>'}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+
+/* ---------- ⚙️ Einstellungen, geordnet wie die Reiter ---------- */
+let setSec = '';
+const SET_SECS = [
+  ['hb', '📘 Handbuch', 'Reiter: Handbuch · Arbeitshilfen · Links · Archiv', 'lead'],
+  ['dl', '⏰ Fristen', 'Reiter: Fristen (und die Erinnerungen oben im Programm)', 'all'],
+  ['q', '✅ Qualität', 'Reiter: Interne Audits · Selbstinspektion · Maßnahmen · Fehler & Beschwerden · Managementbewertung', 'lead'],
+  ['al', '🏪 Alltag', 'Reiter: Formulare · Anleitungen · Schulungen', 'lead'],
+  ['allg', '⚙️ Allgemein', 'Mitarbeiter, Rechte, Sicherung, dieser PC, App', 'all']
+];
+function setRhythmCard(){
+  const sel = (id, fn, opts, cur) => `<select id="${id}" data-nokeep="1" style="width:auto" onchange="${fn}">${opts.map(([v, t]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  return `<div class="card"><h2>⏱️ Rhythmen und Fristen</h2><p class="small muted" style="margin-top:0">Wie oft sollen die einzelnen Dinge gemacht werden? Die Fristen erscheinen automatisch unter ⏰ Fristen.</p>
+    <table class="lst"><tbody>
+    <tr><td><b>📋 Interne Audits</b><div class="small muted">Reiter ✅ Qualität › Interne Audits</div></td><td>${sel('stAud', 'setAudPerYear(this.value)', [[1, '1× jährlich'], [2, '2× jährlich']], audPerYear())}</td></tr>
+    <tr><td><b>🔍 Selbstinspektion</b><div class="small muted">Reiter ✅ Qualität › Selbstinspektion</div></td><td>${sel('stSi', "setS('siMonths', this.value)", [[6, 'alle 6 Monate'], [12, 'alle 12 Monate'], [24, 'alle 24 Monate']], siMonths())}</td></tr>
+    <tr><td><b>🧭 Managementbewertung</b><div class="small muted">Reiter ✅ Qualität › Managementbewertung</div></td><td>${sel('stMg', 'setMgmtMonths(this.value)', [[6, 'alle 6 Monate'], [12, 'jährlich'], [24, 'alle 2 Jahre']], mgmtMonths())}</td></tr>
+    <tr><td><b>📘 Überprüfung der Kapitel</b><div class="small muted">Reiter 📘 Handbuch – steht unter „Apotheke und Handbuch“</div></td><td><span class="small muted">alle ${reviewMonths()} Monate</span> <button class="btn ghost small" onclick="setSec='hb';render()">ändern →</button></td></tr>
+    </tbody></table></div>`;
+}
+function settingsSecs(){ return SET_SECS.filter(s => s[3] === 'all' || lead()); }
+function setSecHtml(k){
+  const L = lead();
+  if (k === 'hb') return setCardApo() + setCardGroups() + setCardVarch() + modsCardHtml(['ah']);
+  if (k === 'dl') return (typeof remindCardHtml === 'function' ? remindCardHtml() : '');
+  if (k === 'q') return setRhythmCard() + modsCardHtml(['inc', 'mgmt']) + '<div class="card"><p class="small muted" style="margin:0">💡 Die eigenen Fragen der Selbstinspektion und die Auditfragen ändern Sie direkt in den Reitern <b>Selbstinspektion</b> bzw. <b>Interne Audits</b>.</p></div>';
+  if (k === 'al') return modsCardHtml(['dfl', 'forms', 'train']) + '<div class="card"><p class="small muted" style="margin:0">💡 Vorlagen für Anleitungen legen Sie im Reiter <b>Anleitungen</b> an, Kategorien für Formulare im Reiter <b>Formulare</b> („📁 Neue Kategorie“).</p></div>';
+  return (L ? setCardPeople() + setCardPin() + setCardBackup() : '') + setCardPc() + installCard() + (!L ? loginCard() : '');
+}
+function renderSettings(){
+  const secs = settingsSecs(); if (!secs.some(s => s[0] === setSec)) setSec = secs[0][0];
+  const cur = secs.find(s => s[0] === setSec);
+  app().innerHTML = `<div class="card setnav"><h2 style="margin:0 0 8px">⚙️ Einstellungen</h2><div class="row">${secs.map(s => `<button class="btn ${s[0] === setSec ? 'green' : 'ghost'}" data-sec="${s[0]}" onclick="setSec='${s[0]}';render();window.scrollTo(0,0)">${s[1]}</button>`).join('')}</div>
+    <p class="small muted" style="margin:10px 0 0">${esc(cur[1])} – ${esc(cur[2])}${lead() ? '' : ' · Hier sehen Sie nur die Einstellungen für diesen PC.'}</p></div>${setSecHtml(setSec)}`;
 }
 
 /* ---------- Reiter in Gruppen ---------- */
-const TAB_GROUPS = [['g_hb', '📘 Handbuch', ['hb', 'ah', 'links', 'archiv']], ['g_dl', '⏰ Fristen', ['dl']], ['g_q', '✅ Qualität', ['reads', 'si', 'mass', 'inc', 'mgmt']], ['g_al', '🏪 Alltag', ['train', 'forms']], ['g_h', '⚙️ Hilfe & Einstellungen', ['hilfe', 'settings']]];
+const TAB_GROUPS = [['g_hb', '📘 Handbuch', ['hb', 'ah', 'links', 'archiv']], ['g_dl', '⏰ Fristen', ['dl']], ['g_q', '✅ Qualität', ['reads', 'si', 'mass', 'inc', 'mgmt']], ['g_al', '🏪 Alltag', ['dfl', 'forms', 'train']], ['g_h', '⚙️ Hilfe & Einstellungen', ['hilfe', 'settings']]];
 function viewOk(v){
   const e = VIEWS.find(x => x[0] === v); if (!e) return false;
   for (const [m, vv] of Object.entries(MOD_VIEW)) if (vv === v && !modOn(m)) return false;
@@ -51,17 +88,17 @@ function tabsHtml(){
 let ahCur = '', ahQ = '', ahCat = '', ahShowOff = false;
 function ahById(id){ return data.helps.find(h => h.id === id); }
 function ahCats(){ return [...new Set(data.helps.filter(h => !h.off).map(h => h.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')); }
-function ahText(h){ return [h.title, h.cat, h.goal, h.who, h.notes, ...(h.steps || [])].join(' ').toLowerCase(); }
+function ahMatch(h, q){ return smMatch('ah', q, h.title + ' ' + (h.cat || ''), [h.goal, h.who, h.notes, ...(h.steps || [])].join(' ')); }
 function ahLines(s){ return String(s || '').split(/\r?\n/).map(x => x.replace(/^\s*(\d+[.)]|[-*•])\s*/, '').trim()).filter(Boolean).slice(0, 60); }
 function ahOpen(id){ ahCur = id; render(); window.scrollTo(0, 0); }
 function renderAh(){
   const h = ahCur ? ahById(ahCur) : null; if (ahCur && !h) ahCur = '';
   if (h) return app().innerHTML = ahDetailHtml(h);
-  const q = ahQ.trim().toLowerCase(), list = data.helps.filter(x => (ahShowOff ? x.off : !x.off) && (!ahCat || x.cat === ahCat) && (!q || ahText(x).includes(q))).sort((a, b) => String(a.cat || '~').localeCompare(String(b.cat || '~'), 'de') || a.title.localeCompare(b.title, 'de'));
+  const q = ahQ.trim().toLowerCase(), list = data.helps.filter(x => (ahShowOff ? x.off : !x.off) && (!ahCat || x.cat === ahCat) && ahMatch(x, q)).sort((a, b) => String(a.cat || '~').localeCompare(String(b.cat || '~'), 'de') || a.title.localeCompare(b.title, 'de'));
   const cats = ahCats(), nOff = data.helps.filter(x => x.off).length;
   app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">🧰 Arbeitshilfen ${helpBtn('ah')}</h2>${canEdit() && nOff ? `<button class="btn ghost small" onclick="ahShowOff=!ahShowOff;render()">${ahShowOff ? '← zurück zu den aktiven' : '🗄️ Archivierte (' + nOff + ')'}</button>` : ''}<button class="btn gold" onclick="ahDlg()">➕ Neue Arbeitshilfe</button></div>
     <p class="small muted">Hier wird erklärt, <b>wie etwas gemacht wird</b> – Schritt für Schritt, kurz und praktisch. Jede/r darf eine Arbeitshilfe schreiben oder verbessern; frühere Fassungen bleiben erhalten.</p>
-    <div class="row"><input id="ahQ" data-nokeep="1" style="flex:1;min-width:220px" placeholder="🔍 Arbeitshilfe suchen …" value="${esc(ahQ)}" oninput="ahQ=this.value;ahList()" autocomplete="off"></div>
+    <div class="row">${smBar('ah', '🔍 Arbeitshilfe suchen (Name oder Inhalt) …', 'ahQ=this.value;ahList()', 'ahList()', ahQ)}</div>
     ${cats.length ? `<div class="row" style="margin-top:8px"><button class="btn ${ahCat ? 'ghost' : 'green'} small" onclick="ahCat='';render()">Alle</button>${cats.map(c => `<button class="btn ${ahCat === c ? 'green' : 'ghost'} small" onclick="ahCat=${jsq(c)};render()">${esc(c)}</button>`).join('')}</div>` : ''}</div>
     <div id="ahList">${ahListHtml(list)}</div>`;
 }
@@ -70,7 +107,7 @@ function ahListHtml(list){
   return `<div class="card">${list.map(x => `<div class="ahrow" onclick="ahOpen(${jsq(x.id)})"><span class="ahic">🧰</span><div style="flex:1;min-width:200px"><b>${esc(x.title)}</b>${x.cat ? ` <span class="badge">${esc(x.cat)}</span>` : ''}<div class="small muted">${esc(x.goal || (x.steps || []).slice(0, 2).join(' → '))}</div></div><div class="small muted" style="text-align:right">${(x.steps || []).length} Schritte<br>${x.updatedAt ? fmtDate(isoDate(new Date(x.updatedAt))) : ''}</div></div>`).join('')}</div>`;
 }
 function ahList(){
-  const q = ahQ.trim().toLowerCase(), list = data.helps.filter(x => (ahShowOff ? x.off : !x.off) && (!ahCat || x.cat === ahCat) && (!q || ahText(x).includes(q))).sort((a, b) => String(a.cat || '~').localeCompare(String(b.cat || '~'), 'de') || a.title.localeCompare(b.title, 'de'));
+  const q = ahQ.trim().toLowerCase(), list = data.helps.filter(x => (ahShowOff ? x.off : !x.off) && (!ahCat || x.cat === ahCat) && ahMatch(x, q)).sort((a, b) => String(a.cat || '~').localeCompare(String(b.cat || '~'), 'de') || a.title.localeCompare(b.title, 'de'));
   const el = document.getElementById('ahList'); if (el) el.innerHTML = ahListHtml(list);
 }
 function ahDetailHtml(h){

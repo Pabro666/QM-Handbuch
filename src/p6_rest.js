@@ -58,7 +58,7 @@ const SOP_TPL = md(`
 ## 5. Dokumentation
 [[Was wird wo dokumentiert und wie lange aufbewahrt?]]
 ## 6. Mitgeltende Unterlagen
-[[Formulare, Checklisten, andere SOPs]]
+[[Anleitungen, Checklisten, andere SOPs]]
 `);
 function sop(zweck, geltung, zust, ablauf, doku, mit){
   return md(`## 1. Zweck\n${zweck}\n## 2. Geltungsbereich\n${geltung}\n## 3. Zuständigkeit\n${zust}\n## 4. Ablauf\n${ablauf}\n## 5. Dokumentation\n${doku}\n## 6. Mitgeltende Unterlagen\n${mit || '[[Formulare, Checklisten, andere SOPs]]'}`);

@@ -300,7 +300,7 @@ async def main():
         # Anzeige ohne „undefined“, Kacheln, Hilfe
         await L.evaluate("cur=''; setView('hb')"); await L.wait_for_timeout(250)
         await L.screenshot(path=os.path.join(HERE, 'screenshot_s2_l_start.png'), full_page=True)
-        tx = await app_text(L); check(all(x in tx for x in ['Schulungen', 'Fehler & Beschwerden', 'Formulare']), "Startseite: Kacheln für die drei neuen Bereiche")
+        tx = await app_text(L); check(all(x in tx for x in ['Schulungen', 'Fehler & Beschwerden', 'Anleitungen']), "Startseite: Kacheln für die drei neuen Bereiche")
         for pg, nm in ((L, 'Leitung'), (T, 'Mitarbeiter')):
             for v in ['train', 'inc', 'forms', 'hilfe']:
                 await pg.evaluate(f"frmSel=''; setView('{v}')"); await pg.wait_for_timeout(150)

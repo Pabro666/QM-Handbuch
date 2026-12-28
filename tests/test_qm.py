@@ -77,7 +77,7 @@ async def main():
         check(await T.locator(".tab[data-view=archiv]").count() == 0 and await L.locator(".tab[data-view=archiv]").count() == 1, "Archiv-Reiter nur für die Leitung")
 
         # ---------- Mitarbeiter anlegen
-        await L.evaluate("setView('settings')")
+        await L.evaluate("setSec='allg'; setView('settings')")
         for n, s in [('Anna Muster', 'AM'), ('Bert Beispiel', 'BB'), ('Cleo Test', 'CT')]:
             await L.click("text=➕ Mitarbeiter"); await L.fill("#pN", n); await L.fill("#pS", s); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(350)
         await L.click("text=➕ Mitarbeiter"); await L.fill("#pN", "anna muster"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(200)
@@ -230,7 +230,7 @@ async def main():
 
         # ---------- Rechte für einzelne Mitarbeiter
         cleo = next(x['id'] for x in pp if x['name'] == 'Cleo Test'); dora = next(x['id'] for x in pp if x['name'] == 'Dora Probe')
-        await L.evaluate("setView('settings')")
+        await L.evaluate("setSec='allg'; setView('settings')")
         await L.evaluate(f"personDlg({json.dumps(cleo)})"); await L.select_option("#pR", "edit"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(200)
         check('PIN fehlt' in await L.inner_text("#dlgH"), "Rechte ohne PIN nicht möglich"); await L.click("#dlgF >> text=OK")
         await L.evaluate(f"personDlg({json.dumps(cleo)})"); await L.select_option("#pR", "edit"); await L.fill("#pPin", "1234"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(400)
@@ -302,7 +302,7 @@ async def main():
         await L.evaluate(f"mutate(d => {{ d.docs.find(x => x.id === {json.dumps(a1['id'])}).draft = null; }})"); await L.wait_for_timeout(300)
 
         # ---------- Archivordner: ausschalten, von Hand löschen, Aufbewahrung
-        await L.evaluate("setView('settings')"); await L.click("text=Ausschalten (Einführungsphase)"); await L.click("#dlgF >> text=Ausschalten"); await L.wait_for_timeout(400)
+        await L.evaluate("setSec='hb'; setView('settings')"); await L.click("text=Ausschalten (Einführungsphase)"); await L.click("#dlgF >> text=Ausschalten"); await L.wait_for_timeout(400)
         n0 = len((await raw(L))['varch'])
         await L.evaluate(f"openDoc({json.dumps(a1['id'])})"); await L.click("text=✏️ Bearbeiten"); await L.evaluate("document.getElementById('edBody').insertAdjacentHTML('beforeend','<p>Neu</p>'); edDirty = true")
         await L.click("text=✅ Speichern und freigeben …"); await L.wait_for_timeout(300); await L.fill("#rNote", "Einführung"); await L.click("#dlgF >> text=✅ Jetzt freigeben"); await L.wait_for_timeout(600)
@@ -395,7 +395,7 @@ async def main():
         await L.evaluate(f"setNo({json.dumps(first['id'])}, {json.dumps(first['no'])})"); await L.wait_for_timeout(500); await L.evaluate("closeDlg()")
 
         # ---------- Als App installieren
-        await L.evaluate("setView('settings')")
+        await L.evaluate("setSec='allg'; setView('settings')")
         check(await L.locator("#installCard").count() == 1 and await L.locator("#instGo").count() == 1 and 'Apps' in await L.evaluate("document.getElementById('installCard').textContent"), "Einstellungen: großer Knopf 'Als App installieren' + Anleitung von Hand")
         await L.click("#instGo"); await L.wait_for_timeout(300)
         check(await L.evaluate("document.getElementById('dlg').open") and 'F5' in await L.inner_text("#dlgB"), "Ohne Edge-Angebot: Knopf erklärt, was zu tun ist (kein stummer Fehlschlag)")
@@ -408,11 +408,11 @@ async def main():
         check(mf['display'] == 'standalone' and {i['sizes'] for i in mf['icons']} == {'192x192', '512x512'} and mf['start_url'] == './' and mf['id'] == '/QM-Handbuch/', "manifest.json vollständig, eigene App-ID (nicht dieselbe wie der Kalender)")
 
         # ---------- PIN
-        await L.evaluate("setView('settings')"); await L.click("text=PIN festlegen"); await L.fill("#pin1", "4711"); await L.fill("#pin2", "4711"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(500)
+        await L.evaluate("setSec='allg'; setView('settings')"); await L.click("text=PIN festlegen"); await L.fill("#pin1", "4711"); await L.fill("#pin2", "4711"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(500)
         await L.evaluate("ssSet('leitOk',''); enterApp()"); await L.wait_for_timeout(200)
         check(await L.locator("#pinIn").count() == 1, "Leitung mit PIN: Abfrage beim Öffnen")
         await L.fill("#pinIn", "0000"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check('falsch' in await L.inner_text("#app"), "Falsche PIN abgelehnt")
-        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab.sub").count() == 14, "Richtige PIN öffnet (14 Reiter seit 2.9)")
+        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab.sub").count() == 15, "Richtige PIN öffnet (15 Reiter seit 3.0)")
 
         # ---------- 2.0: Ablaufdiagramme
         await sync(L); await L.evaluate(f"setView('hb'); openDoc({json.dumps(k1['id'])})"); await L.wait_for_timeout(200)
@@ -559,7 +559,7 @@ async def main():
             await L.evaluate(f"personDlg({json.dumps(ids[nm])})"); await L.select_option("#pP", po); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(350)
         r = await raw(L); po = {x['name'].split()[0]: x.get('pos') for x in r['people']}
         check(po['Anna'] == 'apo' and po['Bert'] == 'pta' and po['Cleo'] == 'pka' and po['Dora'] is None, f"Positionen gespeichert {po}")
-        await L.evaluate("setView('settings')"); await L.wait_for_timeout(150); st = await L.inner_text('#app')
+        await L.evaluate("setSec='allg'; setView('settings')"); await L.wait_for_timeout(150); st = await L.inner_text('#app')
         check('Position' in st and 'Apotheker/in' in st and 'PKA' in st, "Position in der Mitarbeiterliste (Einstellungen)")
         # Mitarbeiterliste im Handbuch
         await L.evaluate(f"setView('hb'); editDoc({json.dumps(k1['id'])})"); await L.wait_for_timeout(300)

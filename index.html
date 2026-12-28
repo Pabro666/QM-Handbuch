@@ -219,7 +219,7 @@ window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '2.9';
+const APP_VERSION = '3.0';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -234,7 +234,7 @@ let dirHandle = null, demo = false, data = emptyData(), lastMod = 0;
 let role = lsGet('rolle'), connected = false, queue = Promise.resolve(), lastSaveOk = true;
 let view = 'hb', cur = '', showDraft = false, editing = null, search = '', readPerson = '', readFilter = 'offen', tocOpen = new Set(JSON.parse(lsGet('tocOpen') || '[]'));
 
-function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [], trainings: [], incidents: [], formTpl: [], formRec: [], mgmt: [], helps: [] }; }
+function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [], trainings: [], incidents: [], formTpl: [], formRec: [], mgmt: [], helps: [], dfCats: [], dfiles: [] }; }
 function lsGet(k){ try { return localStorage.getItem('qm_' + k); } catch(e){ return null; } }
 function lsSet(k, v){ try { v == null ? localStorage.removeItem('qm_' + k) : localStorage.setItem('qm_' + k, v); } catch(e){} }
 function ssGet(k){ try { return sessionStorage.getItem('qm_' + k); } catch(e){ return null; } }
@@ -277,8 +277,15 @@ function normData(d){
   d.audits.forEach(r => { if (!Array.isArray(r.chapters)) r.chapters = []; if (!Array.isArray(r.people)) r.people = []; r.ticks = r.ticks && typeof r.ticks === 'object' ? r.ticks : {}; });
   d.auditQ = d.auditQ.filter(q => q && typeof q.q === 'string');
   if (!Array.isArray(d.settings.groups)) d.settings.groups = [];
-  /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Formulare */
+  /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Anleitungen */
   for (const k of ['trainings', 'incidents', 'formTpl', 'formRec']) if (!Array.isArray(d[k])) d[k] = [];
+  if (!Array.isArray(d.dfCats)) d.dfCats = [];   /* seit 3.0: Formulare (Dateiablage) */
+  d.dfCats = d.dfCats.filter(c => c && typeof c === 'object' && c.id && typeof c.name === 'string' && c.name);
+  d.dfCats.forEach(c => { c.parent = typeof c.parent === 'string' ? c.parent : ''; });
+  d.dfCats.forEach(c => { let n = 0, p = c; while (p && p.parent && n++ < 8) p = d.dfCats.find(x => x.id === p.parent); if (p && p.parent) c.parent = ''; if (!c.parent) return; if (!d.dfCats.some(x => x.id === c.parent)) c.parent = ''; });
+  if (!Array.isArray(d.dfiles)) d.dfiles = [];
+  d.dfiles = d.dfiles.filter(f => f && typeof f === 'object' && f.id && typeof f.path === 'string' && f.path && typeof f.title === 'string');
+  d.dfiles.forEach(f => { for (const k of ['fname', 'ext', 'note', 'text', 'cat']) f[k] = typeof f[k] === 'string' ? f[k] : ''; f.size = +f.size || 0; if (f.cat && !d.dfCats.some(c => c.id === f.cat)) f.cat = ''; });
   if (!Array.isArray(d.helps)) d.helps = [];   /* seit 2.9: Arbeitshilfen */
   d.helps = d.helps.filter(h => h && typeof h === 'object' && h.id && typeof h.title === 'string' && h.title);
   d.helps.forEach(h => { h.steps = Array.isArray(h.steps) ? h.steps.map(x => String(x)).filter(Boolean) : []; if (!Array.isArray(h.hist)) h.hist = []; h.hist = h.hist.filter(x => x && typeof x === 'object').slice(-10); h.off = !!h.off; for (const k of ['cat', 'goal', 'who', 'notes', 'docId']) h[k] = typeof h[k] === 'string' ? h[k] : ''; });
@@ -490,12 +497,12 @@ function welcome(){
   dialog('Willkommen im QM-Handbuch', lead() ? `<p style="margin-top:0">Hier pflegen Sie das QM-Handbuch der Apotheke:</p>
     <ul><li><b>📘 Handbuch</b>: Kapitel und SOPs lesen, bearbeiten und freigeben. Jede Freigabe bekommt eine neue Version; alte Versionen bleiben erhalten.</li>
     <li><b>📋 Interne Audits</b>: oben die internen Audits, darunter die Lesebestätigungen (wer welches Kapitel gelesen hat).</li>
-    <li><b>🎓 Schulungen</b>, <b>📝 Fehler &amp; Beschwerden</b> und <b>📄 Formulare</b>: Teilnahme bestätigen, Meldungen erfassen, Protokolle am PC ausfüllen.</li>
+    <li><b>🎓 Schulungen</b>, <b>📝 Fehler &amp; Beschwerden</b> und <b>📄 Anleitungen</b>: Teilnahme bestätigen, Meldungen erfassen, Protokolle am PC ausfüllen.</li>
     <li><b>⬇️ Herunterladen</b>: einzelne Kapitel oder das ganze Handbuch als Word oder PDF – auch als Paket für den Amtsapotheker.</li>
     <li><b>🗄️ Archiv</b>: Nicht mehr benötigte Kapitel werden archiviert, nicht gelöscht.</li></ul>
     ${S().pinHash ? '' : '<div class="hint">Tipp: Legen Sie unter ⚙️ Einstellungen eine <b>PIN</b> fest, damit nur die Leitung bearbeiten kann. Einzelnen Mitarbeitern können Sie dort ebenfalls Rechte zum Bearbeiten oder Freigeben geben.</div>'}`
     : `<p style="margin-top:0">Hier lesen Sie das QM-Handbuch der Apotheke. Am Ende jedes Kapitels bestätigen Sie mit einem Klick auf Ihren Namen, dass Sie es <b>gelesen und verstanden</b> haben.</p>
-    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten. Unter <b>🎓 Schulungen</b> bestätigen Sie Ihre Teilnahme, unter <b>📝 Fehler &amp; Beschwerden</b> melden Sie, was nicht gut gelaufen ist (auch anonym), und unter <b>📄 Formulare</b> füllen Sie Protokolle aus.</p>`,
+    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten. Unter <b>🎓 Schulungen</b> bestätigen Sie Ihre Teilnahme, unter <b>📝 Fehler &amp; Beschwerden</b> melden Sie, was nicht gut gelaufen ist (auch anonym), und unter <b>📄 Anleitungen</b> füllen Sie Protokolle aus.</p>`,
     [['Los geht’s', 'gold', closeDlg]]);
 }
 
@@ -1575,7 +1582,7 @@ async function openVarch(id){
 /* ============================================================
    ANZEIGE
    ============================================================ */
-const VIEWS = [['hb', '📘 Handbuch'], ['ah', '🧰 Arbeitshilfen'], ['reads', '📋 Interne Audits'], ['dl', '⏰ Fristen'], ['train', '🎓 Schulungen'], ['inc', '📝 Fehler & Beschwerden'], ['forms', '📄 Formulare'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['mgmt', '🧭 Managementbewertung', 'rel'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Anleitung'], ['settings', '⚙️ Einstellungen']];
+const VIEWS = [['hb', '📘 Handbuch'], ['ah', '🧰 Arbeitshilfen'], ['dfl', '📑 Formulare'], ['reads', '📋 Interne Audits'], ['dl', '⏰ Fristen'], ['train', '🎓 Schulungen'], ['inc', '📝 Fehler & Beschwerden'], ['forms', '📄 Anleitungen'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['mgmt', '🧭 Managementbewertung', 'rel'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Hilfe'], ['settings', '⚙️ Einstellungen']];
 function updateTabs(){
   updateUserBtn();
   if (typeof viewOk === 'function' && !viewOk(view) && !editing) view = 'hb';
@@ -1594,7 +1601,7 @@ function render(){
   const act = document.activeElement && app().contains(document.activeElement) ? document.activeElement.id : '';
   const opened = [...app().querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id);
   const sy = window.scrollY, tocEl = document.querySelector('.toc'), tocY = tocEl ? tocEl.scrollTop : 0;
-  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else if (view === 'train') renderTrain(); else if (view === 'inc') renderInc(); else if (view === 'forms') renderForms(); else if (view === 'dl') renderDl(); else if (view === 'ah') renderAh(); else if (view === 'mgmt' && canRelease()) renderMgmt(); else { view = 'hb'; renderHb(); }
+  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else if (view === 'train') renderTrain(); else if (view === 'inc') renderInc(); else if (view === 'forms') renderForms(); else if (view === 'dl') renderDl(); else if (view === 'ah') renderAh(); else if (view === 'dfl') renderDfl(); else if (view === 'mgmt' && canRelease()) renderMgmt(); else { view = 'hb'; renderHb(); }
   if (typeof renderFlows === 'function') renderFlows(app());
   if (typeof renderStaff === 'function') renderStaff(app());
   Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && app().contains(el)) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } });
@@ -2093,40 +2100,32 @@ function linkDlg(id){
 function linkDel(id){ const l = data.links.find(x => x.id === id); if (!l) return; dialog('Link löschen?', `<p style="margin-top:0">„${esc(l.title)}“ löschen?</p>`, [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { d.links = d.links.filter(x => x.id !== id); }); }]]); }
 
 /* ---------- ⚙️ Einstellungen ---------- */
-function renderSettings(){
-  const L = lead();
-  app().innerHTML = `
-  ${L ? `<div class="card"><h2>🏥 Apotheke und Handbuch</h2><div class="grid g2">
+function setCardApo(){ const L = lead(); return `<div class="card"><h2>🏥 Apotheke und Handbuch</h2><div class="grid g2">
       <div><label>Name der Apotheke</label><input id="sApo" value="${esc(S().apoName || '')}" placeholder="Luisen-Apotheke" onchange="setS('apoName', this.value)"></div>
       <div><label>Titel des Handbuchs</label><input id="sTitle" value="${esc(S().hbTitle || '')}" placeholder="Qualitätsmanagement-Handbuch" onchange="setS('hbTitle', this.value)"></div>
       <div><label>Apothekenleitung (wird bei Freigaben vorgeschlagen)</label><input id="sOwner" value="${esc(S().owner || '')}" onchange="setS('owner', this.value)"></div>
       <div><label>QM-Beauftragte/r (Name oder Kürzel)</label><input id="sQmb" value="${esc(S().qmb || '')}" list="pplList" placeholder="z. B. Kürzel" onchange="setS('qmb', this.value)"><datalist id="pplList">${activePeople().map(p => `<option value="${esc(p.short ? p.name + ' (' + p.short + ')' : p.name)}">`).join('')}</datalist></div>
-      <div><label>Überprüfung aller Kapitel alle … Monate</label><select id="sRev" onchange="setS('reviewMonths', this.value)">${[6, 12, 24, 36].map(m => `<option value="${m}" ${reviewMonths() === m ? 'selected' : ''}>${m} Monate</option>`).join('')}</select></div></div></div>
-  <div class="card"><div class="row"><h2 style="margin:0;flex:1">👥 Mitarbeiter ${helpBtn('people')}</h2><button class="btn ghost small" onclick="peopleFromCal()">📅 Aus dem Kalender übernehmen</button><button class="btn gold small" onclick="personDlg()">➕ Mitarbeiter</button></div>
+      <div><label>Überprüfung aller Kapitel alle … Monate</label><select id="sRev" onchange="setS('reviewMonths', this.value)">${[6, 12, 24, 36].map(m => `<option value="${m}" ${reviewMonths() === m ? 'selected' : ''}>${m} Monate</option>`).join('')}</select></div></div></div>`; }
+function setCardPeople(){ const L = lead(); return `<div class="card"><div class="row"><h2 style="margin:0;flex:1">👥 Mitarbeiter ${helpBtn('people')}</h2><button class="btn ghost small" onclick="peopleFromCal()">📅 Aus dem Kalender übernehmen</button><button class="btn gold small" onclick="personDlg()">➕ Mitarbeiter</button></div>
     <p class="small muted">Diese Namen erscheinen bei der Lesebestätigung, bei den internen Audits und in der Mitarbeiterliste im Handbuch (automatisch). Bitte bei jedem Mitarbeiter die <b>Position</b> eintragen (Apotheker/in, PTA, PKA, Sonstige). Neue Mitarbeiter können Sie jederzeit ergänzen; wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die bisherigen Bestätigungen bleiben als Nachweis erhalten. Unter „✏️ Ändern“ können Sie einzelnen Mitarbeitern <b>Rechte</b> geben (Bearbeiten oder Bearbeiten und Freigeben). Sie melden sich dann an jedem PC mit ihrer persönlichen PIN über „🔑 Anmelden“ oben an.</p>
     ${data.people.length ? `<table class="lst"><thead><tr><th>Name</th><th>Kürzel</th><th>Position</th><th>Status</th><th>Rechte</th><th>Gelesen</th><th></th></tr></thead><tbody>${[...data.people].sort((a, b) => (a.off ? 1 : 0) - (b.off ? 1 : 0) || a.name.localeCompare(b.name, 'de')).map(p => { const open = p.off ? 0 : openReadsOf(p.id).length;
-      return `<tr ${p.off ? 'style="opacity:.55"' : ''}><td><b>${esc(p.name)}</b></td><td>${esc(p.short || '')}</td><td>${POS[p.pos] ? esc(POS[p.pos]) : '<span class="muted small">–</span>'}</td><td>${p.off ? 'ausgeschieden' : 'aktiv'}</td><td class="small">${p.perm && !p.off ? '🔑 ' + esc(PERM[p.perm] || '') : '<span class="muted">lesen</span>'}</td><td>${p.off ? '' : open ? `<span class="badge red">${open} offen</span>` : '<span class="badge green">alles</span>'}</td><td class="nw"><button class="btn ghost small" onclick="personDlg(${jsq(p.id)})">✏️ Ändern</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="empty">Noch keine Mitarbeiter.</p>'}</div>
-  <div class="card"><h2>🔒 PIN für die Leitung</h2><p class="small muted" style="margin-top:0">Mit PIN kann nur die Leitung bearbeiten und freigeben. Die PIN ist ein Komfortschutz – keine echte Sicherheit.</p>
-    <div class="row">${S().pinHash ? '<span class="badge green">PIN ist gesetzt</span><button class="btn ghost small" onclick="pinDlg()">PIN ändern</button><button class="btn danger small" onclick="pinOff()">PIN entfernen</button>' : '<span class="badge grey">keine PIN</span><button class="btn gold small" onclick="pinDlg()">PIN festlegen</button>'}</div></div>
-  <div class="card"><h2>📚 Hauptkapitel (A, B, C …)</h2><p class="small muted" style="margin-top:0">Kapitel mit Nummern wie „A 1“, „B 2“ oder „C 10“ werden im Inhaltsverzeichnis unter ihrem Hauptkapitel zusammengefasst. Wenn Sie Ihre Datei „Inhaltsverzeichnis“ einlesen, werden die Namen automatisch übernommen.</p>
+      return `<tr ${p.off ? 'style="opacity:.55"' : ''}><td><b>${esc(p.name)}</b></td><td>${esc(p.short || '')}</td><td>${POS[p.pos] ? esc(POS[p.pos]) : '<span class="muted small">–</span>'}</td><td>${p.off ? 'ausgeschieden' : 'aktiv'}</td><td class="small">${p.perm && !p.off ? '🔑 ' + esc(PERM[p.perm] || '') : '<span class="muted">lesen</span>'}</td><td>${p.off ? '' : open ? `<span class="badge red">${open} offen</span>` : '<span class="badge green">alles</span>'}</td><td class="nw"><button class="btn ghost small" onclick="personDlg(${jsq(p.id)})">✏️ Ändern</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="empty">Noch keine Mitarbeiter.</p>'}</div>`; }
+function setCardPin(){ const L = lead(); return `<div class="card"><h2>🔒 PIN für die Leitung</h2><p class="small muted" style="margin-top:0">Mit PIN kann nur die Leitung bearbeiten und freigeben. Die PIN ist ein Komfortschutz – keine echte Sicherheit.</p>
+    <div class="row">${S().pinHash ? '<span class="badge green">PIN ist gesetzt</span><button class="btn ghost small" onclick="pinDlg()">PIN ändern</button><button class="btn danger small" onclick="pinOff()">PIN entfernen</button>' : '<span class="badge grey">keine PIN</span><button class="btn gold small" onclick="pinDlg()">PIN festlegen</button>'}</div></div>`; }
+function setCardGroups(){ const L = lead(); return `<div class="card"><h2>📚 Hauptkapitel (A, B, C …)</h2><p class="small muted" style="margin-top:0">Kapitel mit Nummern wie „A 1“, „B 2“ oder „C 10“ werden im Inhaltsverzeichnis unter ihrem Hauptkapitel zusammengefasst. Wenn Sie Ihre Datei „Inhaltsverzeichnis“ einlesen, werden die Namen automatisch übernommen.</p>
     <table class="lst"><tbody>${(S().groups || []).map(g => `<tr><td style="width:110px"><b>Kapitel ${esc(g.key)}</b></td><td><input value="${esc(g.title)}" maxlength="80" data-nokeep="1" onchange="setGroup(${jsq(g.key)}, this.value)"></td><td class="nw" style="width:60px"><button class="btn danger small" title="Entfernen" onclick="delGroup(${jsq(g.key)})">🗑️</button></td></tr>`).join('')}
-      <tr><td><input id="gK" maxlength="1" placeholder="z. B. F" style="width:80px"></td><td><input id="gT" maxlength="80" placeholder="Name des Hauptkapitels"></td><td><button class="btn gold small" onclick="addGroup()">➕</button></td></tr></tbody></table></div>
-  <div class="card"><h2>🗂️ Alte Versionen aufbewahren</h2><p class="small muted" style="margin-top:0">Bei jeder Änderung eines Kapitels (neue Freigabe oder Archivierung) wird die bisherige Fassung als Word-Datei im Unterordner „${esc(ARCH_DIR)}“ abgelegt – als Nachweis für den Amtsapotheker. Die Dateien sehen, laden und löschen Sie unter 🗄️ Archiv.</p>
+      <tr><td><input id="gK" maxlength="1" placeholder="z. B. F" style="width:80px"></td><td><input id="gT" maxlength="80" placeholder="Name des Hauptkapitels"></td><td><button class="btn gold small" onclick="addGroup()">➕</button></td></tr></tbody></table></div>`; }
+function setCardVarch(){ const L = lead(); return `<div class="card"><h2>🗂️ Alte Versionen aufbewahren</h2><p class="small muted" style="margin-top:0">Bei jeder Änderung eines Kapitels (neue Freigabe oder Archivierung) wird die bisherige Fassung als Word-Datei im Unterordner „${esc(ARCH_DIR)}“ abgelegt – als Nachweis für den Amtsapotheker. Die Dateien sehen, laden und löschen Sie unter 🗄️ Archiv.</p>
     <div class="grid g2"><div><label>Ablage alter Versionen</label><div class="row">${varchOn() ? '<span class="badge green">eingeschaltet</span><button class="btn ghost small" onclick="setVarchOn(false)">Ausschalten (Einführungsphase)</button>' : '<span class="badge red">ausgeschaltet</span><button class="btn gold small" onclick="setVarchOn(true)">Einschalten</button>'}</div></div>
     <div><label>Aufbewahrungsdauer</label><select id="sVy" onchange="setVarchYears(this.value)">${[[5, '5 Jahre (empfohlen)'], [10, '10 Jahre'], [0, 'unbegrenzt (nie automatisch löschen)']].map(([v, t]) => `<option value="${v}" ${varchYears() === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
-    <p class="small muted" style="margin-bottom:0">Zurzeit ${data.varch.length} ${data.varch.length === 1 ? 'Datei' : 'Dateien'} im Archivordner.</p></div>
-  <div class="card"><h2>💾 Sicherung ${helpBtn('backup')}</h2><p class="small muted" style="margin-top:0">Alles wird bei jeder Änderung sofort gespeichert. Zusätzlich liegt jeden Tag eine Kopie im Unterordner „Sicherungen“.</p>
-    <div class="row"><button class="btn ghost" onclick="backupNow()">💾 Jetzt eine Sicherungskopie anlegen</button><button class="btn ghost" onclick="exportJson()">⬇️ Alle Daten herunterladen</button><button class="btn danger" onclick="restoreDlg()">↩️ Sicherung wiederherstellen …</button></div></div>` : ''}
-  <div class="card"><h2>🖥️ Dieser PC</h2>
+    <p class="small muted" style="margin-bottom:0">Zurzeit ${data.varch.length} ${data.varch.length === 1 ? 'Datei' : 'Dateien'} im Archivordner.</p></div>`; }
+function setCardBackup(){ const L = lead(); return `<div class="card"><h2>💾 Sicherung ${helpBtn('backup')}</h2><p class="small muted" style="margin-top:0">Alles wird bei jeder Änderung sofort gespeichert. Zusätzlich liegt jeden Tag eine Kopie im Unterordner „Sicherungen“.</p>
+    <div class="row"><button class="btn ghost" onclick="backupNow()">💾 Jetzt eine Sicherungskopie anlegen</button><button class="btn ghost" onclick="exportJson()">⬇️ Alle Daten herunterladen</button><button class="btn danger" onclick="restoreDlg()">↩️ Sicherung wiederherstellen …</button></div></div>`; }
+function setCardPc(){ const L = lead(); return `<div class="card"><h2>🖥️ Dieser PC</h2>
     <p style="margin-top:0">Eingestellt als: <b>${esc(ROLES[role])}</b> <button class="btn ghost small" onclick="roleMenu()">Ändern</button></p>
     <p>Ordner: <b>${demo ? 'Probemodus' : esc(dirHandle && dirHandle.name || '')}</b> ${demo ? '' : '<button class="btn ghost small" onclick="pickFolder()">Anderen Ordner wählen</button>'}</p>
     <p>Programmversion: <b>${APP_VERSION}</b> · Updates kommen automatisch. <button class="btn ghost small" onclick="checkUpdate(true)">Nach Update suchen</button></p>
-    </div>
-  ${typeof modsCardHtml === 'function' ? modsCardHtml() : ''}
-  ${typeof remindCardHtml === 'function' ? remindCardHtml() : ''}
-  ${installCard()}
-  ${!L ? loginCard() : ''}`;
-}
+    </div>`; }
 function installCard(){
   const inst = isInstalled(), file = location.protocol === 'file:';
   return `<div class="card" id="installCard"><h2>📲 Als App installieren ${helpBtn('install')}</h2>
@@ -3567,7 +3566,7 @@ const HELP = {
     <li><b>📋 Interne Audits</b> – oben die <b>internen Audits</b> (Mitarbeiter auditieren sich gegenseitig und haken Kapitel ab), darunter die <b>Lesebestätigungen</b> (jede/r bestätigt, dass er/sie die gültige Fassung gelesen hat).</li>
     <li><b>🎓 Schulungen</b> – Schulungen und Unterweisungen: Teilnahme am PC bestätigen oder ein kurzes Quiz machen; Nachweise als PDF.</li>
     <li><b>📝 Fehler &amp; Beschwerden</b> – Fehler, Beinahe-Fehler und Beschwerden melden (auch anonym); die Leitung sucht die Ursache und legt Maßnahmen fest.</li>
-    <li><b>📄 Formulare</b> – Protokolle und Checklisten am PC ausfüllen (z. B. Temperaturkontrolle, Reinigung, Wareneingang).</li>
+    <li><b>📄 Anleitungen</b> – Protokolle und Checklisten am PC ausfüllen (z. B. Temperaturkontrolle, Reinigung, Wareneingang).</li>
     <li><b>🔍 Selbstinspektion</b> – die jährliche Selbstüberprüfung nach § 2a ApBetrO mit fertigen Fragen und PDF-Protokoll (nur Leitung / Berechtigte).</li>
     <li><b>🛠️ Maßnahmen</b> – was verbessert werden muss, mit Verantwortlichem, Frist und Wirksamkeitsprüfung (nur Leitung / Berechtigte).</li>
     <li><b>🔗 Links</b> – wichtige Internetseiten (ABDA, AMK, Behörden …).</li>
@@ -3629,7 +3628,7 @@ const HELP = {
 };
 const HELP_ORDER = ['start', 'hb', 'bak', 'audit', 'reads', 'edit', 'release', 'flow', 'import', 'si', 'mass', 'links', 'archiv', 'download', 'people', 'install', 'backup', 'faq'];
 function renderHilfe(){
-  app().innerHTML = `<div class="card"><h2 style="margin-bottom:4px">❓ Anleitung</h2><p class="muted" style="margin-top:0">Klicken Sie auf ein Thema, um es aufzuklappen. Im Programm führt das runde <span class="qhelp" style="cursor:default">?</span> neben einer Überschrift direkt zur passenden Erklärung.</p>
+  app().innerHTML = `<div class="card"><h2 style="margin-bottom:4px">❓ Hilfe</h2><p class="muted" style="margin-top:0">Klicken Sie auf ein Thema, um es aufzuklappen. Im Programm führt das runde <span class="qhelp" style="cursor:default">?</span> neben einer Überschrift direkt zur passenden Erklärung.</p>
     ${HELP_ORDER.filter(k => HELP[k]).map((k, i) => `<details class="hlp" id="hl_${k}" ${i === 0 ? 'open' : ''}><summary>${esc(HELP[k][0])}</summary><div class="hlpb">${HELP[k][1]}</div></details>`).join('')}</div>
     <p class="small muted">Programmversion ${esc(APP_VERSION)} · Bei Fragen zur Einrichtung hilft Claude.</p>`;
 }
@@ -4694,7 +4693,7 @@ function incSave(id, pre){
   if (!date) return document.getElementById('iD').focus(); if (date > today()) return flash('Das Datum liegt in der Zukunft');
   const val = { kind: g('iK'), date, area: g('iA'), desc, immediate: g('iI'), sev: g('iS') };
   const by = g('iW'); if (by !== null) val.by = by;
-  if (!E && pre && pre.docId) val.docId = pre.docId;   // aus einem Formular gemeldet: Bezug zum Kapitel bleibt erhalten
+  if (!E && pre && pre.docId) val.docId = pre.docId;   // aus einer Anleitung gemeldet: Bezug zum Kapitel bleibt erhalten
   if (E) Object.assign(val, { cause: g('iC'), resp: g('iR'), docId: g('iDoc'), amk: g('iAmk'), amkNote: g('iAn'), reply: g('iRe') });
   if (!INC_KIND[val.kind]) return;
   if (by) lsSet('incBy', by); else if (by === '') lsSet('incBy', null);
@@ -4767,7 +4766,7 @@ function incSection(){
 }
 
 /* ============================================================
-   📄 FORMULARE (seit 2.7) – ausfüllbare Formulare und Protokolle
+   📄 FORMULARE (seit 2.7) – ausfüllbare Anleitungen und Protokolle
    Die Leitung (bzw. wer freigeben darf) legt Vorlagen an (oder übernimmt eine Mustervorlage) und bearbeitet sie.
    Alle Mitarbeiter füllen sie am PC aus (Name + Datum, Pflichtfelder, Sollbereiche). Werte außerhalb des Sollbereichs
    werden rot markiert und führen auf Wunsch zu einer Meldung. Gegenzeichnung durch die Leitung, PDF (ausgefüllt,
@@ -4842,15 +4841,16 @@ function frmCleanFields(fs){
     ...(f.t === 'sel' ? { opts: (Array.isArray(f.opts) ? f.opts : []).map(o => String(o).trim().slice(0, 80)).filter(Boolean).slice(0, 15) } : {}) }));
 }
 
-/* ---------- Reiter „📄 Formulare“ ---------- */
+/* ---------- Reiter „📄 Anleitungen“ ---------- */
 function renderForms(){
   if (frmSel && (!frmById(frmSel) || (frmById(frmSel).off && !canRelease()))) frmSel = '';   // archivierte Vorlagen sehen nur Berechtigte
   if (frmSel) return renderFormDetail();
-  const R = canRelease(), act = frmList(false), arch = R ? frmList(true) : [];
-  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📄 Formulare ${helpBtn('forms')}</h2>
+  const R = canRelease(), act = frmList(false).filter(t => smMatch('forms', SQ.forms, (t.no || '') + ' ' + t.title, [t.descr, ...(t.fields || []).map(f => f.label + ' ' + (f.opts || []).join(' ')), ...frmRecs(t.id).map(r => Object.values(r.vals || {}).join(' ') + ' ' + (r.note || ''))].join(' '))), arch = R ? frmList(true) : [];
+  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📄 Anleitungen ${helpBtn('forms')}</h2>
       ${R ? `<button class="btn ghost small" id="frmMuster" onclick="frmMusterDlg()">📚 Mustervorlage übernehmen</button><button class="btn gold" id="frmNew" onclick="frmTplDlg('')">➕ Neue Vorlage</button>` : ''}</div>
-    <p class="muted" style="margin-bottom:0">Protokolle und Checklisten <b>am PC ausfüllen</b> statt auf Papier – z. B. Temperaturkontrolle, Reinigung, Wareneingang. Jeder Eintrag wird mit <b>Datum und Name</b> gespeichert. Werte außerhalb des Sollbereichs werden <b style="color:var(--red)">rot</b> markiert.${R ? '' : ' Neue Formulare legt die Leitung an.'}</p></div>
-    ${act.length ? act.map(frmCardHtml).join('') : `<div class="card"><p class="empty">Noch keine Formulare.${R ? ' Über „📚 Mustervorlage übernehmen“ geht es am schnellsten.' : ''}</p></div>`}
+    <p class="muted" style="margin-bottom:0">Protokolle und Checklisten <b>am PC ausfüllen</b> statt auf Papier – z. B. Temperaturkontrolle, Reinigung, Wareneingang. Jeder Eintrag wird mit <b>Datum und Name</b> gespeichert. Werte außerhalb des Sollbereichs werden <b style="color:var(--red)">rot</b> markiert.${R ? '' : ' Neue Anleitungen legt die Leitung an.'}</p></div>
+    ${smBar('forms', '🔍 Anleitung suchen (Name oder Inhalt) …')}
+    ${act.length ? act.map(frmCardHtml).join('') : `<div class="card"><p class="empty">Noch keine Anleitungen.${R ? ' Über „📚 Mustervorlage übernehmen“ geht es am schnellsten.' : ''}</p></div>`}
     ${arch.length ? `<div class="card"><details id="frmArch"><summary><b>🗄️ Archivierte Vorlagen (${arch.length})</b></summary><table class="lst" style="margin-top:8px"><tbody>${arch.map(t => `<tr><td>${esc((t.no ? t.no + ' ' : '') + t.title)}<div class="small muted">${frmRecs(t.id).length} Einträge</div></td><td class="nw"><button class="btn ghost small" onclick="frmSel=${jsq(t.id)};render()">📋 Einträge</button><button class="btn ghost small" onclick="frmArchive(${jsq(t.id)},false)">↩ Wiederherstellen</button></td></tr>`).join('')}</tbody></table></details></div>` : ''}`;
 }
 function frmCardHtml(t){
@@ -4870,10 +4870,10 @@ function renderFormDetail(){
   if (frmMonth && !months.includes(frmMonth)) frmMonth = '';
   const rs = all.filter(r => !frmMonth || String(r.date).slice(0, 7) === frmMonth), cols = t.fields.filter(f => f.t !== 'head' && f.t !== 'area').slice(0, 12), shown = rs.slice(0, 300);
   const open = t.counter ? rs.filter(r => !r.counter) : [];
-  app().innerHTML = `<div class="card"><div class="row"><button class="btn ghost small" onclick="frmSel='';render();window.scrollTo(0,0)">‹ Alle Formulare</button><h2 style="margin:0;flex:1">${t.no ? esc(t.no) + ' ' : ''}${esc(t.title)}${t.off ? ' <span class="badge grey">archiviert</span>' : ''}</h2>
+  app().innerHTML = `<div class="card"><div class="row"><button class="btn ghost small" onclick="frmSel='';render();window.scrollTo(0,0)">‹ Alle Anleitungen</button><h2 style="margin:0;flex:1">${t.no ? esc(t.no) + ' ' : ''}${esc(t.title)}${t.off ? ' <span class="badge grey">archiviert</span>' : ''}</h2>
       ${!t.off ? `<button class="btn gold" onclick="frmFill(${jsq(t.id)})">✏️ Ausfüllen</button>` : ''}</div>
     <div class="row" style="margin-top:10px"><label class="nw">Zeitraum: <select id="frmMonthSel" data-nokeep="1" style="width:auto;font-size:14px;padding:6px 10px" onchange="frmMonth=this.value;render()"><option value="">alle (${all.length})</option>${months.map(m => `<option value="${m}" ${frmMonth === m ? 'selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></label>
-      <button class="btn ghost small" onclick="frmTablePdf(${jsq(t.id)},frmMonth)">📄 Tabelle als PDF</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)})">🖨️ Leeres Formular</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)},true)">🖨️ Leeres Tabellenblatt</button>
+      <button class="btn ghost small" onclick="frmTablePdf(${jsq(t.id)},frmMonth)">📄 Tabelle als PDF</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)})">🖨️ Leere Anleitung</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)},true)">🖨️ Leeres Tabellenblatt</button>
       ${E && open.length ? `<button class="btn green small" onclick="frmCounterAll(${jsq(t.id)})">✍️ Alle ${open.length} offenen gegenzeichnen</button>` : ''}</div></div>
     <div class="card" style="overflow:auto">${rs.length ? `<table class="lst frmtab"><thead><tr><th>Datum</th><th>Name</th>${cols.map(f => `<th title="${esc(frmRange(f))}">${esc(f.label)}${f.unit ? ' (' + esc(f.unit) + ')' : ''}</th>`).join('')}${t.counter ? '<th>Gegengezeichnet</th>' : ''}<th></th></tr></thead><tbody>
       ${shown.map(r => { const fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id));
@@ -4940,8 +4940,8 @@ function frmSave(tid, rid){
   }
   const fl = frmFlags(fields, vals); lsSet('frmBy', by); frmCur = null; closeDlg(); let nid = rid;
   mutate(d => {
-    if (rid) { const y = d.formRec.find(z => z.id === rid); if (!y) return false; Object.assign(y, { date, by, note, vals, counter: null }); y.edits = [...(y.edits || []), { at: Date.now(), by: whoAmI() }]; logAdd(d, 'Formular korrigiert: ' + y.tplTitle + ' ' + fmtDate(date)); }
-    else { nid = uid('r'); d.formRec.push({ id: nid, tpl: tid, tplNo: t.no || '', tplTitle: t.title, fields: JSON.parse(JSON.stringify(fields)), vals, date, by, note, counter: null, createdAt: Date.now(), pc: PC }); logAdd(d, 'Formular ausgefüllt: ' + t.title + ' (' + fmtDate(date) + ', ' + by + ')'); }
+    if (rid) { const y = d.formRec.find(z => z.id === rid); if (!y) return false; Object.assign(y, { date, by, note, vals, counter: null }); y.edits = [...(y.edits || []), { at: Date.now(), by: whoAmI() }]; logAdd(d, 'Anleitung korrigiert: ' + y.tplTitle + ' ' + fmtDate(date)); }
+    else { nid = uid('r'); d.formRec.push({ id: nid, tpl: tid, tplNo: t.no || '', tplTitle: t.title, fields: JSON.parse(JSON.stringify(fields)), vals, date, by, note, counter: null, createdAt: Date.now(), pc: PC }); logAdd(d, 'Anleitung ausgefüllt: ' + t.title + ' (' + fmtDate(date) + ', ' + by + ')'); }
   }).then(() => {
     if (!lastSaveOk) return;
     if (fl.length) frmFlagDlg(tid, nid, fl); else flash('✓ Gespeichert – danke, ' + by + '!');
@@ -4951,7 +4951,7 @@ function frmFlagDlg(tid, rid, fl){
   const t = frmById(tid);
   dialog('⚠️ Abweichung festgestellt', `<p style="margin-top:0">Der Eintrag ist gespeichert. Folgendes liegt <b>nicht im Sollbereich</b>:</p><ul>${fl.map(x => `<li><b>${esc(x.f.label)}</b>: ${esc(x.why)}</li>`).join('')}</ul>
     <p>Bitte sofort die nötigen Schritte einleiten (z. B. Ware prüfen, Kühlkette kontrollieren). Möchten Sie das gleich unter <b>📝 Fehler &amp; Beschwerden</b> melden, damit die Leitung es bearbeitet?</p>`,
-    [['Später', 'ghost', closeDlg], ['📝 Jetzt melden', 'gold', () => { closeDlg(); incDlg('', { kind: 'sonst', area: 'Sonstiges', docId: t.docId || '', form: rid, desc: 'Abweichung im Formular „' + t.title + '“ (' + fmtDate(frmRecById(rid) ? frmRecById(rid).date : today()) + '): ' + fl.map(x => x.f.label + ' ' + x.why).join('; ') + '.' }); }]]);
+    [['Später', 'ghost', closeDlg], ['📝 Jetzt melden', 'gold', () => { closeDlg(); incDlg('', { kind: 'sonst', area: 'Sonstiges', docId: t.docId || '', form: rid, desc: 'Abweichung in der Anleitung „' + t.title + '“ (' + fmtDate(frmRecById(rid) ? frmRecById(rid).date : today()) + '): ' + fl.map(x => x.f.label + ' ' + x.why).join('; ') + '.' }); }]]);
 }
 function frmRecDlg(rid){
   const r = frmRecById(rid); if (!r) return; const t = frmById(r.tpl), fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id)), E = canEdit();
@@ -4965,7 +4965,7 @@ function frmRecDlg(rid){
 }
 function frmCounter(ids){
   if (!canEdit()) return; const by = whoAmI();
-  mutate(d => { let n = 0; for (const id of ids) { const y = d.formRec.find(z => z.id === id); if (y && !y.counter) { y.counter = { at: Date.now(), by }; n++; } } if (!n) return false; logAdd(d, 'Formular gegengezeichnet (' + n + '): ' + ((d.formRec.find(z => z.id === ids[0]) || {}).tplTitle || '')); }).then(() => { if (lastSaveOk) flash('✓ Gegengezeichnet'); });
+  mutate(d => { let n = 0; for (const id of ids) { const y = d.formRec.find(z => z.id === id); if (y && !y.counter) { y.counter = { at: Date.now(), by }; n++; } } if (!n) return false; logAdd(d, 'Anleitung gegengezeichnet (' + n + '): ' + ((d.formRec.find(z => z.id === ids[0]) || {}).tplTitle || '')); }).then(() => { if (lastSaveOk) flash('✓ Gegengezeichnet'); });
 }
 function frmCounterAll(tid){
   const t = frmById(tid); if (!t || !canEdit()) return;
@@ -4978,7 +4978,7 @@ function frmCounterAll(tid){
 function frmRecDel(rid){
   const r = frmRecById(rid); if (!r || !lead()) return;
   dialog('🗑️ Eintrag löschen?', `<p style="margin-top:0">Der Eintrag vom ${fmtDate(r.date)} (${esc(r.by || '')}) wird gelöscht. Einträge sind ein Nachweis – bitte nur Fehleingaben löschen (besser: ✏️ korrigieren).</p>`,
-    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { d.formRec = d.formRec.filter(z => z.id !== rid); logAdd(d, 'Formular-Eintrag gelöscht: ' + r.tplTitle + ' ' + fmtDate(r.date)); }); }]]);
+    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { d.formRec = d.formRec.filter(z => z.id !== rid); logAdd(d, 'Anleitungs-Eintrag gelöscht: ' + r.tplTitle + ' ' + fmtDate(r.date)); }); }]]);
 }
 
 /* ---------- Vorlagen ---------- */
@@ -5037,18 +5037,18 @@ function frmTplSave(){
   const val = { no: normNo(z.no) || z.no.trim().slice(0, 12), title: z.title.trim(), descr: z.descr.trim(), docId: z.docId, freq: z.freq, counter: z.counter, fields }, id = z.id; let nid = id;
   closeDlg(); frmT = null;
   mutate(d => {
-    if (id) { const y = d.formTpl.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Formularvorlage geändert: ' + val.title); }
-    else { nid = uid('ft'); d.formTpl.push({ id: nid, ...val, off: false, createdAt: Date.now(), createdBy: whoAmI() }); logAdd(d, 'Formularvorlage angelegt: ' + val.title); }
+    if (id) { const y = d.formTpl.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Anleitungsvorlage geändert: ' + val.title); }
+    else { nid = uid('ft'); d.formTpl.push({ id: nid, ...val, off: false, createdAt: Date.now(), createdBy: whoAmI() }); logAdd(d, 'Anleitungsvorlage angelegt: ' + val.title); }
   }).then(() => { if (lastSaveOk) { flash('✓ Vorlage gespeichert'); setTimeout(() => { const el = document.getElementById('frm_' + nid); if (el) el.scrollIntoView({ block: 'center' }); }, 80); } });
 }
 function frmArchive(id, off){
   const t = frmById(id); if (!t || !canRelease()) return;
-  mutate(d => { const y = d.formTpl.find(x => x.id === id); if (!y) return false; y.off = !!off; logAdd(d, 'Formularvorlage ' + (off ? 'archiviert' : 'wiederhergestellt') + ': ' + y.title); }).then(() => { if (off && lastSaveOk) { frmSel = ''; render(); } });
+  mutate(d => { const y = d.formTpl.find(x => x.id === id); if (!y) return false; y.off = !!off; logAdd(d, 'Anleitungsvorlage ' + (off ? 'archiviert' : 'wiederhergestellt') + ': ' + y.title); }).then(() => { if (off && lastSaveOk) { frmSel = ''; render(); } });
 }
 function frmTplDel(id){
   const t = frmById(id); if (!t || !lead() || frmRecs(id).length) return;
   dialog('🗑️ Vorlage löschen?', `<p style="margin-top:0">Die Vorlage „${esc(t.title)}“ (noch ohne Einträge) wird gelöscht.</p>`,
-    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); frmSel = ''; mutate(d => { d.formTpl = d.formTpl.filter(x => x.id !== id); logAdd(d, 'Formularvorlage gelöscht: ' + t.title); }); }]]);
+    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); frmSel = ''; mutate(d => { d.formTpl = d.formTpl.filter(x => x.id !== id); logAdd(d, 'Anleitungsvorlage gelöscht: ' + t.title); }); }]]);
 }
 
 /* ---------- PDF ---------- */
@@ -5059,7 +5059,7 @@ function frmBlankField(f){
     : f.t === 'num' ? '<span class="s2line" style="min-width:30mm"></span> ' + esc(f.unit || '') + (rg ? ' <span class="s2note">(' + esc(rg) + ')</span>' : '') : f.t === 'date' ? '<span class="s2line" style="min-width:30mm"></span>' : '<span class="s2line" style="min-width:90mm"></span>';
   return `<tr><td style="width:42%">${esc(f.label)}${f.req ? ' *' : ''}</td><td>${inp}</td></tr>`;
 }
-function frmHead(t, extra){ return metaTable([['Apotheke', apoName()], ['Formular', (t.no ? t.no + ' – ' : '') + t.title], ...(t.descr ? [['Hinweis', t.descr]] : []), ...(extra || [])]); }
+function frmHead(t, extra){ return metaTable([['Apotheke', apoName()], ['Anleitung', (t.no ? t.no + ' – ' : '') + t.title], ...(t.descr ? [['Hinweis', t.descr]] : []), ...(extra || [])]); }
 function frmBlankPdf(tid, tab){
   const t = frmById(tid); if (!t) return;
   let body;
@@ -5072,7 +5072,7 @@ function frmBlankPdf(tid, tab){
       ${t.fields.map(frmBlankField).join('')}<tr><td>Bemerkung</td><td><div style="height:14mm"></div></td></tr></tbody></table>
       <div class="sigrow"><div>Datum, Unterschrift</div>${t.counter ? '<div>Gegenzeichnung Apothekenleitung</div>' : ''}</div></div></section>`;
   }
-  pdfHint(() => doPrint(fileSafe((tab ? 'Tabellenblatt ' : 'Formular ') + t.title), body));
+  pdfHint(() => doPrint(fileSafe((tab ? 'Tabellenblatt ' : 'Anleitung ') + t.title), body));
 }
 function frmRecPdf(rid){
   const r = frmRecById(rid); if (!r) return; const t = frmById(r.tpl) || { title: r.tplTitle, no: r.tplNo, descr: '', counter: false }, fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id));
@@ -5092,12 +5092,12 @@ function frmTablePdf(tid, month){
   pdfHint(() => doPrint(fileSafe(t.title + (month ? ' ' + month : '')), body));
 }
 
-/* ---------- Verknüpfungen im Kapitel: Formulare und Schulungen zum Dokument ---------- */
+/* ---------- Verknüpfungen im Kapitel: Anleitungen und Schulungen zum Dokument ---------- */
 function docLinksHtml(x){
   const fs = data.formTpl.filter(t => !t.off && t.docId === x.id), ts = data.trainings.filter(t => !t.closedAt && (t.docIds || []).includes(x.id));
   if (!fs.length && !ts.length) return '';
   return `<div class="bakbox" id="doclinks"><h3>🔗 Dazu im Programm</h3>
-    ${fs.length ? `<p style="margin:4px 0"><b>📄 Formulare:</b> ${fs.map(t => `<a href="#" onclick="setView('forms');frmSel=${jsq(t.id)};render();return false">${esc((t.no ? t.no + ' ' : '') + t.title)}</a> <button class="btn small ghost" onclick="setView('forms');frmFill(${jsq(t.id)})">✏️ Ausfüllen</button>`).join(' · ')}</p>` : ''}
+    ${fs.length ? `<p style="margin:4px 0"><b>📄 Anleitungen:</b> ${fs.map(t => `<a href="#" onclick="setView('forms');frmSel=${jsq(t.id)};render();return false">${esc((t.no ? t.no + ' ' : '') + t.title)}</a> <button class="btn small ghost" onclick="setView('forms');frmFill(${jsq(t.id)})">✏️ Ausfüllen</button>`).join(' · ')}</p>` : ''}
     ${ts.length ? `<p style="margin:4px 0"><b>🎓 Offene Schulungen:</b> ${ts.map(t => `<a href="#" onclick="setView('train');setTimeout(()=>document.getElementById('tr_${esc(t.id)}')?.scrollIntoView({block:'center'}),60);return false">${esc(t.title)}</a>`).join(' · ')}</p>` : ''}</div>`;
 }
 
@@ -5105,7 +5105,7 @@ function docLinksHtml(x){
 function s2Badge(k){
   if (k === 'train') { const o = data.trainings.filter(t => !t.closedAt && trStats(t).done < trStats(t).total), over = o.filter(trOver).length; return over ? ` <span class="count red" title="Schulungen mit überschrittener Frist">${over}</span>` : o.length ? ` <span class="count" title="offene Schulungen">${o.length}</span>` : ''; }
   if (k === 'inc' && canEdit()) { const o = data.incidents.filter(incOpen), n = o.filter(x => x.status === 'neu').length; return n ? ` <span class="count red" title="neue Meldungen">${n}</span>` : o.length ? ` <span class="count" title="offene Meldungen">${o.length}</span>` : ''; }
-  if (k === 'forms') { const n = frmDueCount(); return n ? ` <span class="count red" title="Formulare, die jetzt ausgefüllt werden sollten">${n}</span>` : ''; }
+  if (k === 'forms') { const n = frmDueCount(); return n ? ` <span class="count red" title="Anleitungen, die jetzt ausgefüllt werden sollten">${n}</span>` : ''; }
   return typeof s3Badge === 'function' ? s3Badge(k) : '';
 }
 function s2Tiles(tile){
@@ -5113,7 +5113,7 @@ function s2Tiles(tile){
   const M = typeof modOn === 'function' ? modOn : () => true;
   return `${M('train') ? tile('🎓', 'Schulungen', to.length, tov.length ? tov.length + ' mit überschrittener Frist' : to.length ? 'noch offen' : 'alles erledigt', tov.length ? 'bad' : to.length ? 'mid' : 'good', "setView('train')") : ''}
     ${M('inc') ? tile('📝', 'Fehler & Beschwerden', io.length, inew.length ? inew.length + ' neu – bitte ansehen' : io.length ? 'in Bearbeitung' : 'nichts offen', inew.length ? 'bad' : io.length ? 'mid' : 'good', "incFilter='offen';setView('inc')") : ''}
-    ${M('forms') ? tile('📄', 'Formulare', fd, fd ? 'jetzt auszufüllen' : 'alles aktuell', fd ? 'mid' : 'good', "setView('forms')") : ''}`;
+    ${M('forms') ? tile('📄', 'Anleitungen', fd, fd ? 'jetzt auszufüllen' : 'alles aktuell', fd ? 'mid' : 'good', "setView('forms')") : ''}`;
 }
 
 /* ---------- Hilfe (Anleitung) ---------- */
@@ -5131,13 +5131,13 @@ Object.assign(HELP, {
     <li>Namen wählen – oder <b>anonym</b> lassen. Speichern.</li></ol><div class="hint small">🔒 Bitte <b>keine Patienten- oder Kundennamen</b> und keine Gesundheitsdaten eintragen.</div>
     <p><b>Bearbeiten (Leitung / mit Rechten):</b></p><ol class="steps"><li><b>✏️ Bearbeiten</b>: Ursache, Verantwortlichen und – bei Arzneimittelrisiken – den Stand der <b>AMK-Meldung</b> eintragen.</li><li><b>🛠️ Maßnahme</b> legt direkt eine Maßnahme an (mit Frist und Verantwortlichem); sie erscheint auch unter 🛠️ Maßnahmen.</li>
     <li><b>✅ Abschließen</b> (Leitung): Ergebnis eintragen. Bei „AMK-Meldung nötig“ geht das erst, wenn sie erfolgt ist.</li><li><b>📊 Auswertung</b> zeigt die Zahlen je Jahr; <b>📄 Auswertung als PDF</b> und <b>🖨️ Protokoll</b> sind die Nachweise für Behörde und Managementbewertung.</li></ol>`],
-  forms: ['Formulare ausfüllen und anlegen', `<p style="margin-top:0">Protokolle und Checklisten werden am PC ausgefüllt statt auf Papier. Jeder Eintrag bekommt <b>Datum, Name und Zeitstempel</b>.</p>
-    <p><b>Ausfüllen:</b></p><ol class="steps"><li>Reiter <b>📄 Formulare</b> → beim Formular auf <b>✏️ Ausfüllen</b>.</li><li>Datum prüfen, <b>Ihren Namen wählen</b>, Felder ausfüllen (<b>*</b> = Pflicht). Zahlen mit Komma, z. B. 4,5.</li>
+  forms: ['Anleitungen ausfüllen und anlegen', `<p style="margin-top:0">Protokolle und Checklisten werden am PC ausgefüllt statt auf Papier. Jeder Eintrag bekommt <b>Datum, Name und Zeitstempel</b>.</p>
+    <p><b>Ausfüllen:</b></p><ol class="steps"><li>Reiter <b>📄 Anleitungen</b> → bei der Anleitung auf <b>✏️ Ausfüllen</b>.</li><li>Datum prüfen, <b>Ihren Namen wählen</b>, Felder ausfüllen (<b>*</b> = Pflicht). Zahlen mit Komma, z. B. 4,5.</li>
     <li>Liegt ein Wert <b>außerhalb des Sollbereichs</b> (z. B. Kühlschrank über 8 °C), wird er rot markiert; danach können Sie die Abweichung gleich melden.</li></ol>
     <p><b>Einträge ansehen / korrigieren:</b> <b>📋 Einträge</b> zeigt die Tabelle (Monat wählbar). Ein Klick auf eine Zeile zeigt Einzelheiten; Berechtigte können <b>korrigieren</b> (wird protokolliert) und <b>gegenzeichnen</b>.</p>
-    <p><b>Drucken:</b> <b>📄 Tabelle als PDF</b> (ausgefüllt), <b>🖨️ Leeres Formular</b> oder <b>Leeres Tabellenblatt</b> (z. B. falls der PC mal nicht zur Verfügung steht).</p>
+    <p><b>Drucken:</b> <b>📄 Tabelle als PDF</b> (ausgefüllt), <b>🖨️ Leere Anleitung</b> oder <b>Leeres Tabellenblatt</b> (z. B. falls der PC mal nicht zur Verfügung steht).</p>
     <p><b>Neue Vorlage (Leitung / Freigeber):</b> <b>📚 Mustervorlage übernehmen</b> (Temperatur, Reinigung, Wareneingang, Einarbeitung, Gerätewartung, Rückruf) oder <b>➕ Neue Vorlage</b>. Felder: Text, Zahl mit Sollbereich, Datum, Ja/Nein, Haken, Auswahl. Formulieren Sie Ja/Nein-Fragen so, dass <b>„Ja“ = in Ordnung</b> ist.</p>
-    <p class="small muted">Wer ein Formular einem Kapitel zuordnet, sieht im Kapitel einen Link zum Ausfüllen. Fehlt ein Eintrag (z. B. täglich), zeigt das Programm ein rotes Zeichen am Reiter.</p>`]
+    <p class="small muted">Wer ein Anleitung einem Kapitel zuordnet, sieht im Kapitel einen Link zum Ausfüllen. Fehlt ein Eintrag (z. B. täglich), zeigt das Programm ein rotes Zeichen am Reiter.</p>`]
 });
 HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'train', 'inc', 'forms');
 
@@ -5153,11 +5153,11 @@ HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'train', 'inc', 'forms');
    ⏰ FRISTEN-ÜBERSICHT & 🔔 ERINNERUNGEN (seit 2.8)
    Sammelt alle Termine und offenen Aufgaben aus dem ganzen Programm an einer Stelle (nur lesen, keine eigenen Daten):
    Kapitel-Überprüfung, Maßnahmen (+ Wirksamkeitsprüfung), Selbstinspektion, interne Audits, Schulungen, Fehler & Beschwerden,
-   Formulare, Lesebestätigungen, Managementbewertung.
+   Anleitungen, Lesebestätigungen, Managementbewertung.
    Erinnerungen: je Arbeitsplatz (localStorage qm_remind) – Hinweis oben im Programm (beim Öffnen und einmal täglich) und
    optional Windows-Benachrichtigung; Bereiche, Vorlauf und Person frei wählbar. Das Programm erinnert, solange es geöffnet ist.
    ============================================================ */
-const DL_AREA = { review: 'Kapitel-Überprüfung', mass: 'Maßnahmen', si: 'Selbstinspektion', audit: 'Interne Audits', train: 'Schulungen', inc: 'Fehler & Beschwerden', forms: 'Formulare', reads: 'Lesebestätigungen', mgmt: 'Managementbewertung' };
+const DL_AREA = { review: 'Kapitel-Überprüfung', mass: 'Maßnahmen', si: 'Selbstinspektion', audit: 'Interne Audits', train: 'Schulungen', inc: 'Fehler & Beschwerden', forms: 'Anleitungen', reads: 'Lesebestätigungen', mgmt: 'Managementbewertung' };
 const DL_ICON = { review: '⏰', mass: '🛠️', si: '🔍', audit: '📋', train: '🎓', inc: '📝', forms: '📄', reads: '✅', mgmt: '🧭' };
 const DL_TEAM = ['train', 'forms', 'reads'];           // Bereiche, die auch Mitarbeiter ohne Rechte sehen
 const DL_VIEW = { review: 'hb', mass: 'mass', si: 'si', audit: 'reads', train: 'train', inc: 'inc', forms: 'forms', reads: 'reads', mgmt: 'mgmt' };
@@ -5212,7 +5212,7 @@ function renderDl(){
   const who = dlWho(), all = dlItems(who), areas = dlAreas(), items = all.filter(i => areas.includes(i.area)), shown = items.filter(i => !dlArea || i.area === dlArea), c = dlCounts(items);
   const grp = [['over', '🔴 Überfällig', i => dlKind(i) === 'over'], ['soon', '🟠 In den nächsten 7 Tagen', i => dlKind(i) === 'soon'], ['m', '🟢 Innerhalb von 30 Tagen', i => dlKind(i) === 'ok' && i.days <= 30], ['later', '⚪ Später', i => dlKind(i) === 'ok' && i.days > 30], ['open', '📌 Offen (ohne Termin)', i => dlKind(i) === 'open']];
   app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">⏰ Fristen &amp; Erinnerungen ${helpBtn('dl')}</h2>${canEdit() ? '<button class="btn ghost small" onclick="dlPdf()">📄 Als PDF</button>' : ''}<button class="btn ghost small" onclick="setView('settings');setTimeout(()=>document.getElementById('remindCard')?.scrollIntoView(),60)">🔔 Erinnerungen einstellen</button></div>
-    <p class="muted" style="margin-bottom:8px">Alles, was <b>fällig oder offen</b> ist, an einer Stelle – aus Handbuch, Maßnahmen, Audits, Schulungen, Meldungen und Formularen. Ein Klick auf „Öffnen“ führt direkt zur Aufgabe.</p>
+    <p class="muted" style="margin-bottom:8px">Alles, was <b>fällig oder offen</b> ist, an einer Stelle – aus Handbuch, Maßnahmen, Audits, Schulungen, Meldungen und Anleitungen. Ein Klick auf „Öffnen“ führt direkt zur Aufgabe.</p>
     <div class="row"><span class="badge ${c.over ? 'red' : 'green'}">${c.over} überfällig</span><span class="badge ${c.soon ? 'draft' : 'green'}">${c.soon} in 7 Tagen</span><span class="badge grey">${c.all} insgesamt</span>
       <label class="nw" style="margin-left:auto">Für: <select id="dlWho" data-nokeep="1" style="width:auto;font-size:14px;padding:6px 10px" onchange="dlPerson=this.value;render()"><option value="">ganze Apotheke</option>${activePeople().map(p => `<option value="${esc(p.id)}" ${who === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
     <div class="ftabs" style="margin-top:10px"><button class="${dlArea ? '' : 'on'}" onclick="dlArea='';render()">Alle <span class="n">${items.length}</span></button>${areas.map(k => { const n = items.filter(i => i.area === k).length; return `<button class="${dlArea === k ? 'on' : ''}" onclick="dlArea='${k}';render()">${DL_ICON[k]} ${esc(DL_AREA[k])} <span class="n">${n}</span></button>`; }).join('')}</div></div>
@@ -5316,10 +5316,10 @@ async function rmTest(){
 
 /* ---------- Hilfe, Darstellung ---------- */
 Object.assign(HELP, {
-  dl: ['Fristen und Erinnerungen', `<p style="margin-top:0">Unter <b>⏰ Fristen</b> steht alles, was <b>fällig oder offen</b> ist – aus Handbuch (Überprüfung), Maßnahmen, Selbstinspektion, Audits, Schulungen, Meldungen, Formularen, Lesebestätigungen und Managementbewertung.</p>
+  dl: ['Fristen und Erinnerungen', `<p style="margin-top:0">Unter <b>⏰ Fristen</b> steht alles, was <b>fällig oder offen</b> ist – aus Handbuch (Überprüfung), Maßnahmen, Selbstinspektion, Audits, Schulungen, Meldungen, Anleitungen, Lesebestätigungen und Managementbewertung.</p>
     <ul><li><b>🔴 Überfällig</b>, <b>🟠 in 7 Tagen</b>, <b>🟢 in 30 Tagen</b>, <b>⚪ später</b>, <b>📌 ohne Termin</b>.</li><li><b>Bereich wählen</b> (Knöpfe oben) oder <b>„Für“ eine Person</b> – dann sehen Sie nur deren offene Schulungen und Lesebestätigungen.</li><li><b>Öffnen</b> führt direkt zur Aufgabe. <b>📄 Als PDF</b> druckt die Liste.</li></ul>
     <p><b>Erinnerungen einstellen</b> (⚙️ Einstellungen → 🔔 Erinnerungen): Jeder Arbeitsplatz wählt für sich, woran er erinnert wird, wie viele Tage vorher und ob zusätzlich eine <b>Windows-Benachrichtigung</b> kommen soll (Edge fragt einmal nach der Erlaubnis).</p>
-    <p class="small muted">Das Programm erinnert, <b>solange es geöffnet ist</b> – beim Öffnen und danach höchstens einmal täglich mit demselben Stand. Mitarbeiter sehen nur Schulungen, Formulare und Lesebestätigungen; die Leitung alles.</p>`]
+    <p class="small muted">Das Programm erinnert, <b>solange es geöffnet ist</b> – beim Öffnen und danach höchstens einmal täglich mit demselben Stand. Mitarbeiter sehen nur Schulungen, Anleitungen und Lesebestätigungen; die Leitung alles.</p>`]
 });
 HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'dl');
 (function(){
@@ -5333,7 +5333,7 @@ HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'dl');
 /* ============================================================
    🧭 MANAGEMENTBEWERTUNG (seit 2.8) – jährliche Bewertung des QM-Systems durch die Apothekenleitung
    Das Programm trägt die Zahlen des Zeitraums automatisch zusammen (Audits, Selbstinspektion, Maßnahmen, Fehler & Beschwerden,
-   Schulungen, Lesebestätigungen, Formulare, Handbuch); die Leitung bewertet, legt Ziele/Entscheidungen fest und schließt ab.
+   Schulungen, Lesebestätigungen, Anleitungen, Handbuch); die Leitung bewertet, legt Ziele/Entscheidungen fest und schließt ab.
    Daten: data.mgmt:[{id,date,people,status:'entwurf'|'zu',snap,snapAt,prevGoals:[{t,res,note}],goals:[t],wirk,aend,res,entsch,
      closedAt,closedBy,createdAt,createdBy}]   Verknüpfung zu Maßnahmen: measures[].mgmt = Bewertungs-ID (Anlass „mgmt“)
    Rhythmus: settings.mgmtMonths (6|12|24, Standard 12)
@@ -5376,7 +5376,7 @@ function mgmtSnapRows(s){
     ['Maßnahmen', s.ms.neu + ' neu angelegt · ' + s.ms.eff + ' als wirksam abgeschlossen · ' + s.ms.open + ' offen (' + s.ms.over + ' überfällig) · ' + s.ms.pending + ' warten auf Wirksamkeitsprüfung'],
     ['Fehler, Beinahe-Fehler, Beschwerden', s.inc.n + ' Meldungen (' + s.inc.fehler + ' Fehler, ' + s.inc.beinahe + ' Beinahe-Fehler, ' + s.inc.besch + ' Beschwerden, ' + s.inc.amk + ' Arzneimittelrisiko) · ' + s.inc.open + ' noch offen' + (s.inc.avg ? ' · Bearbeitung durchschnittlich ' + s.inc.avg + ' Tage' : '')],
     ['Schulungen', s.tr.n + ' Schulungen · Teilnahmequote ' + s.tr.pct + ' % · ' + s.tr.open + ' noch offen'],
-    ['Formulare / Protokolle', s.fr.n + ' Einträge in ' + s.fr.tpl + ' Vorlagen · ' + s.fr.abw + ' mit Abweichung']
+    ['Anleitungen / Protokolle', s.fr.n + ' Einträge in ' + s.fr.tpl + ' Vorlagen · ' + s.fr.abw + ' mit Abweichung']
   ];
 }
 
@@ -5473,7 +5473,7 @@ function mgmtSection(){
 }
 Object.assign(HELP, {
   mgmt: ['Managementbewertung', `<p style="margin-top:0">Einmal im Jahr bewertet die Apothekenleitung, ob das QM-System <b>funktioniert</b> – das fordern QM-Normen und prüft gern die Behörde. Das Programm erledigt die Fleißarbeit.</p>
-    <ol class="steps"><li>Reiter <b>🧭 Managementbewertung</b> → <b>➕ Neue Managementbewertung</b>. Die <b>Zahlen</b> (Audits, Selbstinspektion, Maßnahmen, Meldungen, Schulungen, Lesebestätigungen, Formulare) stehen automatisch da.</li>
+    <ol class="steps"><li>Reiter <b>🧭 Managementbewertung</b> → <b>➕ Neue Managementbewertung</b>. Die <b>Zahlen</b> (Audits, Selbstinspektion, Maßnahmen, Meldungen, Schulungen, Lesebestätigungen, Anleitungen) stehen automatisch da.</li>
     <li>Sie tragen ein: Teilnehmer, ob die <b>Ziele der letzten Bewertung</b> erreicht wurden, Ihre <b>Bewertung</b>, Verbesserungsbedarf, Ressourcen, Entscheidungen und <b>neue Qualitätsziele</b>.</li>
     <li>Folgt aus der Bewertung etwas zu tun, legen Sie mit <b>🛠️ Maßnahme</b> eine Maßnahme an (Frist, Verantwortlicher).</li>
     <li><b>✅ Abschließen</b> hält die Zahlen fest. Danach <b>🖨️ Bericht (PDF)</b> drucken und <b>unterschreiben</b>. Die nächste Bewertung wird rechtzeitig angezeigt (⏰ Fristen).</li></ol>
@@ -5488,13 +5488,14 @@ HELP_ORDER.splice(HELP_ORDER.indexOf('mass') + 1, 0, 'mgmt');
    Jeder darf Arbeitshilfen schreiben und ändern (Verlauf bleibt erhalten); archivieren canEdit(), löschen lead().
    ============================================================ */
 const MODS = {
+  dfl:   { ic: '📑', t: 'Formulare', d: 'Dateien (z. B. Word-Vorlagen) ablegen, in Kategorien ordnen, suchen und ausdrucken.' },
   ah:    { ic: '🧰', t: 'Arbeitshilfen', d: 'Einzelne Abläufe Schritt für Schritt erklärt – auch von Mitarbeitern selbst geschrieben.' },
   train: { ic: '🎓', t: 'Schulungen', d: 'Schulungen und Unterweisungen mit Nachweis und Quiz.' },
   inc:   { ic: '📝', t: 'Fehler & Beschwerden', d: 'Meldungen von Fehlern, Beinahe-Fehlern und Beschwerden.' },
-  forms: { ic: '📄', t: 'Formulare', d: 'Ausfüllbare Formulare (z. B. Temperaturprotokoll).' },
+  forms: { ic: '📄', t: 'Anleitungen', d: 'Ausfüllbare Anleitungen (z. B. Temperaturprotokoll).' },
   mgmt:  { ic: '🧭', t: 'Managementbewertung', d: 'Jährliche Bewertung des QM durch die Leitung.' }
 };
-const MOD_VIEW = { ah: 'ah', train: 'train', inc: 'inc', forms: 'forms', mgmt: 'mgmt' };
+const MOD_VIEW = { dfl: 'dfl', ah: 'ah', train: 'train', inc: 'inc', forms: 'forms', mgmt: 'mgmt' };
 const MOD_AREA = { train: 'train', inc: 'inc', forms: 'forms', mgmt: 'mgmt' };   // Bereich in der Fristen-Übersicht → Schlüssel
 function modOn(k){ const m = S().mods; return !(m && typeof m === 'object' && m[k] === 0) ; }
 function modSet(k, on){
@@ -5502,15 +5503,51 @@ function modSet(k, on){
   mutate(d => { const m = d.settings.mods = d.settings.mods && typeof d.settings.mods === 'object' ? d.settings.mods : {}; if (on) delete m[k]; else m[k] = 0; if (!Object.keys(m).length) delete d.settings.mods; logAdd(d, 'Bereich „' + (MODS[k] ? MODS[k].t : k) + '“ ' + (on ? 'eingeschaltet' : 'ausgeschaltet')); })
     .then(() => { if (!on && view === MOD_VIEW[k]) view = 'hb'; render(); flash(on ? '✓ Eingeschaltet' : '✓ Ausgeschaltet – die Daten bleiben erhalten'); });
 }
-function modsCardHtml(){
+function modsCardHtml(keys){
   if (!lead()) return '';
+  const ks = (keys || Object.keys(MODS)).filter(k => MODS[k]);
   return `<div class="card"><h2>🧩 Bereiche ein- und ausschalten ${helpBtn('mods')}</h2>
-    <p class="small muted" style="margin-top:0">Hier bestimmen Sie, welche Bereiche das Programm zeigt – für <b>alle</b> Arbeitsplätze. Ausgeschaltete Bereiche verschwinden aus den Reitern, von der Startseite und aus den Fristen. <b>Nichts wird gelöscht</b>: Beim Wiedereinschalten ist alles wieder da.</p>
-    <table class="lst"><tbody>${Object.entries(MODS).map(([k, m]) => `<tr><td style="width:36px;font-size:20px">${m.ic}</td><td><b>${esc(m.t)}</b><div class="small muted">${esc(m.d)}</div></td><td style="width:170px;text-align:right">${modOn(k) ? '<span class="badge green">eingeschaltet</span> <button class="btn ghost small" onclick="modSet(\'' + k + '\',false)">Ausschalten</button>' : '<span class="badge">ausgeschaltet</span> <button class="btn gold small" onclick="modSet(\'' + k + '\',true)">Einschalten</button>'}</td></tr>`).join('')}</tbody></table></div>`;
+    <p class="small muted" style="margin-top:0">Welche Bereiche zeigt das Programm? Gilt für <b>alle</b> Arbeitsplätze. Ein ausgeschalteter Bereich verschwindet aus den Reitern, von der Startseite und aus den Fristen. <b>Nichts wird gelöscht</b> – beim Wiedereinschalten ist alles wieder da.</p>
+    <table class="lst"><tbody>${ks.map(k => { const m = MODS[k]; return `<tr><td style="width:36px;font-size:20px">${m.ic}</td><td><b>${esc(m.t)}</b><div class="small muted">${esc(m.d)}</div></td><td style="width:210px;text-align:right">${modOn(k) ? '<span class="badge green">eingeschaltet</span> <button class="btn ghost small" onclick="modSet(\'' + k + '\',false)">Ausschalten</button>' : '<span class="badge">ausgeschaltet</span> <button class="btn gold small" onclick="modSet(\'' + k + '\',true)">Einschalten</button>'}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+
+/* ---------- ⚙️ Einstellungen, geordnet wie die Reiter ---------- */
+let setSec = '';
+const SET_SECS = [
+  ['hb', '📘 Handbuch', 'Reiter: Handbuch · Arbeitshilfen · Links · Archiv', 'lead'],
+  ['dl', '⏰ Fristen', 'Reiter: Fristen (und die Erinnerungen oben im Programm)', 'all'],
+  ['q', '✅ Qualität', 'Reiter: Interne Audits · Selbstinspektion · Maßnahmen · Fehler & Beschwerden · Managementbewertung', 'lead'],
+  ['al', '🏪 Alltag', 'Reiter: Formulare · Anleitungen · Schulungen', 'lead'],
+  ['allg', '⚙️ Allgemein', 'Mitarbeiter, Rechte, Sicherung, dieser PC, App', 'all']
+];
+function setRhythmCard(){
+  const sel = (id, fn, opts, cur) => `<select id="${id}" data-nokeep="1" style="width:auto" onchange="${fn}">${opts.map(([v, t]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  return `<div class="card"><h2>⏱️ Rhythmen und Fristen</h2><p class="small muted" style="margin-top:0">Wie oft sollen die einzelnen Dinge gemacht werden? Die Fristen erscheinen automatisch unter ⏰ Fristen.</p>
+    <table class="lst"><tbody>
+    <tr><td><b>📋 Interne Audits</b><div class="small muted">Reiter ✅ Qualität › Interne Audits</div></td><td>${sel('stAud', 'setAudPerYear(this.value)', [[1, '1× jährlich'], [2, '2× jährlich']], audPerYear())}</td></tr>
+    <tr><td><b>🔍 Selbstinspektion</b><div class="small muted">Reiter ✅ Qualität › Selbstinspektion</div></td><td>${sel('stSi', "setS('siMonths', this.value)", [[6, 'alle 6 Monate'], [12, 'alle 12 Monate'], [24, 'alle 24 Monate']], siMonths())}</td></tr>
+    <tr><td><b>🧭 Managementbewertung</b><div class="small muted">Reiter ✅ Qualität › Managementbewertung</div></td><td>${sel('stMg', 'setMgmtMonths(this.value)', [[6, 'alle 6 Monate'], [12, 'jährlich'], [24, 'alle 2 Jahre']], mgmtMonths())}</td></tr>
+    <tr><td><b>📘 Überprüfung der Kapitel</b><div class="small muted">Reiter 📘 Handbuch – steht unter „Apotheke und Handbuch“</div></td><td><span class="small muted">alle ${reviewMonths()} Monate</span> <button class="btn ghost small" onclick="setSec='hb';render()">ändern →</button></td></tr>
+    </tbody></table></div>`;
+}
+function settingsSecs(){ return SET_SECS.filter(s => s[3] === 'all' || lead()); }
+function setSecHtml(k){
+  const L = lead();
+  if (k === 'hb') return setCardApo() + setCardGroups() + setCardVarch() + modsCardHtml(['ah']);
+  if (k === 'dl') return (typeof remindCardHtml === 'function' ? remindCardHtml() : '');
+  if (k === 'q') return setRhythmCard() + modsCardHtml(['inc', 'mgmt']) + '<div class="card"><p class="small muted" style="margin:0">💡 Die eigenen Fragen der Selbstinspektion und die Auditfragen ändern Sie direkt in den Reitern <b>Selbstinspektion</b> bzw. <b>Interne Audits</b>.</p></div>';
+  if (k === 'al') return modsCardHtml(['dfl', 'forms', 'train']) + '<div class="card"><p class="small muted" style="margin:0">💡 Vorlagen für Anleitungen legen Sie im Reiter <b>Anleitungen</b> an, Kategorien für Formulare im Reiter <b>Formulare</b> („📁 Neue Kategorie“).</p></div>';
+  return (L ? setCardPeople() + setCardPin() + setCardBackup() : '') + setCardPc() + installCard() + (!L ? loginCard() : '');
+}
+function renderSettings(){
+  const secs = settingsSecs(); if (!secs.some(s => s[0] === setSec)) setSec = secs[0][0];
+  const cur = secs.find(s => s[0] === setSec);
+  app().innerHTML = `<div class="card setnav"><h2 style="margin:0 0 8px">⚙️ Einstellungen</h2><div class="row">${secs.map(s => `<button class="btn ${s[0] === setSec ? 'green' : 'ghost'}" data-sec="${s[0]}" onclick="setSec='${s[0]}';render();window.scrollTo(0,0)">${s[1]}</button>`).join('')}</div>
+    <p class="small muted" style="margin:10px 0 0">${esc(cur[1])} – ${esc(cur[2])}${lead() ? '' : ' · Hier sehen Sie nur die Einstellungen für diesen PC.'}</p></div>${setSecHtml(setSec)}`;
 }
 
 /* ---------- Reiter in Gruppen ---------- */
-const TAB_GROUPS = [['g_hb', '📘 Handbuch', ['hb', 'ah', 'links', 'archiv']], ['g_dl', '⏰ Fristen', ['dl']], ['g_q', '✅ Qualität', ['reads', 'si', 'mass', 'inc', 'mgmt']], ['g_al', '🏪 Alltag', ['train', 'forms']], ['g_h', '⚙️ Hilfe & Einstellungen', ['hilfe', 'settings']]];
+const TAB_GROUPS = [['g_hb', '📘 Handbuch', ['hb', 'ah', 'links', 'archiv']], ['g_dl', '⏰ Fristen', ['dl']], ['g_q', '✅ Qualität', ['reads', 'si', 'mass', 'inc', 'mgmt']], ['g_al', '🏪 Alltag', ['dfl', 'forms', 'train']], ['g_h', '⚙️ Hilfe & Einstellungen', ['hilfe', 'settings']]];
 function viewOk(v){
   const e = VIEWS.find(x => x[0] === v); if (!e) return false;
   for (const [m, vv] of Object.entries(MOD_VIEW)) if (vv === v && !modOn(m)) return false;
@@ -5534,17 +5571,17 @@ function tabsHtml(){
 let ahCur = '', ahQ = '', ahCat = '', ahShowOff = false;
 function ahById(id){ return data.helps.find(h => h.id === id); }
 function ahCats(){ return [...new Set(data.helps.filter(h => !h.off).map(h => h.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')); }
-function ahText(h){ return [h.title, h.cat, h.goal, h.who, h.notes, ...(h.steps || [])].join(' ').toLowerCase(); }
+function ahMatch(h, q){ return smMatch('ah', q, h.title + ' ' + (h.cat || ''), [h.goal, h.who, h.notes, ...(h.steps || [])].join(' ')); }
 function ahLines(s){ return String(s || '').split(/\r?\n/).map(x => x.replace(/^\s*(\d+[.)]|[-*•])\s*/, '').trim()).filter(Boolean).slice(0, 60); }
 function ahOpen(id){ ahCur = id; render(); window.scrollTo(0, 0); }
 function renderAh(){
   const h = ahCur ? ahById(ahCur) : null; if (ahCur && !h) ahCur = '';
   if (h) return app().innerHTML = ahDetailHtml(h);
-  const q = ahQ.trim().toLowerCase(), list = data.helps.filter(x => (ahShowOff ? x.off : !x.off) && (!ahCat || x.cat === ahCat) && (!q || ahText(x).includes(q))).sort((a, b) => String(a.cat || '~').localeCompare(String(b.cat || '~'), 'de') || a.title.localeCompare(b.title, 'de'));
+  const q = ahQ.trim().toLowerCase(), list = data.helps.filter(x => (ahShowOff ? x.off : !x.off) && (!ahCat || x.cat === ahCat) && ahMatch(x, q)).sort((a, b) => String(a.cat || '~').localeCompare(String(b.cat || '~'), 'de') || a.title.localeCompare(b.title, 'de'));
   const cats = ahCats(), nOff = data.helps.filter(x => x.off).length;
   app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">🧰 Arbeitshilfen ${helpBtn('ah')}</h2>${canEdit() && nOff ? `<button class="btn ghost small" onclick="ahShowOff=!ahShowOff;render()">${ahShowOff ? '← zurück zu den aktiven' : '🗄️ Archivierte (' + nOff + ')'}</button>` : ''}<button class="btn gold" onclick="ahDlg()">➕ Neue Arbeitshilfe</button></div>
     <p class="small muted">Hier wird erklärt, <b>wie etwas gemacht wird</b> – Schritt für Schritt, kurz und praktisch. Jede/r darf eine Arbeitshilfe schreiben oder verbessern; frühere Fassungen bleiben erhalten.</p>
-    <div class="row"><input id="ahQ" data-nokeep="1" style="flex:1;min-width:220px" placeholder="🔍 Arbeitshilfe suchen …" value="${esc(ahQ)}" oninput="ahQ=this.value;ahList()" autocomplete="off"></div>
+    <div class="row">${smBar('ah', '🔍 Arbeitshilfe suchen (Name oder Inhalt) …', 'ahQ=this.value;ahList()', 'ahList()', ahQ)}</div>
     ${cats.length ? `<div class="row" style="margin-top:8px"><button class="btn ${ahCat ? 'ghost' : 'green'} small" onclick="ahCat='';render()">Alle</button>${cats.map(c => `<button class="btn ${ahCat === c ? 'green' : 'ghost'} small" onclick="ahCat=${jsq(c)};render()">${esc(c)}</button>`).join('')}</div>` : ''}</div>
     <div id="ahList">${ahListHtml(list)}</div>`;
 }
@@ -5553,7 +5590,7 @@ function ahListHtml(list){
   return `<div class="card">${list.map(x => `<div class="ahrow" onclick="ahOpen(${jsq(x.id)})"><span class="ahic">🧰</span><div style="flex:1;min-width:200px"><b>${esc(x.title)}</b>${x.cat ? ` <span class="badge">${esc(x.cat)}</span>` : ''}<div class="small muted">${esc(x.goal || (x.steps || []).slice(0, 2).join(' → '))}</div></div><div class="small muted" style="text-align:right">${(x.steps || []).length} Schritte<br>${x.updatedAt ? fmtDate(isoDate(new Date(x.updatedAt))) : ''}</div></div>`).join('')}</div>`;
 }
 function ahList(){
-  const q = ahQ.trim().toLowerCase(), list = data.helps.filter(x => (ahShowOff ? x.off : !x.off) && (!ahCat || x.cat === ahCat) && (!q || ahText(x).includes(q))).sort((a, b) => String(a.cat || '~').localeCompare(String(b.cat || '~'), 'de') || a.title.localeCompare(b.title, 'de'));
+  const q = ahQ.trim().toLowerCase(), list = data.helps.filter(x => (ahShowOff ? x.off : !x.off) && (!ahCat || x.cat === ahCat) && ahMatch(x, q)).sort((a, b) => String(a.cat || '~').localeCompare(String(b.cat || '~'), 'de') || a.title.localeCompare(b.title, 'de'));
   const el = document.getElementById('ahList'); if (el) el.innerHTML = ahListHtml(list);
 }
 function ahDetailHtml(h){
@@ -5640,6 +5677,217 @@ HELP_ORDER.push('mods');
 })();
 
 /* ============================================================
+   📑 FORMULARE (seit 3.0) – Dateien (z. B. Word-Vorlagen) dauerhaft ablegen, in Kategorien ordnen, suchen und ausdrucken
+   Dateien liegen im Unterordner „Formulare“ des QM-Ordners (wie „Originale“), in den Daten nur Verzeichnis + Suchtext.
+   dfCats:[{id,name,parent}]  (Unterordner beliebig verschachtelt, bis Tiefe 4)
+   dfiles:[{id,title,fname,path,size,ext,cat,note,text,at,by,updatedAt,updatedBy}]   text = Suchtext (nur .docx/.txt/.csv)
+   Gemeinsame Suche (Name / Inhalt / beides) auch für Arbeitshilfen und Anleitungen: SM, smBar, smMatch
+   ============================================================ */
+const DF_DIR = 'Formulare', DF_MAX = 30 * 1024 * 1024, DF_DEPTH = 4;
+const DF_BLOCK = ['exe', 'bat', 'cmd', 'com', 'msi', 'ps1', 'vbs', 'js', 'jar', 'scr', 'lnk', 'html', 'htm', 'hta', 'dll'];
+let dfCur = '', dfBusy = false;
+const SM = { dfl: 'both', forms: 'both', ah: 'both' }, SQ = { dfl: '', forms: '' };
+
+/* ---------- gemeinsame Suche ---------- */
+function smBar(key, ph, onInput, onChange, val){
+  return `<div class="row smbar"><input id="sq_${key}" data-nokeep="1" style="flex:1;min-width:220px" placeholder="${esc(ph)}" value="${esc(val != null ? val : SQ[key] || '')}" oninput="${onInput || `SQ.${key}=this.value;render()`}" autocomplete="off">
+    <select id="sm_${key}" data-nokeep="1" style="width:auto" title="Wo soll gesucht werden?" onchange="SM.${key}=this.value;${onChange || 'render()'}">${[['both', 'in Name und Inhalt'], ['name', 'nur im Namen'], ['content', 'nur im Inhalt']].map(([v, t]) => `<option value="${v}" ${SM[key] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
+}
+function smMatch(key, q, name, content){
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return true;
+  const m = SM[key], hay = (m === 'name' ? name : m === 'content' ? content : name + ' ' + content).toLowerCase();
+  return words.every(w => hay.includes(w));
+}
+
+/* ---------- Kategorien ---------- */
+function dfCatById(id){ return data.dfCats.find(c => c.id === id); }
+function dfKids(id){ return data.dfCats.filter(c => c.parent === (id || '')).sort((a, b) => a.name.localeCompare(b.name, 'de')); }
+function dfPath(id){ const out = []; let c = dfCatById(id), n = 0; while (c && n++ < 10) { out.unshift(c); c = dfCatById(c.parent); } return out; }
+function dfDepth(id){ return dfPath(id).length; }
+function dfDesc(id){ const out = [id]; dfKids(id).forEach(k => out.push(...dfDesc(k.id))); return out; }
+function dfCount(id){ const ids = new Set(dfDesc(id)); return data.dfiles.filter(f => ids.has(f.cat)).length; }
+function dfPathTxt(id){ return dfPath(id).map(c => c.name).join(' › '); }
+function dfCatOptions(sel){
+  const rec = (p, pre) => dfKids(p).map(c => `<option value="${esc(c.id)}" ${sel === c.id ? 'selected' : ''}>${pre}${esc(c.name)}</option>${rec(c.id, pre + '\u00a0\u00a0\u00a0')}`).join('');
+  return `<option value="">– ohne Kategorie (oberste Ebene) –</option>` + rec('', '');
+}
+function dfCatDlg(id, parent){
+  if (!canEdit()) return;
+  const c = id ? dfCatById(id) : null; if (id && !c) return;
+  const par = c ? c.parent : (parent || '');
+  if (!c && par && dfDepth(par) >= DF_DEPTH) return alertBox('Tiefer geht es nicht', 'Es sind höchstens ' + DF_DEPTH + ' Ebenen möglich.');
+  dialog(c ? '✏️ Kategorie umbenennen' : (par ? '📁 Neuer Unterordner in „' + esc(dfCatById(par).name) + '“' : '📁 Neue Kategorie'), `<label>Name *</label><input id="dcN" maxlength="40" value="${esc(c ? c.name : '')}" placeholder="z. B. Druckvorlagen" onkeydown="if(event.key==='Enter')dfCatSave(${jsq(id || '')},${jsq(par)})">`,
+    [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', () => dfCatSave(id || '', par)]]);
+  setTimeout(() => { const e = document.getElementById('dcN'); if (e) e.focus(); }, 60);
+}
+function dfCatSave(id, par){
+  const name = (document.getElementById('dcN').value || '').trim().slice(0, 40);
+  if (!name) return flash('Bitte einen Namen eingeben');
+  if (data.dfCats.some(c => c.parent === par && c.id !== id && c.name.toLowerCase() === name.toLowerCase())) return flash('Diese Kategorie gibt es hier schon');
+  closeDlg(); const nid = id || uid('dc');
+  mutate(d => { if (id) { const c = d.dfCats.find(x => x.id === id); if (!c) return false; c.name = name; } else d.dfCats.push({ id: nid, name, parent: par }); logAdd(d, 'Formulare: Kategorie ' + (id ? 'umbenannt' : 'angelegt') + ': ' + name); })
+    .then(() => { if (lastSaveOk) { if (!id) dfCur = nid; render(); flash('✓ Gespeichert'); } });
+}
+function dfCatDel(id){
+  const c = dfCatById(id); if (!c || !canEdit()) return;
+  if (dfKids(id).length || data.dfiles.some(f => f.cat === id)) return alertBox('Kategorie nicht leer', 'In „' + esc(c.name) + '“ liegen noch Dateien oder Unterordner. Bitte erst verschieben oder löschen.');
+  dialog('🗑️ Kategorie löschen?', `<p style="margin-top:0">Die leere Kategorie „${esc(c.name)}“ wird gelöscht.</p>`, [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { const i = d.dfCats.findIndex(x => x.id === id); if (i < 0) return false; d.dfCats.splice(i, 1); logAdd(d, 'Formulare: Kategorie gelöscht: ' + c.name); }).then(() => { if (dfCur === id) dfCur = c.parent; render(); flash('✓ Gelöscht'); }); }]]);
+}
+
+/* ---------- Dateien ---------- */
+function dfById(id){ return data.dfiles.find(f => f.id === id); }
+function dfExt(n){ const m = /\.([A-Za-z0-9]{1,6})$/.exec(String(n || '')); return m ? m[1].toLowerCase() : ''; }
+function dfIcon(e){ return ['docx', 'doc', 'odt', 'rtf'].includes(e) ? '📝' : ['xlsx', 'xls', 'csv', 'ods'].includes(e) ? '📊' : e === 'pdf' ? '📕' : ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(e) ? '🖼️' : ['txt'].includes(e) ? '📃' : '📎'; }
+function dfSize(n){ return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+async function dfSaveFile(name, bytes){
+  if (demo || !dirHandle) throw new Error('Im Probemodus können keine Dateien abgelegt werden.');
+  const dir = await dirHandle.getDirectoryHandle(DF_DIR, { create: true });
+  const fname = new Date().toISOString().slice(0, 10) + ' ' + Math.random().toString(36).slice(2, 6) + ' ' + name.replace(/[\\/:*?"<>|]+/g, '_').slice(-120);
+  await writeFile(dir, fname, new Blob([bytes])); return fname;
+}
+async function dfRead(path){ const dir = await dirHandle.getDirectoryHandle(DF_DIR); return await (await (await dir.getFileHandle(path)).getFile()).arrayBuffer(); }
+async function dfRemove(path){ try { const dir = await dirHandle.getDirectoryHandle(DF_DIR); await dir.removeEntry(path); } catch(e){} }
+async function dfText(ext, buf){
+  try {
+    if (ext === 'docx') { const r = await docxToHtml(buf), t = document.createElement('div'); t.innerHTML = sanitizeHtml(r.html); return (t.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40000); }
+    if (['txt', 'csv'].includes(ext)) return new TextDecoder('utf-8').decode(buf).replace(/\s+/g, ' ').trim().slice(0, 40000);
+  } catch(e){}
+  return '';
+}
+function dfUploadDlg(){
+  if (!canEdit()) return;
+  if (demo) return alertBox('Nicht im Probemodus', 'Zum Ablegen von Dateien muss das QM-Handbuch mit dem Ordner verbunden sein.');
+  dialog('⬆️ Formulare hochladen', `<p style="margin-top:0" class="small muted">Wählen Sie eine oder mehrere Dateien (z. B. Word, Excel, PDF). Sie werden <b>dauerhaft im QM-Ordner</b> (Unterordner „Formulare“) abgelegt – das Original auf Ihrem PC bleibt unverändert.</p>
+    <label>Dateien *</label><input type="file" id="dfF" multiple>
+    <div style="margin-top:10px"><label>Kategorie</label><select id="dfC">${dfCatOptions(dfCur)}</select></div>
+    <div style="margin-top:10px"><label>Beschreibung (optional, wird auch durchsucht)</label><input id="dfN" maxlength="300" placeholder="z. B. Bestellformular Betäubungsmittel"></div>
+    <p class="small muted" style="margin-bottom:0">Der Inhalt von <b>Word-Dateien (.docx)</b> und Textdateien ist später durchsuchbar; bei PDF und anderen Dateien nur Name und Beschreibung. Höchstgröße je Datei: 30 MB.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Hochladen', 'gold', dfUpload]]);
+}
+async function dfUpload(){
+  const files = [...document.getElementById('dfF').files]; if (!files.length) return flash('Bitte Dateien auswählen');
+  const cat = document.getElementById('dfC').value, note = document.getElementById('dfN').value.trim().slice(0, 300), by = whoAmI(), add = [], bad = [];
+  if (dfBusy) return; dfBusy = true; flash('Wird abgelegt …');
+  try {
+    for (const f of files) {
+      const ext = dfExt(f.name);
+      if (DF_BLOCK.includes(ext)) { bad.push(f.name + ' (Dateityp nicht erlaubt)'); continue; }
+      if (f.size > DF_MAX) { bad.push(f.name + ' (größer als 30 MB)'); continue; }
+      if (!f.size) { bad.push(f.name + ' (leer)'); continue; }
+      const buf = await f.arrayBuffer(), path = await dfSaveFile(f.name, new Uint8Array(buf));
+      add.push({ id: uid('df'), title: f.name.replace(/\.[^.]+$/, '').slice(0, 100), fname: f.name.slice(0, 150), path, size: f.size, ext, cat, note, text: await dfText(ext, buf), at: Date.now(), by });
+    }
+  } catch(e){ dfBusy = false; return alertBox('Datei konnte nicht abgelegt werden', esc(e.message || e)); }
+  dfBusy = false;
+  if (!add.length) return alertBox('Nichts hochgeladen', bad.map(esc).join('<br>'));
+  closeDlg();
+  mutate(d => { add.forEach(a => d.dfiles.push(a)); logAdd(d, 'Formulare hochgeladen: ' + add.map(a => a.fname).join(', ')); })
+    .then(() => { if (lastSaveOk) { render(); flash('✓ ' + add.length + (add.length === 1 ? ' Datei abgelegt' : ' Dateien abgelegt')); if (bad.length) alertBox('Nicht alle Dateien wurden abgelegt', bad.map(esc).join('<br>')); } });
+}
+function dfEditDlg(id){
+  const f = dfById(id); if (!f || !canEdit()) return;
+  dialog('✏️ Datei ändern', `<div><label>Titel *</label><input id="dfT" maxlength="100" value="${esc(f.title)}"></div>
+    <div style="margin-top:10px"><label>Kategorie</label><select id="dfC">${dfCatOptions(f.cat)}</select></div>
+    <div style="margin-top:10px"><label>Beschreibung</label><input id="dfN" maxlength="300" value="${esc(f.note || '')}"></div>
+    <div style="margin-top:10px"><label>Neue Fassung der Datei hochladen (ersetzt die alte, optional)</label><input type="file" id="dfF"></div>
+    <p class="small muted" style="margin-bottom:0">Datei: ${esc(f.fname)} · ${dfSize(f.size)}</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', () => dfEditSave(id)]]);
+}
+async function dfEditSave(id){
+  const f = dfById(id); if (!f) return;
+  const title = document.getElementById('dfT').value.trim().slice(0, 100), cat = document.getElementById('dfC').value, note = document.getElementById('dfN').value.trim().slice(0, 300), nf = document.getElementById('dfF').files[0];
+  if (!title) return flash('Bitte einen Titel eingeben');
+  let rep = null;
+  if (nf) {
+    const ext = dfExt(nf.name);
+    if (DF_BLOCK.includes(ext) || nf.size > DF_MAX || !nf.size) return alertBox('Datei nicht möglich', 'Dieser Dateityp ist nicht erlaubt, die Datei ist leer oder größer als 30 MB.');
+    try { const buf = await nf.arrayBuffer(); rep = { fname: nf.name.slice(0, 150), path: await dfSaveFile(nf.name, new Uint8Array(buf)), size: nf.size, ext, text: await dfText(ext, buf) }; }
+    catch(e){ return alertBox('Datei konnte nicht abgelegt werden', esc(e.message || e)); }
+  }
+  const by = whoAmI(), oldPath = f.path; closeDlg();
+  mutate(d => { const x = d.dfiles.find(z => z.id === id); if (!x) return false; Object.assign(x, { title, cat, note, updatedAt: Date.now(), updatedBy: by }, rep || {}); logAdd(d, 'Formulare geändert: ' + title); })
+    .then(() => { if (lastSaveOk) { if (rep) dfRemove(oldPath); render(); flash('✓ Gespeichert'); } });
+}
+function dfDel(id){
+  const f = dfById(id); if (!f || !canEdit()) return;
+  dialog('🗑️ Datei löschen?', `<p style="margin-top:0">„${esc(f.title)}“ wird gelöscht – auch die abgelegte Datei im QM-Ordner. Ihr Original auf Ihrem PC bleibt bestehen.</p>`, [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { const i = d.dfiles.findIndex(x => x.id === id); if (i < 0) return false; d.dfiles.splice(i, 1); logAdd(d, 'Formulare gelöscht: ' + f.title); }).then(() => { if (lastSaveOk) { dfRemove(f.path); render(); flash('✓ Gelöscht'); } }); }]]);
+}
+const DF_MIME = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', txt: 'text/plain', csv: 'text/csv' };
+async function dfGet(f){ try { return await dfRead(f.path); } catch(e){ alertBox('Datei nicht gefunden', 'Die Datei „' + esc(f.fname) + '“ wurde im Ordner „' + DF_DIR + '“ nicht gefunden. Wurde sie von Hand verschoben oder gelöscht?'); return null; } }
+async function dfOpen(id){
+  const f = dfById(id); if (!f) return; const b = await dfGet(f); if (!b) return;
+  saveBlob(new Blob([b], { type: DF_MIME[f.ext] || 'application/octet-stream' }), f.fname);
+  flash('✓ Datei wird heruntergeladen – bitte im Download-Fenster von Edge öffnen');
+}
+async function dfPrint(id){
+  const f = dfById(id); if (!f) return; const b = await dfGet(f); if (!b) return;
+  try {
+    if (f.ext === 'docx') {
+      const r = await docxToHtml(b);
+      doPrint(f.title, `${S2_PCSS}<section class="doc first"><div class="body">${sanitizeHtml(stripMiniToc(r.html))}</div></section>`);
+      flash('Druckfenster öffnet sich – der Ausdruck kann vom Word-Original leicht abweichen. Genau wie in Word: „⬇️ Öffnen“ und in Word drucken.');
+    } else if (f.ext === 'pdf') {
+      const u = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })); const w = window.open(u, '_blank');
+      if (!w) saveBlob(new Blob([b], { type: 'application/pdf' }), f.fname);
+      flash('PDF geöffnet – dort oben rechts auf das Druck-Symbol klicken (oder Strg + P)');
+    } else if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(f.ext)) {
+      const u = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(new Blob([b], { type: DF_MIME[f.ext] || 'image/png' })); });
+      doPrint(f.title, `<section class="doc first"><div class="body"><img src="${u}" style="max-width:100%"></div></section>`);
+    } else if (f.ext === 'txt') {
+      doPrint(f.title, `<section class="doc first"><div class="body"><pre style="white-space:pre-wrap;font-family:inherit">${esc(new TextDecoder('utf-8').decode(b))}</pre></div></section>`);
+    } else { saveBlob(new Blob([b], { type: DF_MIME[f.ext] || 'application/octet-stream' }), f.fname); alertBox('Zum Drucken öffnen', 'Dieser Dateityp kann nicht direkt gedruckt werden. Die Datei wurde heruntergeladen – bitte in dem passenden Programm (z. B. Excel) öffnen und von dort drucken.'); }
+  } catch(e){ alertBox('Drucken nicht möglich', esc(e.message || e) + '<br>Bitte die Datei mit „⬇️ Öffnen“ herunterladen und in Word bzw. dem passenden Programm drucken.'); }
+}
+
+/* ---------- Ansicht ---------- */
+function dfRowHtml(f, q){
+  const snip = q && SM.dfl !== 'name' && f.text ? dfSnippet(f.text, q) : '';
+  return `<div class="dfrow" id="df_${esc(f.id)}"><span class="dfic">${dfIcon(f.ext)}</span><div style="flex:1;min-width:220px"><b>${esc(f.title)}</b> <span class="small muted">${esc(f.fname)}</span>
+      ${f.cat && (q || true) ? `<div class="small muted">📁 ${esc(dfPathTxt(f.cat))}</div>` : ''}${f.note ? `<div class="small">${esc(f.note)}</div>` : ''}${snip ? `<div class="small dfsnip">… ${snip} …</div>` : ''}
+      <div class="small muted">${dfSize(f.size)} · ${fmtDate(isoDate(new Date(f.updatedAt || f.at)))}${f.by ? ' · ' + esc(f.updatedBy || f.by) : ''}</div></div>
+    <div class="row"><button class="btn gold small" onclick="dfPrint(${jsq(f.id)})">🖨️ Drucken</button><button class="btn ghost small" onclick="dfOpen(${jsq(f.id)})">⬇️ Öffnen</button>${canEdit() ? `<button class="btn ghost small" onclick="dfEditDlg(${jsq(f.id)})">✏️</button><button class="btn ghost small" onclick="dfDel(${jsq(f.id)})" title="Löschen">🗑️</button>` : ''}</div></div>`;
+}
+function dfSnippet(text, q){
+  const w = String(q).toLowerCase().split(/\s+/).filter(Boolean)[0]; if (!w) return '';
+  const i = text.toLowerCase().indexOf(w); if (i < 0) return '';
+  const a = Math.max(0, i - 40), s = esc(text.slice(a, i + w.length + 60)), re = new RegExp('(' + esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
+  return s.replace(re, '<mark>$1</mark>');
+}
+function renderDfl(){
+  if (dfCur && !dfCatById(dfCur)) dfCur = '';
+  const E = canEdit(), q = (SQ.dfl || '').trim(), kids = dfKids(dfCur);
+  let list, body;
+  if (q) {
+    list = data.dfiles.filter(f => smMatch('dfl', q, [f.title, f.fname, f.note, f.cat ? dfPathTxt(f.cat) : ''].join(' '), [f.text, f.note].join(' '))).sort((a, b) => a.title.localeCompare(b.title, 'de'));
+    body = list.length ? list.map(f => dfRowHtml(f, q)).join('') : '<p class="empty">Nichts gefunden.</p>';
+  } else {
+    list = data.dfiles.filter(f => (f.cat || '') === dfCur).sort((a, b) => a.title.localeCompare(b.title, 'de'));
+    body = `${kids.map(c => `<div class="dfrow dffold"><span class="dfic">📁</span><div style="flex:1;min-width:200px;cursor:pointer" onclick="dfCur=${jsq(c.id)};render()"><b>${esc(c.name)}</b> <span class="small muted">${dfCount(c.id)} ${dfCount(c.id) === 1 ? 'Datei' : 'Dateien'}</span></div>${E ? `<div class="row"><button class="btn ghost small" onclick="dfCatDlg(${jsq(c.id)})" title="Umbenennen">✏️</button><button class="btn ghost small" onclick="dfCatDel(${jsq(c.id)})" title="Löschen">🗑️</button></div>` : ''}</div>`).join('')}
+      ${list.map(f => dfRowHtml(f, '')).join('')}${!kids.length && !list.length ? `<p class="empty">${data.dfiles.length || data.dfCats.length ? 'In dieser Kategorie ist noch nichts.' : 'Noch keine Formulare. ' + (E ? 'Mit „⬆️ Hochladen“ legen Sie die erste Datei ab – z. B. eine Word-Vorlage, die Sie öfter ausdrucken.' : '')}</p>` : ''}`;
+  }
+  const crumbs = `<span class="dfcr" onclick="dfCur='';render()">📑 Alle Formulare</span>${dfPath(dfCur).map(c => ` › <span class="dfcr" onclick="dfCur=${jsq(c.id)};render()">${esc(c.name)}</span>`).join('')}`;
+  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📑 Formulare ${helpBtn('dfl')}</h2>${E ? `<button class="btn ghost small" onclick="dfCatDlg('', ${jsq(dfCur)})">📁 ${dfCur ? 'Neuer Unterordner' : 'Neue Kategorie'}</button><button class="btn gold" onclick="dfUploadDlg()">⬆️ Hochladen</button>` : ''}</div>
+    <p class="small muted">Hier liegen <b>Formulare und Vorlagen zu verschiedenen Themen</b> – z. B. Word-Dokumente, die Sie öfter ausdrucken. Ein Klick auf „🖨️ Drucken“ druckt die Datei.</p>
+    ${smBar('dfl', '🔍 Formular suchen (Name oder Inhalt) …')}
+    ${q ? `<p class="small muted" style="margin-bottom:0">${list.length} Treffer · <a href="#" onclick="SQ.dfl='';render();return false">Suche beenden</a></p>` : `<p style="margin:12px 0 0">${crumbs}</p>`}</div>
+    <div class="card">${body}</div>`;
+}
+
+HELP.dfl = ['Formulare (Dateien ablegen und drucken)', `<p style="margin-top:0">Unter <b>📑 Formulare</b> liegen Dateien, die Sie immer wieder brauchen – z. B. Word-Vorlagen zum Ausdrucken.</p>
+  <ul><li><b>Hochladen</b> (Leitung/Bearbeiter): „⬆️ Hochladen“ → Dateien wählen → Kategorie wählen. Die Datei wird <b>dauerhaft im QM-Ordner</b> abgelegt.</li>
+  <li><b>Kategorien:</b> „📁 Neue Kategorie“ (z. B. „Druckvorlagen“). Innerhalb einer Kategorie legen Sie mit „📁 Neuer Unterordner“ weitere Ordner an. Klicken Sie auf einen Ordner, um ihn zu öffnen; oben zeigt der Pfad, wo Sie sind.</li>
+  <li><b>Drucken:</b> „🖨️ Drucken“. Bei Word-Dateien wird der Inhalt für den Druck umgesetzt – das Aussehen kann leicht vom Original abweichen. Für einen <b>originalgetreuen</b> Ausdruck: „⬇️ Öffnen“ und in Word drucken. PDF-Dateien öffnen sich zum Drucken in einem neuen Fenster.</li>
+  <li><b>Suchen:</b> Suchfeld oben; daneben wählen Sie „in Name und Inhalt“, „nur im Namen“ oder „nur im Inhalt“. Der Inhalt ist bei <b>Word-Dateien (.docx)</b> und Textdateien durchsuchbar, bei PDF nur Name und Beschreibung.</li></ul>
+  <p class="small muted">Nicht erlaubt sind Programmdateien (z. B. .exe). Bitte keine Patientendaten ablegen.</p>`];
+HELP_ORDER.splice(HELP_ORDER.indexOf('forms'), 0, 'dfl');
+
+(function(){
+  const st = document.createElement('style');
+  st.textContent = `.dfrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 6px;border-bottom:1px solid #eee}.dffold{background:#f4f8f5}.dfic{font-size:24px;width:32px;text-align:center}.dfcr{cursor:pointer;color:var(--navy);text-decoration:underline}.dfsnip{background:#fffbea;padding:2px 6px;border-radius:4px}.dfsnip mark{background:#ffe38a}`;
+  document.head.appendChild(st);
+})();
+
+/* ============================================================
    STANDARD-LINKS (werden beim ersten Start einmal angelegt, danach frei änderbar)
    ============================================================ */
 const DEFAULT_LINKS = [
@@ -5699,7 +5947,7 @@ const SOP_TPL = md(`
 ## 5. Dokumentation
 [[Was wird wo dokumentiert und wie lange aufbewahrt?]]
 ## 6. Mitgeltende Unterlagen
-[[Formulare, Checklisten, andere SOPs]]
+[[Anleitungen, Checklisten, andere SOPs]]
 `);
 function sop(zweck, geltung, zust, ablauf, doku, mit){
   return md(`## 1. Zweck\n${zweck}\n## 2. Geltungsbereich\n${geltung}\n## 3. Zuständigkeit\n${zust}\n## 4. Ablauf\n${ablauf}\n## 5. Dokumentation\n${doku}\n## 6. Mitgeltende Unterlagen\n${mit || '[[Formulare, Checklisten, andere SOPs]]'}`);

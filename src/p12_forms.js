@@ -1,5 +1,5 @@
 /* ============================================================
-   📄 FORMULARE (seit 2.7) – ausfüllbare Formulare und Protokolle
+   📄 FORMULARE (seit 2.7) – ausfüllbare Anleitungen und Protokolle
    Die Leitung (bzw. wer freigeben darf) legt Vorlagen an (oder übernimmt eine Mustervorlage) und bearbeitet sie.
    Alle Mitarbeiter füllen sie am PC aus (Name + Datum, Pflichtfelder, Sollbereiche). Werte außerhalb des Sollbereichs
    werden rot markiert und führen auf Wunsch zu einer Meldung. Gegenzeichnung durch die Leitung, PDF (ausgefüllt,
@@ -74,15 +74,16 @@ function frmCleanFields(fs){
     ...(f.t === 'sel' ? { opts: (Array.isArray(f.opts) ? f.opts : []).map(o => String(o).trim().slice(0, 80)).filter(Boolean).slice(0, 15) } : {}) }));
 }
 
-/* ---------- Reiter „📄 Formulare“ ---------- */
+/* ---------- Reiter „📄 Anleitungen“ ---------- */
 function renderForms(){
   if (frmSel && (!frmById(frmSel) || (frmById(frmSel).off && !canRelease()))) frmSel = '';   // archivierte Vorlagen sehen nur Berechtigte
   if (frmSel) return renderFormDetail();
-  const R = canRelease(), act = frmList(false), arch = R ? frmList(true) : [];
-  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📄 Formulare ${helpBtn('forms')}</h2>
+  const R = canRelease(), act = frmList(false).filter(t => smMatch('forms', SQ.forms, (t.no || '') + ' ' + t.title, [t.descr, ...(t.fields || []).map(f => f.label + ' ' + (f.opts || []).join(' ')), ...frmRecs(t.id).map(r => Object.values(r.vals || {}).join(' ') + ' ' + (r.note || ''))].join(' '))), arch = R ? frmList(true) : [];
+  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📄 Anleitungen ${helpBtn('forms')}</h2>
       ${R ? `<button class="btn ghost small" id="frmMuster" onclick="frmMusterDlg()">📚 Mustervorlage übernehmen</button><button class="btn gold" id="frmNew" onclick="frmTplDlg('')">➕ Neue Vorlage</button>` : ''}</div>
-    <p class="muted" style="margin-bottom:0">Protokolle und Checklisten <b>am PC ausfüllen</b> statt auf Papier – z. B. Temperaturkontrolle, Reinigung, Wareneingang. Jeder Eintrag wird mit <b>Datum und Name</b> gespeichert. Werte außerhalb des Sollbereichs werden <b style="color:var(--red)">rot</b> markiert.${R ? '' : ' Neue Formulare legt die Leitung an.'}</p></div>
-    ${act.length ? act.map(frmCardHtml).join('') : `<div class="card"><p class="empty">Noch keine Formulare.${R ? ' Über „📚 Mustervorlage übernehmen“ geht es am schnellsten.' : ''}</p></div>`}
+    <p class="muted" style="margin-bottom:0">Protokolle und Checklisten <b>am PC ausfüllen</b> statt auf Papier – z. B. Temperaturkontrolle, Reinigung, Wareneingang. Jeder Eintrag wird mit <b>Datum und Name</b> gespeichert. Werte außerhalb des Sollbereichs werden <b style="color:var(--red)">rot</b> markiert.${R ? '' : ' Neue Anleitungen legt die Leitung an.'}</p></div>
+    ${smBar('forms', '🔍 Anleitung suchen (Name oder Inhalt) …')}
+    ${act.length ? act.map(frmCardHtml).join('') : `<div class="card"><p class="empty">Noch keine Anleitungen.${R ? ' Über „📚 Mustervorlage übernehmen“ geht es am schnellsten.' : ''}</p></div>`}
     ${arch.length ? `<div class="card"><details id="frmArch"><summary><b>🗄️ Archivierte Vorlagen (${arch.length})</b></summary><table class="lst" style="margin-top:8px"><tbody>${arch.map(t => `<tr><td>${esc((t.no ? t.no + ' ' : '') + t.title)}<div class="small muted">${frmRecs(t.id).length} Einträge</div></td><td class="nw"><button class="btn ghost small" onclick="frmSel=${jsq(t.id)};render()">📋 Einträge</button><button class="btn ghost small" onclick="frmArchive(${jsq(t.id)},false)">↩ Wiederherstellen</button></td></tr>`).join('')}</tbody></table></details></div>` : ''}`;
 }
 function frmCardHtml(t){
@@ -102,10 +103,10 @@ function renderFormDetail(){
   if (frmMonth && !months.includes(frmMonth)) frmMonth = '';
   const rs = all.filter(r => !frmMonth || String(r.date).slice(0, 7) === frmMonth), cols = t.fields.filter(f => f.t !== 'head' && f.t !== 'area').slice(0, 12), shown = rs.slice(0, 300);
   const open = t.counter ? rs.filter(r => !r.counter) : [];
-  app().innerHTML = `<div class="card"><div class="row"><button class="btn ghost small" onclick="frmSel='';render();window.scrollTo(0,0)">‹ Alle Formulare</button><h2 style="margin:0;flex:1">${t.no ? esc(t.no) + ' ' : ''}${esc(t.title)}${t.off ? ' <span class="badge grey">archiviert</span>' : ''}</h2>
+  app().innerHTML = `<div class="card"><div class="row"><button class="btn ghost small" onclick="frmSel='';render();window.scrollTo(0,0)">‹ Alle Anleitungen</button><h2 style="margin:0;flex:1">${t.no ? esc(t.no) + ' ' : ''}${esc(t.title)}${t.off ? ' <span class="badge grey">archiviert</span>' : ''}</h2>
       ${!t.off ? `<button class="btn gold" onclick="frmFill(${jsq(t.id)})">✏️ Ausfüllen</button>` : ''}</div>
     <div class="row" style="margin-top:10px"><label class="nw">Zeitraum: <select id="frmMonthSel" data-nokeep="1" style="width:auto;font-size:14px;padding:6px 10px" onchange="frmMonth=this.value;render()"><option value="">alle (${all.length})</option>${months.map(m => `<option value="${m}" ${frmMonth === m ? 'selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></label>
-      <button class="btn ghost small" onclick="frmTablePdf(${jsq(t.id)},frmMonth)">📄 Tabelle als PDF</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)})">🖨️ Leeres Formular</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)},true)">🖨️ Leeres Tabellenblatt</button>
+      <button class="btn ghost small" onclick="frmTablePdf(${jsq(t.id)},frmMonth)">📄 Tabelle als PDF</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)})">🖨️ Leere Anleitung</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)},true)">🖨️ Leeres Tabellenblatt</button>
       ${E && open.length ? `<button class="btn green small" onclick="frmCounterAll(${jsq(t.id)})">✍️ Alle ${open.length} offenen gegenzeichnen</button>` : ''}</div></div>
     <div class="card" style="overflow:auto">${rs.length ? `<table class="lst frmtab"><thead><tr><th>Datum</th><th>Name</th>${cols.map(f => `<th title="${esc(frmRange(f))}">${esc(f.label)}${f.unit ? ' (' + esc(f.unit) + ')' : ''}</th>`).join('')}${t.counter ? '<th>Gegengezeichnet</th>' : ''}<th></th></tr></thead><tbody>
       ${shown.map(r => { const fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id));
@@ -172,8 +173,8 @@ function frmSave(tid, rid){
   }
   const fl = frmFlags(fields, vals); lsSet('frmBy', by); frmCur = null; closeDlg(); let nid = rid;
   mutate(d => {
-    if (rid) { const y = d.formRec.find(z => z.id === rid); if (!y) return false; Object.assign(y, { date, by, note, vals, counter: null }); y.edits = [...(y.edits || []), { at: Date.now(), by: whoAmI() }]; logAdd(d, 'Formular korrigiert: ' + y.tplTitle + ' ' + fmtDate(date)); }
-    else { nid = uid('r'); d.formRec.push({ id: nid, tpl: tid, tplNo: t.no || '', tplTitle: t.title, fields: JSON.parse(JSON.stringify(fields)), vals, date, by, note, counter: null, createdAt: Date.now(), pc: PC }); logAdd(d, 'Formular ausgefüllt: ' + t.title + ' (' + fmtDate(date) + ', ' + by + ')'); }
+    if (rid) { const y = d.formRec.find(z => z.id === rid); if (!y) return false; Object.assign(y, { date, by, note, vals, counter: null }); y.edits = [...(y.edits || []), { at: Date.now(), by: whoAmI() }]; logAdd(d, 'Anleitung korrigiert: ' + y.tplTitle + ' ' + fmtDate(date)); }
+    else { nid = uid('r'); d.formRec.push({ id: nid, tpl: tid, tplNo: t.no || '', tplTitle: t.title, fields: JSON.parse(JSON.stringify(fields)), vals, date, by, note, counter: null, createdAt: Date.now(), pc: PC }); logAdd(d, 'Anleitung ausgefüllt: ' + t.title + ' (' + fmtDate(date) + ', ' + by + ')'); }
   }).then(() => {
     if (!lastSaveOk) return;
     if (fl.length) frmFlagDlg(tid, nid, fl); else flash('✓ Gespeichert – danke, ' + by + '!');
@@ -183,7 +184,7 @@ function frmFlagDlg(tid, rid, fl){
   const t = frmById(tid);
   dialog('⚠️ Abweichung festgestellt', `<p style="margin-top:0">Der Eintrag ist gespeichert. Folgendes liegt <b>nicht im Sollbereich</b>:</p><ul>${fl.map(x => `<li><b>${esc(x.f.label)}</b>: ${esc(x.why)}</li>`).join('')}</ul>
     <p>Bitte sofort die nötigen Schritte einleiten (z. B. Ware prüfen, Kühlkette kontrollieren). Möchten Sie das gleich unter <b>📝 Fehler &amp; Beschwerden</b> melden, damit die Leitung es bearbeitet?</p>`,
-    [['Später', 'ghost', closeDlg], ['📝 Jetzt melden', 'gold', () => { closeDlg(); incDlg('', { kind: 'sonst', area: 'Sonstiges', docId: t.docId || '', form: rid, desc: 'Abweichung im Formular „' + t.title + '“ (' + fmtDate(frmRecById(rid) ? frmRecById(rid).date : today()) + '): ' + fl.map(x => x.f.label + ' ' + x.why).join('; ') + '.' }); }]]);
+    [['Später', 'ghost', closeDlg], ['📝 Jetzt melden', 'gold', () => { closeDlg(); incDlg('', { kind: 'sonst', area: 'Sonstiges', docId: t.docId || '', form: rid, desc: 'Abweichung in der Anleitung „' + t.title + '“ (' + fmtDate(frmRecById(rid) ? frmRecById(rid).date : today()) + '): ' + fl.map(x => x.f.label + ' ' + x.why).join('; ') + '.' }); }]]);
 }
 function frmRecDlg(rid){
   const r = frmRecById(rid); if (!r) return; const t = frmById(r.tpl), fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id)), E = canEdit();
@@ -197,7 +198,7 @@ function frmRecDlg(rid){
 }
 function frmCounter(ids){
   if (!canEdit()) return; const by = whoAmI();
-  mutate(d => { let n = 0; for (const id of ids) { const y = d.formRec.find(z => z.id === id); if (y && !y.counter) { y.counter = { at: Date.now(), by }; n++; } } if (!n) return false; logAdd(d, 'Formular gegengezeichnet (' + n + '): ' + ((d.formRec.find(z => z.id === ids[0]) || {}).tplTitle || '')); }).then(() => { if (lastSaveOk) flash('✓ Gegengezeichnet'); });
+  mutate(d => { let n = 0; for (const id of ids) { const y = d.formRec.find(z => z.id === id); if (y && !y.counter) { y.counter = { at: Date.now(), by }; n++; } } if (!n) return false; logAdd(d, 'Anleitung gegengezeichnet (' + n + '): ' + ((d.formRec.find(z => z.id === ids[0]) || {}).tplTitle || '')); }).then(() => { if (lastSaveOk) flash('✓ Gegengezeichnet'); });
 }
 function frmCounterAll(tid){
   const t = frmById(tid); if (!t || !canEdit()) return;
@@ -210,7 +211,7 @@ function frmCounterAll(tid){
 function frmRecDel(rid){
   const r = frmRecById(rid); if (!r || !lead()) return;
   dialog('🗑️ Eintrag löschen?', `<p style="margin-top:0">Der Eintrag vom ${fmtDate(r.date)} (${esc(r.by || '')}) wird gelöscht. Einträge sind ein Nachweis – bitte nur Fehleingaben löschen (besser: ✏️ korrigieren).</p>`,
-    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { d.formRec = d.formRec.filter(z => z.id !== rid); logAdd(d, 'Formular-Eintrag gelöscht: ' + r.tplTitle + ' ' + fmtDate(r.date)); }); }]]);
+    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { d.formRec = d.formRec.filter(z => z.id !== rid); logAdd(d, 'Anleitungs-Eintrag gelöscht: ' + r.tplTitle + ' ' + fmtDate(r.date)); }); }]]);
 }
 
 /* ---------- Vorlagen ---------- */
@@ -269,18 +270,18 @@ function frmTplSave(){
   const val = { no: normNo(z.no) || z.no.trim().slice(0, 12), title: z.title.trim(), descr: z.descr.trim(), docId: z.docId, freq: z.freq, counter: z.counter, fields }, id = z.id; let nid = id;
   closeDlg(); frmT = null;
   mutate(d => {
-    if (id) { const y = d.formTpl.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Formularvorlage geändert: ' + val.title); }
-    else { nid = uid('ft'); d.formTpl.push({ id: nid, ...val, off: false, createdAt: Date.now(), createdBy: whoAmI() }); logAdd(d, 'Formularvorlage angelegt: ' + val.title); }
+    if (id) { const y = d.formTpl.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Anleitungsvorlage geändert: ' + val.title); }
+    else { nid = uid('ft'); d.formTpl.push({ id: nid, ...val, off: false, createdAt: Date.now(), createdBy: whoAmI() }); logAdd(d, 'Anleitungsvorlage angelegt: ' + val.title); }
   }).then(() => { if (lastSaveOk) { flash('✓ Vorlage gespeichert'); setTimeout(() => { const el = document.getElementById('frm_' + nid); if (el) el.scrollIntoView({ block: 'center' }); }, 80); } });
 }
 function frmArchive(id, off){
   const t = frmById(id); if (!t || !canRelease()) return;
-  mutate(d => { const y = d.formTpl.find(x => x.id === id); if (!y) return false; y.off = !!off; logAdd(d, 'Formularvorlage ' + (off ? 'archiviert' : 'wiederhergestellt') + ': ' + y.title); }).then(() => { if (off && lastSaveOk) { frmSel = ''; render(); } });
+  mutate(d => { const y = d.formTpl.find(x => x.id === id); if (!y) return false; y.off = !!off; logAdd(d, 'Anleitungsvorlage ' + (off ? 'archiviert' : 'wiederhergestellt') + ': ' + y.title); }).then(() => { if (off && lastSaveOk) { frmSel = ''; render(); } });
 }
 function frmTplDel(id){
   const t = frmById(id); if (!t || !lead() || frmRecs(id).length) return;
   dialog('🗑️ Vorlage löschen?', `<p style="margin-top:0">Die Vorlage „${esc(t.title)}“ (noch ohne Einträge) wird gelöscht.</p>`,
-    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); frmSel = ''; mutate(d => { d.formTpl = d.formTpl.filter(x => x.id !== id); logAdd(d, 'Formularvorlage gelöscht: ' + t.title); }); }]]);
+    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); frmSel = ''; mutate(d => { d.formTpl = d.formTpl.filter(x => x.id !== id); logAdd(d, 'Anleitungsvorlage gelöscht: ' + t.title); }); }]]);
 }
 
 /* ---------- PDF ---------- */
@@ -291,7 +292,7 @@ function frmBlankField(f){
     : f.t === 'num' ? '<span class="s2line" style="min-width:30mm"></span> ' + esc(f.unit || '') + (rg ? ' <span class="s2note">(' + esc(rg) + ')</span>' : '') : f.t === 'date' ? '<span class="s2line" style="min-width:30mm"></span>' : '<span class="s2line" style="min-width:90mm"></span>';
   return `<tr><td style="width:42%">${esc(f.label)}${f.req ? ' *' : ''}</td><td>${inp}</td></tr>`;
 }
-function frmHead(t, extra){ return metaTable([['Apotheke', apoName()], ['Formular', (t.no ? t.no + ' – ' : '') + t.title], ...(t.descr ? [['Hinweis', t.descr]] : []), ...(extra || [])]); }
+function frmHead(t, extra){ return metaTable([['Apotheke', apoName()], ['Anleitung', (t.no ? t.no + ' – ' : '') + t.title], ...(t.descr ? [['Hinweis', t.descr]] : []), ...(extra || [])]); }
 function frmBlankPdf(tid, tab){
   const t = frmById(tid); if (!t) return;
   let body;
@@ -304,7 +305,7 @@ function frmBlankPdf(tid, tab){
       ${t.fields.map(frmBlankField).join('')}<tr><td>Bemerkung</td><td><div style="height:14mm"></div></td></tr></tbody></table>
       <div class="sigrow"><div>Datum, Unterschrift</div>${t.counter ? '<div>Gegenzeichnung Apothekenleitung</div>' : ''}</div></div></section>`;
   }
-  pdfHint(() => doPrint(fileSafe((tab ? 'Tabellenblatt ' : 'Formular ') + t.title), body));
+  pdfHint(() => doPrint(fileSafe((tab ? 'Tabellenblatt ' : 'Anleitung ') + t.title), body));
 }
 function frmRecPdf(rid){
   const r = frmRecById(rid); if (!r) return; const t = frmById(r.tpl) || { title: r.tplTitle, no: r.tplNo, descr: '', counter: false }, fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id));
@@ -324,12 +325,12 @@ function frmTablePdf(tid, month){
   pdfHint(() => doPrint(fileSafe(t.title + (month ? ' ' + month : '')), body));
 }
 
-/* ---------- Verknüpfungen im Kapitel: Formulare und Schulungen zum Dokument ---------- */
+/* ---------- Verknüpfungen im Kapitel: Anleitungen und Schulungen zum Dokument ---------- */
 function docLinksHtml(x){
   const fs = data.formTpl.filter(t => !t.off && t.docId === x.id), ts = data.trainings.filter(t => !t.closedAt && (t.docIds || []).includes(x.id));
   if (!fs.length && !ts.length) return '';
   return `<div class="bakbox" id="doclinks"><h3>🔗 Dazu im Programm</h3>
-    ${fs.length ? `<p style="margin:4px 0"><b>📄 Formulare:</b> ${fs.map(t => `<a href="#" onclick="setView('forms');frmSel=${jsq(t.id)};render();return false">${esc((t.no ? t.no + ' ' : '') + t.title)}</a> <button class="btn small ghost" onclick="setView('forms');frmFill(${jsq(t.id)})">✏️ Ausfüllen</button>`).join(' · ')}</p>` : ''}
+    ${fs.length ? `<p style="margin:4px 0"><b>📄 Anleitungen:</b> ${fs.map(t => `<a href="#" onclick="setView('forms');frmSel=${jsq(t.id)};render();return false">${esc((t.no ? t.no + ' ' : '') + t.title)}</a> <button class="btn small ghost" onclick="setView('forms');frmFill(${jsq(t.id)})">✏️ Ausfüllen</button>`).join(' · ')}</p>` : ''}
     ${ts.length ? `<p style="margin:4px 0"><b>🎓 Offene Schulungen:</b> ${ts.map(t => `<a href="#" onclick="setView('train');setTimeout(()=>document.getElementById('tr_${esc(t.id)}')?.scrollIntoView({block:'center'}),60);return false">${esc(t.title)}</a>`).join(' · ')}</p>` : ''}</div>`;
 }
 
@@ -337,7 +338,7 @@ function docLinksHtml(x){
 function s2Badge(k){
   if (k === 'train') { const o = data.trainings.filter(t => !t.closedAt && trStats(t).done < trStats(t).total), over = o.filter(trOver).length; return over ? ` <span class="count red" title="Schulungen mit überschrittener Frist">${over}</span>` : o.length ? ` <span class="count" title="offene Schulungen">${o.length}</span>` : ''; }
   if (k === 'inc' && canEdit()) { const o = data.incidents.filter(incOpen), n = o.filter(x => x.status === 'neu').length; return n ? ` <span class="count red" title="neue Meldungen">${n}</span>` : o.length ? ` <span class="count" title="offene Meldungen">${o.length}</span>` : ''; }
-  if (k === 'forms') { const n = frmDueCount(); return n ? ` <span class="count red" title="Formulare, die jetzt ausgefüllt werden sollten">${n}</span>` : ''; }
+  if (k === 'forms') { const n = frmDueCount(); return n ? ` <span class="count red" title="Anleitungen, die jetzt ausgefüllt werden sollten">${n}</span>` : ''; }
   return typeof s3Badge === 'function' ? s3Badge(k) : '';
 }
 function s2Tiles(tile){
@@ -345,7 +346,7 @@ function s2Tiles(tile){
   const M = typeof modOn === 'function' ? modOn : () => true;
   return `${M('train') ? tile('🎓', 'Schulungen', to.length, tov.length ? tov.length + ' mit überschrittener Frist' : to.length ? 'noch offen' : 'alles erledigt', tov.length ? 'bad' : to.length ? 'mid' : 'good', "setView('train')") : ''}
     ${M('inc') ? tile('📝', 'Fehler & Beschwerden', io.length, inew.length ? inew.length + ' neu – bitte ansehen' : io.length ? 'in Bearbeitung' : 'nichts offen', inew.length ? 'bad' : io.length ? 'mid' : 'good', "incFilter='offen';setView('inc')") : ''}
-    ${M('forms') ? tile('📄', 'Formulare', fd, fd ? 'jetzt auszufüllen' : 'alles aktuell', fd ? 'mid' : 'good', "setView('forms')") : ''}`;
+    ${M('forms') ? tile('📄', 'Anleitungen', fd, fd ? 'jetzt auszufüllen' : 'alles aktuell', fd ? 'mid' : 'good', "setView('forms')") : ''}`;
 }
 
 /* ---------- Hilfe (Anleitung) ---------- */
@@ -363,13 +364,13 @@ Object.assign(HELP, {
     <li>Namen wählen – oder <b>anonym</b> lassen. Speichern.</li></ol><div class="hint small">🔒 Bitte <b>keine Patienten- oder Kundennamen</b> und keine Gesundheitsdaten eintragen.</div>
     <p><b>Bearbeiten (Leitung / mit Rechten):</b></p><ol class="steps"><li><b>✏️ Bearbeiten</b>: Ursache, Verantwortlichen und – bei Arzneimittelrisiken – den Stand der <b>AMK-Meldung</b> eintragen.</li><li><b>🛠️ Maßnahme</b> legt direkt eine Maßnahme an (mit Frist und Verantwortlichem); sie erscheint auch unter 🛠️ Maßnahmen.</li>
     <li><b>✅ Abschließen</b> (Leitung): Ergebnis eintragen. Bei „AMK-Meldung nötig“ geht das erst, wenn sie erfolgt ist.</li><li><b>📊 Auswertung</b> zeigt die Zahlen je Jahr; <b>📄 Auswertung als PDF</b> und <b>🖨️ Protokoll</b> sind die Nachweise für Behörde und Managementbewertung.</li></ol>`],
-  forms: ['Formulare ausfüllen und anlegen', `<p style="margin-top:0">Protokolle und Checklisten werden am PC ausgefüllt statt auf Papier. Jeder Eintrag bekommt <b>Datum, Name und Zeitstempel</b>.</p>
-    <p><b>Ausfüllen:</b></p><ol class="steps"><li>Reiter <b>📄 Formulare</b> → beim Formular auf <b>✏️ Ausfüllen</b>.</li><li>Datum prüfen, <b>Ihren Namen wählen</b>, Felder ausfüllen (<b>*</b> = Pflicht). Zahlen mit Komma, z. B. 4,5.</li>
+  forms: ['Anleitungen ausfüllen und anlegen', `<p style="margin-top:0">Protokolle und Checklisten werden am PC ausgefüllt statt auf Papier. Jeder Eintrag bekommt <b>Datum, Name und Zeitstempel</b>.</p>
+    <p><b>Ausfüllen:</b></p><ol class="steps"><li>Reiter <b>📄 Anleitungen</b> → bei der Anleitung auf <b>✏️ Ausfüllen</b>.</li><li>Datum prüfen, <b>Ihren Namen wählen</b>, Felder ausfüllen (<b>*</b> = Pflicht). Zahlen mit Komma, z. B. 4,5.</li>
     <li>Liegt ein Wert <b>außerhalb des Sollbereichs</b> (z. B. Kühlschrank über 8 °C), wird er rot markiert; danach können Sie die Abweichung gleich melden.</li></ol>
     <p><b>Einträge ansehen / korrigieren:</b> <b>📋 Einträge</b> zeigt die Tabelle (Monat wählbar). Ein Klick auf eine Zeile zeigt Einzelheiten; Berechtigte können <b>korrigieren</b> (wird protokolliert) und <b>gegenzeichnen</b>.</p>
-    <p><b>Drucken:</b> <b>📄 Tabelle als PDF</b> (ausgefüllt), <b>🖨️ Leeres Formular</b> oder <b>Leeres Tabellenblatt</b> (z. B. falls der PC mal nicht zur Verfügung steht).</p>
+    <p><b>Drucken:</b> <b>📄 Tabelle als PDF</b> (ausgefüllt), <b>🖨️ Leere Anleitung</b> oder <b>Leeres Tabellenblatt</b> (z. B. falls der PC mal nicht zur Verfügung steht).</p>
     <p><b>Neue Vorlage (Leitung / Freigeber):</b> <b>📚 Mustervorlage übernehmen</b> (Temperatur, Reinigung, Wareneingang, Einarbeitung, Gerätewartung, Rückruf) oder <b>➕ Neue Vorlage</b>. Felder: Text, Zahl mit Sollbereich, Datum, Ja/Nein, Haken, Auswahl. Formulieren Sie Ja/Nein-Fragen so, dass <b>„Ja“ = in Ordnung</b> ist.</p>
-    <p class="small muted">Wer ein Formular einem Kapitel zuordnet, sieht im Kapitel einen Link zum Ausfüllen. Fehlt ein Eintrag (z. B. täglich), zeigt das Programm ein rotes Zeichen am Reiter.</p>`]
+    <p class="small muted">Wer ein Anleitung einem Kapitel zuordnet, sieht im Kapitel einen Link zum Ausfüllen. Fehlt ein Eintrag (z. B. täglich), zeigt das Programm ein rotes Zeichen am Reiter.</p>`]
 });
 HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'train', 'inc', 'forms');
 

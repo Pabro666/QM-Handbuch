@@ -110,7 +110,7 @@ function incSave(id, pre){
   if (!date) return document.getElementById('iD').focus(); if (date > today()) return flash('Das Datum liegt in der Zukunft');
   const val = { kind: g('iK'), date, area: g('iA'), desc, immediate: g('iI'), sev: g('iS') };
   const by = g('iW'); if (by !== null) val.by = by;
-  if (!E && pre && pre.docId) val.docId = pre.docId;   // aus einem Formular gemeldet: Bezug zum Kapitel bleibt erhalten
+  if (!E && pre && pre.docId) val.docId = pre.docId;   // aus einer Anleitung gemeldet: Bezug zum Kapitel bleibt erhalten
   if (E) Object.assign(val, { cause: g('iC'), resp: g('iR'), docId: g('iDoc'), amk: g('iAmk'), amkNote: g('iAn'), reply: g('iRe') });
   if (!INC_KIND[val.kind]) return;
   if (by) lsSet('incBy', by); else if (by === '') lsSet('incBy', null);

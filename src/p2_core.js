@@ -7,7 +7,7 @@
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '2.9';
+const APP_VERSION = '3.0';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -22,7 +22,7 @@ let dirHandle = null, demo = false, data = emptyData(), lastMod = 0;
 let role = lsGet('rolle'), connected = false, queue = Promise.resolve(), lastSaveOk = true;
 let view = 'hb', cur = '', showDraft = false, editing = null, search = '', readPerson = '', readFilter = 'offen', tocOpen = new Set(JSON.parse(lsGet('tocOpen') || '[]'));
 
-function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [], trainings: [], incidents: [], formTpl: [], formRec: [], mgmt: [], helps: [] }; }
+function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [], trainings: [], incidents: [], formTpl: [], formRec: [], mgmt: [], helps: [], dfCats: [], dfiles: [] }; }
 function lsGet(k){ try { return localStorage.getItem('qm_' + k); } catch(e){ return null; } }
 function lsSet(k, v){ try { v == null ? localStorage.removeItem('qm_' + k) : localStorage.setItem('qm_' + k, v); } catch(e){} }
 function ssGet(k){ try { return sessionStorage.getItem('qm_' + k); } catch(e){ return null; } }
@@ -65,8 +65,15 @@ function normData(d){
   d.audits.forEach(r => { if (!Array.isArray(r.chapters)) r.chapters = []; if (!Array.isArray(r.people)) r.people = []; r.ticks = r.ticks && typeof r.ticks === 'object' ? r.ticks : {}; });
   d.auditQ = d.auditQ.filter(q => q && typeof q.q === 'string');
   if (!Array.isArray(d.settings.groups)) d.settings.groups = [];
-  /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Formulare */
+  /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Anleitungen */
   for (const k of ['trainings', 'incidents', 'formTpl', 'formRec']) if (!Array.isArray(d[k])) d[k] = [];
+  if (!Array.isArray(d.dfCats)) d.dfCats = [];   /* seit 3.0: Formulare (Dateiablage) */
+  d.dfCats = d.dfCats.filter(c => c && typeof c === 'object' && c.id && typeof c.name === 'string' && c.name);
+  d.dfCats.forEach(c => { c.parent = typeof c.parent === 'string' ? c.parent : ''; });
+  d.dfCats.forEach(c => { let n = 0, p = c; while (p && p.parent && n++ < 8) p = d.dfCats.find(x => x.id === p.parent); if (p && p.parent) c.parent = ''; if (!c.parent) return; if (!d.dfCats.some(x => x.id === c.parent)) c.parent = ''; });
+  if (!Array.isArray(d.dfiles)) d.dfiles = [];
+  d.dfiles = d.dfiles.filter(f => f && typeof f === 'object' && f.id && typeof f.path === 'string' && f.path && typeof f.title === 'string');
+  d.dfiles.forEach(f => { for (const k of ['fname', 'ext', 'note', 'text', 'cat']) f[k] = typeof f[k] === 'string' ? f[k] : ''; f.size = +f.size || 0; if (f.cat && !d.dfCats.some(c => c.id === f.cat)) f.cat = ''; });
   if (!Array.isArray(d.helps)) d.helps = [];   /* seit 2.9: Arbeitshilfen */
   d.helps = d.helps.filter(h => h && typeof h === 'object' && h.id && typeof h.title === 'string' && h.title);
   d.helps.forEach(h => { h.steps = Array.isArray(h.steps) ? h.steps.map(x => String(x)).filter(Boolean) : []; if (!Array.isArray(h.hist)) h.hist = []; h.hist = h.hist.filter(x => x && typeof x === 'object').slice(-10); h.off = !!h.off; for (const k of ['cat', 'goal', 'who', 'notes', 'docId']) h[k] = typeof h[k] === 'string' ? h[k] : ''; });
@@ -278,12 +285,12 @@ function welcome(){
   dialog('Willkommen im QM-Handbuch', lead() ? `<p style="margin-top:0">Hier pflegen Sie das QM-Handbuch der Apotheke:</p>
     <ul><li><b>📘 Handbuch</b>: Kapitel und SOPs lesen, bearbeiten und freigeben. Jede Freigabe bekommt eine neue Version; alte Versionen bleiben erhalten.</li>
     <li><b>📋 Interne Audits</b>: oben die internen Audits, darunter die Lesebestätigungen (wer welches Kapitel gelesen hat).</li>
-    <li><b>🎓 Schulungen</b>, <b>📝 Fehler &amp; Beschwerden</b> und <b>📄 Formulare</b>: Teilnahme bestätigen, Meldungen erfassen, Protokolle am PC ausfüllen.</li>
+    <li><b>🎓 Schulungen</b>, <b>📝 Fehler &amp; Beschwerden</b> und <b>📄 Anleitungen</b>: Teilnahme bestätigen, Meldungen erfassen, Protokolle am PC ausfüllen.</li>
     <li><b>⬇️ Herunterladen</b>: einzelne Kapitel oder das ganze Handbuch als Word oder PDF – auch als Paket für den Amtsapotheker.</li>
     <li><b>🗄️ Archiv</b>: Nicht mehr benötigte Kapitel werden archiviert, nicht gelöscht.</li></ul>
     ${S().pinHash ? '' : '<div class="hint">Tipp: Legen Sie unter ⚙️ Einstellungen eine <b>PIN</b> fest, damit nur die Leitung bearbeiten kann. Einzelnen Mitarbeitern können Sie dort ebenfalls Rechte zum Bearbeiten oder Freigeben geben.</div>'}`
     : `<p style="margin-top:0">Hier lesen Sie das QM-Handbuch der Apotheke. Am Ende jedes Kapitels bestätigen Sie mit einem Klick auf Ihren Namen, dass Sie es <b>gelesen und verstanden</b> haben.</p>
-    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten. Unter <b>🎓 Schulungen</b> bestätigen Sie Ihre Teilnahme, unter <b>📝 Fehler &amp; Beschwerden</b> melden Sie, was nicht gut gelaufen ist (auch anonym), und unter <b>📄 Formulare</b> füllen Sie Protokolle aus.</p>`,
+    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten. Unter <b>🎓 Schulungen</b> bestätigen Sie Ihre Teilnahme, unter <b>📝 Fehler &amp; Beschwerden</b> melden Sie, was nicht gut gelaufen ist (auch anonym), und unter <b>📄 Anleitungen</b> füllen Sie Protokolle aus.</p>`,
     [['Los geht’s', 'gold', closeDlg]]);
 }
 
