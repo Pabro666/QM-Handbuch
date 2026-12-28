@@ -151,10 +151,22 @@ function renderThDetail(t){
       <h2 style="margin:14px 0 6px">${TH_KIND[t.th][0]} ${t.no ? esc(t.no) + ' ' : ''}${esc(t.title)} ${thBadge(t)}</h2>${t.descr ? `<p class="small" style="margin:0 0 8px">${nl2br(t.descr)}</p>` : ''}
       <div class="row"><button class="btn ghost small" title="früher" aria-label="früherer Zeitraum" onclick="thRef=${jsq(addMonths(p.a, -p.n))};render()">‹</button><b style="min-width:150px;text-align:center">${p.t}</b><button class="btn ghost small" title="später" aria-label="späterer Zeitraum" ${p.b >= today() ? 'disabled' : ''} onclick="thRef=${jsq(addMonths(p.a, p.n))};render()">›</button>
         <span style="flex:1"></span><button class="btn ghost small" onclick="thPdf([${jsq(t.id)}],${jsq(p.a)})">📄 Bericht als PDF</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)},true)">🖨️ Leeres Blatt (Papier)</button>${canEdit() && open.length ? `<button class="btn green small" onclick="frmCounterAll(${jsq(t.id)},${esc(JSON.stringify(open.map(r => r.id)))})">✍️ ${open.length} gegenzeichnen</button>` : ''}</div>
-      ${thTiles(t, s)}</div>
+      ${thDevHtml(t)}${thTiles(t, s)}</div>
     <div class="card"><h2>🗓️ Übersicht ${p.t}</h2><div style="overflow:auto">${thGrid(t, cols)}</div>${thLegend()}<p class="small muted" style="margin-bottom:0">Klicken Sie in der Zeile „Stand“ auf ein Feld, um den Eintrag anzusehen oder eine Lücke zu klären.</p></div>
     ${t.th === 'temp' ? `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📈 Verlauf</h2><label class="nw small">Zeitraum: <select id="thSpanS" data-nokeep="1" style="width:auto;font-size:14px;padding:6px 10px" onchange="thSpan=+this.value;render()">${[[1, '1 Monat'], [3, '3 Monate'], [12, '12 Monate']].filter(o => o[0] >= p.n).map(o => `<option value="${o[0]}" ${span === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label></div>${thChart(t, ca, p.b)}</div>` : ''}
     ${R ? `<div class="row"><button class="btn ghost small" onclick="frmTplDlg(${jsq(t.id)})">⚙️ Plan ändern</button><button class="btn ghost small" onclick="frmArchive(${jsq(t.id)},${!t.off})">${t.off ? '↩ Wiederherstellen' : '🗄️ Archivieren'}</button>${lead() && !frmRecs(t.id).length ? `<button class="btn danger small" onclick="frmTplDel(${jsq(t.id)})">🗑️ Löschen</button>` : ''}</div>` : ''}`;
+}
+
+/* Verbindung zum Gerät (devices[].plan = Plan-ID): Wartung dort, Messwerte hier */
+function thDevHtml(t){
+  if (t.th !== 'temp' || !modOn('dev')) return ''; const l = data.devices.filter(x => x.plan === t.id && !x.off), free = data.devices.some(x => !x.off && x.plan !== t.id);
+  if (!l.length && !(canEdit() && free)) return '';
+  return `<div class="row" id="thDev" style="margin-top:12px">${l.map(x => `<button class="btn ghost small" onclick="devOpen(${jsq(x.id)})">🔧 Gerät: ${esc(devName(x))}</button>${devState(x) === 'ok' ? '' : devBadge(x)}`).join('')}${canEdit() && free ? `<button class="btn ghost small" onclick="thDevDlg(${jsq(t.id)})">🔗 ${l.length ? 'Weiteres Gerät' : 'Mit einem Gerät'} verbinden</button>` : ''}</div>`;
+}
+function thDevDlg(tid){
+  const t = frmById(tid); if (!t || !canEdit()) return;
+  dialog('🔗 Gerät verbinden', `<p style="margin-top:0">Welches Gerät gehört zu „${esc(t.title)}“? Wartung und Prüfungen bleiben unter 🔧 Geräte, die Messwerte hier.</p><select id="tvG"><option value="">– bitte wählen –</option>${data.devices.filter(x => !x.off && x.plan !== tid).sort(eqSort).map(x => `<option value="${esc(x.id)}">${esc(devName(x))}${x.loc ? ' (' + esc(x.loc) + ')' : ''}</option>`).join('')}</select><p class="small muted">Die Verbindung lösen Sie beim Gerät unter „✏️ Bearbeiten“.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Verbinden', 'gold', () => { const id = document.getElementById('tvG').value; if (!id) return flash('Bitte ein Gerät wählen'); closeDlg(); mutate(d => { const x = d.devices.find(z => z.id === id); if (!x) return false; x.plan = tid; logAdd(d, 'Gerät mit Temperaturplan verbunden: ' + devName(x)); }).then(() => { if (lastSaveOk) flash('✓ Verbunden'); }); }]]);
 }
 
 /* ---------- Kurve (Felder mit gleicher Einheit und gleichem Sollbereich zusammen, höchstens 3 je Bild) ---------- */

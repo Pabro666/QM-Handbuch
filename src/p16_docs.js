@@ -106,6 +106,32 @@ async function dfUpload(){
   mutate(d => { add.forEach(a => d.dfiles.push(a)); logAdd(d, 'Formulare hochgeladen: ' + add.map(a => a.fname).join(', ')); })
     .then(() => { if (lastSaveOk) { render(); flash('✓ ' + add.length + (add.length === 1 ? ' Datei abgelegt' : ' Dateien abgelegt')); if (bad.length) alertBox('Nicht alle Dateien wurden abgelegt', bad.map(esc).join('<br>')); } });
 }
+/* Allgemeine Word-Vorlagen zum Ausdrucken (seit 3.3; ersetzen die früheren „Anleitungen“). Zeile: Text = Schreibfeld, ['x', Text] = Kästchen, ['yn', Text] = Ja/Nein, ['h', Text] = Überschrift, ['o', Text, [Auswahl]] */
+const DF_TPL = [
+  ['Wareneingangskontrolle', 'Stichprobe oder Besonderheiten beim Wareneingang festhalten.', ['Datum', 'Lieferant', 'Lieferschein-Nr.', ['yn', 'Verpackung unbeschädigt'], ['yn', 'Kühlware richtig temperiert angeliefert'], ['yn', 'Menge und Artikel stimmen mit dem Lieferschein überein'], ['yn', 'Verfalldaten in Ordnung'], 'Auffälligkeiten / Maßnahmen']],
+  ['Einarbeitung neuer Mitarbeiter', 'Pro neuer Mitarbeiterin bzw. neuem Mitarbeiter einmal ausfüllen.', ['Name', 'Eintrittsdatum', 'Zuständig für die Einarbeitung', ['h', 'Eingewiesen in'], ['x', 'Rundgang durch die Apotheke'], ['x', 'QM-Handbuch (Zugang, Aufbau, Lesebestätigung)'], ['x', 'Hygiene'], ['x', 'Datenschutz und Schweigepflicht'], ['x', 'Brandschutz und Fluchtwege'], ['x', 'Kasse und Warenwirtschaft'], ['x', 'Rezeptur'], ['x', 'Verhalten bei Notfällen / wichtige Telefonnummern'], 'Bemerkung']],
+  ['Arzneimittel-Rückruf', 'Jeden Rückruf bzw. jede Chargenüberprüfung dokumentieren.', ['Datum', 'Arzneimittel / Charge', ['o', 'Quelle der Meldung', ['AMK', 'Hersteller', 'Behörde', 'Großhandel', 'Sonstige']], ['yn', 'Bestand geprüft'], ['yn', 'Betroffene Ware ausgesondert / gesperrt'], ['yn', 'Kunden informiert (falls erforderlich)'], ['x', 'Rückgabe bzw. Vernichtung dokumentiert'], 'Bemerkung']]
+];
+function dfTplHtml(t){
+  const box = s => '☐ ' + esc(s);
+  return `<p>${esc(t[1])}</p><table><tbody>${t[2].map(r => typeof r === 'string' ? `<tr><td>${esc(r)}</td><td>${/Bemerkung|Auffällig/.test(r) ? '<br><br><br>' : '<br>'}</td></tr>` : r[0] === 'h' ? `<tr><td colspan="2"><b>${esc(r[1])}</b></td></tr>` : `<tr><td>${esc(r[1])}</td><td>${r[0] === 'yn' ? ['Ja', 'Nein', 'Entfällt'].map(box).join('&nbsp;&nbsp;&nbsp;') : r[0] === 'o' ? r[2].map(box).join('&nbsp;&nbsp; ') : box('erledigt')}</td></tr>`).join('')}</tbody></table><p><br></p><p>Datum, Unterschrift: ______________________________</p>`;
+}
+function dfTplDlg(){
+  if (!canEdit()) return;
+  if (demo) return alertBox('Nicht im Probemodus', 'Zum Ablegen von Dateien muss das QM-Handbuch mit dem Ordner verbunden sein.');
+  const have = new Set(data.dfiles.map(f => f.title.toLowerCase()));
+  dialog('📚 Fertige Vorlagen', `<p style="margin-top:0">Kreuzen Sie an, was Sie brauchen. Das Programm legt daraus <b>Word-Dateien</b> ab. Sie können sie ausdrucken oder mit „⬇️ Öffnen“ in Word anpassen.</p>${DF_TPL.map((t, i) => `<label class="chk"><input type="checkbox" class="dtV" value="${i}" ${have.has(t[0].toLowerCase()) ? 'disabled' : ''}> <span><b>${esc(t[0])}</b> <span class="small muted">– ${have.has(t[0].toLowerCase()) ? 'schon vorhanden' : esc(t[1])}</span></span></label>`).join('')}
+    <div style="margin-top:10px"><label>Kategorie</label><select id="dtC">${dfCatOptions(dfCur)}</select></div><p class="small muted" style="margin-bottom:0">Allgemeine Beispiele. Bitte prüfen, ob sie zu Ihrer Apotheke passen. Angepasste Dateien laden Sie über „✏️ Ändern“ als neue Fassung hoch.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Ablegen', 'gold', dfTplSave]], true);
+}
+async function dfTplSave(){
+  const sel = [...document.querySelectorAll('.dtV:checked')].map(c => DF_TPL[+c.value]), cat = document.getElementById('dtC').value, by = whoAmI(), add = []; if (!sel.length) return flash('Bitte mindestens eine Vorlage ankreuzen');
+  if (dfBusy) return; dfBusy = true; flash('Wird abgelegt …');
+  try { for (const t of sel) { const buf = await (await buildDocx([{ title: t[0], meta: [['Apotheke', apoName()]], html: dfTplHtml(t) }], { title: t[0] })).arrayBuffer(), fname = t[0] + '.docx'; add.push({ id: uid('df'), tpl: 1, title: t[0], fname, path: await dfSaveFile(fname, new Uint8Array(buf)), size: buf.byteLength, ext: 'docx', cat, note: t[1], text: await dfText('docx', buf), at: Date.now(), by }); } }
+  catch(e){ dfBusy = false; return alertBox('Datei konnte nicht abgelegt werden', esc(e.message || e)); }
+  dfBusy = false; closeDlg();
+  mutate(d => { add.forEach(a => d.dfiles.push(a)); logAdd(d, 'Formulare: Vorlagen abgelegt: ' + add.map(a => a.title).join(', ')); }).then(() => { if (lastSaveOk) { render(); flash('✓ ' + add.length + (add.length === 1 ? ' Vorlage abgelegt' : ' Vorlagen abgelegt')); } });
+}
 function dfEditDlg(id){
   const f = dfById(id); if (!f || !canEdit()) return;
   dialog('✏️ Datei ändern', `<div><label>Titel *</label><input id="dfT" maxlength="100" value="${esc(f.title)}"></div>
@@ -146,7 +172,7 @@ async function dfPrint(id){
   try {
     if (f.ext === 'docx') {
       const r = await docxToHtml(b);
-      doPrint(f.title, `${S2_PCSS}<section class="doc first"><div class="body">${sanitizeHtml(stripMiniToc(r.html))}</div></section>`);
+      doPrint(f.title, `${S2_PCSS}${f.tpl ? '<style>.body table{width:100%}.body td:first-child{width:45%}</style>' : ''}<section class="doc first"><div class="body">${sanitizeHtml(stripMiniToc(r.html))}</div></section>`);
       flash('Druckfenster öffnet sich – der Ausdruck kann vom Word-Original leicht abweichen. Genau wie in Word: „⬇️ Öffnen“ und in Word drucken.');
     } else if (f.ext === 'pdf') {
       const u = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })); const w = window.open(u, '_blank');
@@ -188,7 +214,7 @@ function renderDfl(){
       ${list.map(f => dfRowHtml(f, '')).join('')}${!kids.length && !list.length ? `<p class="empty">${data.dfiles.length || data.dfCats.length ? 'In dieser Kategorie ist noch nichts.' : 'Noch keine Formulare. ' + (E ? 'Mit „⬆️ Hochladen“ legen Sie die erste Datei ab – z. B. eine Word-Vorlage, die Sie öfter ausdrucken.' : '')}</p>` : ''}`;
   }
   const crumbs = `<span class="dfcr" onclick="dfCur='';render()">📑 Alle Formulare</span>${dfPath(dfCur).map(c => ` › <span class="dfcr" onclick="dfCur=${jsq(c.id)};render()">${esc(c.name)}</span>`).join('')}`;
-  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📑 Formulare ${helpBtn('dfl')}</h2>${E ? `<button class="btn ghost small" onclick="dfCatDlg('', ${jsq(dfCur)})">📁 ${dfCur ? 'Neuer Unterordner' : 'Neue Kategorie'}</button><button class="btn gold" onclick="dfUploadDlg()">⬆️ Hochladen</button>` : ''}</div>
+  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📑 Formulare ${helpBtn('dfl')}</h2>${E ? `<button class="btn ghost small" onclick="dfCatDlg('', ${jsq(dfCur)})">📁 ${dfCur ? 'Neuer Unterordner' : 'Neue Kategorie'}</button><button class="btn ghost small" onclick="dfTplDlg()">📚 Fertige Vorlagen</button><button class="btn gold" onclick="dfUploadDlg()">⬆️ Hochladen</button>` : ''}</div>
     <p class="small muted">Hier liegen <b>Formulare und Vorlagen zu verschiedenen Themen</b> – z. B. Word-Dokumente, die Sie öfter ausdrucken. Ein Klick auf „🖨️ Drucken“ druckt die Datei.</p>
     ${smBar('dfl', '🔍 Formular suchen (Name oder Inhalt) …')}
     ${q ? `<p class="small muted" style="margin-bottom:0">${list.length} Treffer · <a href="#" onclick="SQ.dfl='';render();return false">Suche beenden</a></p>` : `<p style="margin:12px 0 0">${crumbs}</p>`}</div>
@@ -197,6 +223,7 @@ function renderDfl(){
 
 HELP.dfl = ['Formulare (Dateien ablegen und drucken)', `<p style="margin-top:0">Unter <b>📑 Formulare</b> liegen Dateien, die Sie immer wieder brauchen – z. B. Word-Vorlagen zum Ausdrucken.</p>
   <ul><li><b>Hochladen</b> (Leitung/Bearbeiter): „⬆️ Hochladen“ → Dateien wählen → Kategorie wählen. Die Datei wird <b>dauerhaft im QM-Ordner</b> abgelegt.</li>
+  <li><b>📚 Fertige Vorlagen:</b> Wareneingang, Einarbeitung und Rückruf als Word-Datei ablegen lassen, dann drucken oder in Word anpassen.</li>
   <li><b>Kategorien:</b> „📁 Neue Kategorie“ (z. B. „Druckvorlagen“). Innerhalb einer Kategorie legen Sie mit „📁 Neuer Unterordner“ weitere Ordner an. Klicken Sie auf einen Ordner, um ihn zu öffnen; oben zeigt der Pfad, wo Sie sind.</li>
   <li><b>Drucken:</b> „🖨️ Drucken“. Bei Word-Dateien wird der Inhalt für den Druck umgesetzt – das Aussehen kann leicht vom Original abweichen. Für einen <b>originalgetreuen</b> Ausdruck: „⬇️ Öffnen“ und in Word drucken. PDF-Dateien öffnen sich zum Drucken in einem neuen Fenster.</li>
   <li><b>Suchen:</b> Suchfeld oben; daneben wählen Sie „in Name und Inhalt“, „nur im Namen“ oder „nur im Inhalt“. Der Inhalt ist bei <b>Word-Dateien (.docx)</b> und Textdateien durchsuchbar, bei PDF nur Name und Beschreibung.</li></ul>

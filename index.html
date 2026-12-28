@@ -219,7 +219,7 @@ window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '3.2';
+const APP_VERSION = '3.3';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -1724,7 +1724,7 @@ function docHtml(x){
     <div class="doc-body">${body ? sanitizeHtml(body) : '<p class="empty">Noch kein Inhalt.' + (L && !arch ? ' Klicken Sie auf „✏️ Bearbeiten“.' : '') + '</p>'}</div>
     ${x.kind === 'kap' && !arch ? bakBoxHtml(x, sops.length) : ''}
     ${!arch ? docLinksHtml(x) : ''}
-    ${x.kind === 'kap' && !arch ? `<div class="sops"><h3>📑 SOPs zu diesem Kapitel ${L ? `<button class="btn ghost small" onclick="newDocDlg('sop', ${jsq(x.id)})">➕ SOP hinzufügen</button><button class="btn ghost small" onclick="importDlg(${jsq(x.id)})">📥 SOP aus Word</button>` : ''}</h3>
+    ${x.kind === 'kap' && !arch ? `<div class="sops"><h3>📑 SOPs zu diesem Kapitel ${L ? `<button class="btn ghost small" onclick="newDocDlg('sop', ${jsq(x.id)})">➕ SOP hinzufügen</button><button class="btn ghost small" onclick="importDlg(${jsq(x.id)})">📥 SOP aus Word</button>` : ''}</h3><p class="small muted" style="margin:0 0 8px">Verbindliche, freigegebene Regeln.${typeof modOn !== 'function' || modOn('ah') ? ' Praktische Tipps vom Team stehen getrennt davon unter 🧰 Arbeitshilfen.' : ''}</p>
       ${sops.length ? sops.map(s => `<details class="sop" id="sopd_${esc(s.id)}"><summary>📑 ${esc(docLabel(s))}<span class="s-r">${L && (s.draft || !s.v) ? '<span class="badge draft">Entwurf</span>' : ''}<span class="small muted">${s.v ? 'V' + s.v + ' · ' + fmtTs(s.relAt) : ''}</span><button class="btn ghost small" onclick="event.preventDefault();openDoc(${jsq(s.id)})">Öffnen ›</button></span></summary>
         <div class="sb doc-body">${(canEdit() && s.draft && !s.v ? s.draft.body : s.body) ? sanitizeHtml(canEdit() && s.draft && !s.v ? s.draft.body : s.body) : '<p class="empty">Noch kein Inhalt.</p>'}</div></details>`).join('') : '<p class="empty small">Keine SOPs.</p>'}</div>` : ''}
     ${needsRead(x) && !arch ? readBoxHtml(x) : ''}
@@ -4596,7 +4596,7 @@ function trainSection(){
      status:'neu'|'bearb'|'zu',closedAt,closedBy,closeNote,createdAt,createdBy,updatedAt,updatedBy,pc}]
    Verknüpfung zu Maßnahmen: measures[].inc = Vorkommnis-ID.
    ============================================================ */
-const INC_KIND = { fehler: 'Fehler', beinahe: 'Beinahe-Fehler', besch: 'Kundenbeschwerde', amk: 'Arzneimittelrisiko / Qualitätsmangel', sonst: 'Sonstiges (Reklamation, Lob …)' };
+const INC_KIND = { fehler: 'Fehler', beinahe: 'Beinahe-Fehler', besch: 'Kundenbeschwerde', amk: 'Arzneimittelrisiko / Qualitätsmangel', sonst: 'Sonstiges (Hinweis, Lob …)' };
 const INC_ICON = { fehler: '⚠️', beinahe: '🟡', besch: '💬', amk: '💊', sonst: '📝' };
 const INC_MS = { fehler: 'fehler', beinahe: 'fehler', amk: 'fehler', besch: 'besch', sonst: 'sonst' };
 const INC_AREA = ['Rezeptur / Defektur', 'Rezeptbelieferung', 'Selbstmedikation / Handverkauf', 'Warenwirtschaft / Lager', 'Botendienst', 'Kasse / Abrechnung', 'Hygiene / Räume', 'Technik / EDV', 'Sonstiges'];
@@ -4625,7 +4625,7 @@ function renderInc(){
   const list = base.filter(F[incFilter]).sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
   app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📝 Fehler &amp; Beschwerden ${helpBtn('inc')}</h2>
       ${E ? `<button class="btn ghost small" onclick="incYearPdf(${jsq(incYearF || String(new Date().getFullYear()))})">📄 Auswertung als PDF</button>` : ''}<button class="btn gold" id="incNew" onclick="incDlg('')">➕ Etwas melden</button></div>
-    <p class="muted" style="margin-bottom:8px">Ein Fehler, ein <b>Beinahe-Fehler</b> oder eine Beschwerde? Bitte <b>hier eintragen</b> – es geht nicht um Schuld, sondern darum, dass es <b>nicht wieder passiert</b>. Sie können auf Wunsch auch ohne Ihren Namen melden. Die Leitung sucht gemeinsam mit dem Team die Ursache und legt Maßnahmen fest.</p>
+    <p class="muted" style="margin-bottom:8px">Ein Fehler, ein <b>Beinahe-Fehler</b> oder eine Beschwerde? Bitte <b>hier eintragen</b> – es geht nicht um Schuld, sondern darum, dass es <b>nicht wieder passiert</b>. ${modOn('sup') ? 'Reklamationen an <b>Lieferanten</b> gehören unter 🏪 Alltag → 🚚 Lieferanten. ' : ''}Sie können auf Wunsch auch ohne Ihren Namen melden. Die Leitung sucht gemeinsam mit dem Team die Ursache und legt Maßnahmen fest.</p>
     <div class="hint small">🔒 Bitte <b>keine Patienten- oder Kundennamen und keine Gesundheitsdaten</b> eintragen – nur den Sachverhalt (z. B. „Verwechslung bei der Abgabe: 5 mg statt 10 mg“).</div>
     <div class="row" style="margin-top:8px"><div class="ftabs" style="flex:1">${[['offen', 'Offen'], ['zu', 'Abgeschlossen'], ['alle', 'Alle']].map(([k, t]) => `<button class="${incFilter === k ? 'on' : ''}" onclick="incFilter='${k}';render()">${t} <span class="n">${base.filter(F[k]).length}</span></button>`).join('')}</div>
       <select id="incKF" data-nokeep="1" onchange="incKindF=this.value;render()" style="width:auto;font-size:14px;padding:6px 10px"><option value="">Alle Arten</option>${Object.entries(INC_KIND).map(([k, n]) => `<option value="${k}" ${incKindF === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
@@ -4669,7 +4669,7 @@ function incDlg(id, pre){
   const v = x || { kind: pre.kind || 'beinahe', date: today(), area: pre.area || '', desc: pre.desc || '', immediate: '', sev: 'gering', by: '', cause: '', resp: '', reply: '', amk: '', amkNote: '', docId: pre.docId || '' };
   const docs = orderedDocs(x => x.status === 'aktiv');
   const who = lsGet('incBy') || '';
-  dialog(x ? '✏️ ' + x.no + ' bearbeiten' : '📝 Etwas melden', `
+  dialog(x ? '✏️ ' + x.no + ' bearbeiten' : '📝 Etwas melden', `${!x && modOn('sup') ? `<div class="hint small" id="iSup" style="margin-top:0">🚚 <b>Problem mit einem Lieferanten</b> (falsch, beschädigt oder zu spät geliefert)? Das gehört direkt zum Lieferanten. <button class="btn ghost small" onclick="const v=document.getElementById('iY').value;closeDlg();supClaimPick(v)">↩️ Reklamation beim Lieferanten eintragen</button><br>Bei Verdacht auf einen <b>Qualitätsmangel eines Arzneimittels</b> bitte hier melden (AMK).</div>` : ''}
     <label>Was ist es? *</label><select id="iK" data-nokeep="1" onchange="incKindHint()">${Object.entries(INC_KIND).map(([k, n]) => `<option value="${k}" ${v.kind === k ? 'selected' : ''}>${INC_ICON[k]} ${n}</option>`).join('')}</select>
     <div class="small muted" id="iKh" style="margin-top:3px"></div>
     <div class="grid g2" style="margin-top:10px"><div><label>Datum *</label><input id="iD" type="date" value="${esc(v.date)}" max="${today()}"></div>
@@ -5513,6 +5513,7 @@ function renderAh(){
   const cats = ahCats(), nOff = data.helps.filter(x => x.off).length;
   app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">🧰 Arbeitshilfen ${helpBtn('ah')}</h2>${canEdit() && nOff ? `<button class="btn ghost small" onclick="ahShowOff=!ahShowOff;render()">${ahShowOff ? '← zurück zu den aktiven' : '🗄️ Archivierte (' + nOff + ')'}</button>` : ''}<button class="btn gold" onclick="ahDlg()">➕ Neue Arbeitshilfe</button></div>
     <p class="small muted">Hier wird erklärt, <b>wie etwas gemacht wird</b> – Schritt für Schritt, kurz und praktisch. Jede/r darf eine Arbeitshilfe schreiben oder verbessern; frühere Fassungen bleiben erhalten.</p>
+    <div class="hint small" id="ahSop"><b>Arbeitshilfe oder SOP?</b> Arbeitshilfen sind <b>praktische Tipps vom Team</b> und nicht verbindlich. Die <b>verbindlichen, freigegebenen Regeln</b> sind die SOPs im <a href="#" onclick="setView('hb');return false">📘 Handbuch</a>. Widersprechen sich beide, gilt die SOP.</div>
     <div class="row">${smBar('ah', '🔍 Arbeitshilfe suchen (Name oder Inhalt) …', 'ahQ=this.value;ahList()', 'ahList()', ahQ)}</div>
     ${cats.length ? `<div class="row" style="margin-top:8px"><button class="btn ${ahCat ? 'ghost' : 'green'} small" onclick="ahCat='';render()">Alle</button>${cats.map(c => `<button class="btn ${ahCat === c ? 'green' : 'ghost'} small" onclick="ahCat=${jsq(c)};render()">${esc(c)}</button>`).join('')}</div>` : ''}</div>
     <div id="ahList">${ahListHtml(list)}</div>`;
@@ -5534,7 +5535,7 @@ function ahDetailHtml(h){
     ${h.goal ? `<p><b>Wofür:</b> ${esc(h.goal)}</p>` : ''}${h.who ? `<p><b>Wer / wann:</b> ${esc(h.who)}</p>` : ''}
     <ol class="ahsteps">${(h.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>
     ${h.notes ? `<div class="ahnote"><b>💡 Tipps und Hinweise</b><br>${nl2br(h.notes)}</div>` : ''}
-    ${doc ? `<p style="margin-top:14px">📘 Gehört zu: <a href="#" onclick="openDoc(${jsq(doc.id)});return false">${esc(docName(doc))}</a></p>` : ''}
+    ${doc ? `<p style="margin-top:14px">📘 Verbindliche Regel dazu: <a href="#" onclick="openDoc(${jsq(doc.id)});return false">${esc(docName(doc))}</a></p>` : ''}
     <div class="row" style="margin-top:16px">${(h.hist || []).length ? `<button class="btn ghost small" onclick="ahHist(${jsq(h.id)})">🕘 Frühere Fassungen (${h.hist.length})</button>` : ''}
       ${canEdit() ? `<button class="btn ghost small" onclick="ahArch(${jsq(h.id)})">${h.off ? '↩️ Wiederherstellen' : '🗄️ Archivieren'}</button>` : ''}${lead() ? `<button class="btn danger small" onclick="ahDel(${jsq(h.id)})">🗑️ Löschen</button>` : ''}</div></div>`;
 }
@@ -5547,7 +5548,7 @@ function ahDlg(id){
     <div style="margin-top:10px"><label>Wer macht es, wann?</label><input id="ahW" maxlength="200" value="${esc(h.who || '')}" placeholder="z. B. PKA, jeden Morgen"></div>
     <div style="margin-top:10px"><label>Schritte * – <span class="muted small">pro Zeile ein Schritt, die Nummerierung macht das Programm</span></label><textarea id="ahS" rows="9" style="width:100%">${esc((h.steps || []).join('\n'))}</textarea></div>
     <div style="margin-top:10px"><label>Tipps und Hinweise</label><textarea id="ahN" rows="3" style="width:100%">${esc(h.notes || '')}</textarea></div>
-    <div style="margin-top:10px"><label>Gehört zu Kapitel / SOP (optional)</label><select id="ahD"><option value="">– keins –</option>${docs.map(x => `<option value="${esc(x.id)}" ${h.docId === x.id ? 'selected' : ''}>${esc(docName(x))}</option>`).join('')}</select></div>`,
+    <div style="margin-top:10px"><label>Verbindliche Regel dazu: Kapitel / SOP (optional, nur als Verweis)</label><select id="ahD"><option value="">– keins –</option>${docs.map(x => `<option value="${esc(x.id)}" ${h.docId === x.id ? 'selected' : ''}>${esc(docName(x))}</option>`).join('')}</select></div>`,
     [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', () => ahSave(id)]], true);
 }
 function ahSave(id){
@@ -5581,13 +5582,13 @@ function ahDel(id){
 function ahPdf(id){
   const h = ahById(id); if (!h) return;
   const body = `${S2_PCSS}<section class="doc first"><h1 class="dt">${esc(h.title)}</h1>${metaTable([['Apotheke', apoName()], ['Rubrik', h.cat || '–'], ['Wer / wann', h.who || '–'], ['Stand', fmtDate(isoDate(new Date(h.updatedAt || Date.now()))) + (h.updatedBy ? ' · ' + h.updatedBy : '')]])}
-    <div class="body">${h.goal ? `<p><b>Wofür:</b> ${esc(h.goal)}</p>` : ''}<ol>${(h.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>${h.notes ? `<h2>Tipps und Hinweise</h2><p>${nl2br(h.notes)}</p>` : ''}</div></section>`;
+    <div class="body">${h.goal ? `<p><b>Wofür:</b> ${esc(h.goal)}</p>` : ''}<ol>${(h.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>${h.notes ? `<h2>Tipps und Hinweise</h2><p>${nl2br(h.notes)}</p>` : ''}<p class="s2note">Arbeitshilfe (praktische Tipps, nicht verbindlich). Es gelten die freigegebenen SOPs im QM-Handbuch.</p></div></section>`;
   pdfHint(() => doPrint(fileSafe('Arbeitshilfe ' + h.title), body));
 }
 /* Nachweis für das Amtsapotheker-Paket */
 function helpsSection(){
   const l = data.helps.filter(h => !h.off); if (!l.length) return null;
-  return { title: 'Arbeitshilfen', meta: [['Apotheke', apoName()], ['Anzahl', String(l.length)]], html: l.map(h => `<h2>${esc(h.title)}</h2>${h.cat ? `<p><i>${esc(h.cat)}</i></p>` : ''}${h.goal ? `<p>${esc(h.goal)}</p>` : ''}<ol>${(h.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>${h.notes ? `<p>${nl2br(h.notes)}</p>` : ''}`).join('') };
+  return { title: 'Arbeitshilfen', meta: [['Apotheke', apoName()], ['Anzahl', String(l.length)], ['Hinweis', 'Praktische Tipps, nicht verbindlich. Es gelten die freigegebenen SOPs.']], html: l.map(h => `<h2>${esc(h.title)}</h2>${h.cat ? `<p><i>${esc(h.cat)}</i></p>` : ''}${h.goal ? `<p>${esc(h.goal)}</p>` : ''}<ol>${(h.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>${h.notes ? `<p>${nl2br(h.notes)}</p>` : ''}`).join('') };
 }
 
 HELP.ah = ['Arbeitshilfen', `<p style="margin-top:0">Eine <b>Arbeitshilfe</b> erklärt einen einzelnen Ablauf – kurz, in Schritten, so wie man es am Arbeitsplatz braucht (z. B. „Retoure abwickeln“).</p>
@@ -5595,7 +5596,7 @@ HELP.ah = ['Arbeitshilfen', `<p style="margin-top:0">Eine <b>Arbeitshilfe</b> er
   <li><b>Jede/r darf schreiben und verbessern.</b> Wer wann etwas geändert hat, steht dabei; unter „🕘 Frühere Fassungen“ ist die alte Fassung wieder da.</li>
   <li><b>Archivieren</b> (Leitung/Bearbeiter) nimmt eine Arbeitshilfe aus der Liste, ohne sie zu löschen. <b>Löschen</b> kann nur die Leitung.</li>
   <li>Als <b>PDF</b> können Sie eine Arbeitshilfe ausdrucken und aushängen.</li></ul>
-  <p class="small muted">Wichtig: Arbeitshilfen sind <b>ergänzende Hinweise</b>. Die verbindlichen Regelungen stehen im Handbuch (Kapitel und SOPs).</p>`];
+  <p class="small muted">Arbeitshilfen und SOPs sind bewusst <b>getrennt</b>: SOPs stehen im Handbuch, werden freigegeben und sind <b>verbindlich</b>. Arbeitshilfen sind <b>praktische Tipps vom Team</b>. Bei Widersprüchen gilt die SOP.</p>`];
 HELP.mods = ['Bereiche ein- und ausschalten', `<p style="margin-top:0">Unter ⚙️ Einstellungen → <b>🧩 Bereiche</b> (nur Leitung) schalten Sie Bereiche aus, die Sie nicht brauchen. Der Bereich verschwindet dann aus den Reitern, von der Startseite und aus den Fristen und Erinnerungen – für <b>alle</b> Arbeitsplätze.</p>
   <p><b>Es geht nichts verloren:</b> Alle Einträge bleiben gespeichert. Beim Wiedereinschalten ist alles wieder da.</p>`];
 HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'ah');
@@ -5716,6 +5717,32 @@ async function dfUpload(){
   mutate(d => { add.forEach(a => d.dfiles.push(a)); logAdd(d, 'Formulare hochgeladen: ' + add.map(a => a.fname).join(', ')); })
     .then(() => { if (lastSaveOk) { render(); flash('✓ ' + add.length + (add.length === 1 ? ' Datei abgelegt' : ' Dateien abgelegt')); if (bad.length) alertBox('Nicht alle Dateien wurden abgelegt', bad.map(esc).join('<br>')); } });
 }
+/* Allgemeine Word-Vorlagen zum Ausdrucken (seit 3.3; ersetzen die früheren „Anleitungen“). Zeile: Text = Schreibfeld, ['x', Text] = Kästchen, ['yn', Text] = Ja/Nein, ['h', Text] = Überschrift, ['o', Text, [Auswahl]] */
+const DF_TPL = [
+  ['Wareneingangskontrolle', 'Stichprobe oder Besonderheiten beim Wareneingang festhalten.', ['Datum', 'Lieferant', 'Lieferschein-Nr.', ['yn', 'Verpackung unbeschädigt'], ['yn', 'Kühlware richtig temperiert angeliefert'], ['yn', 'Menge und Artikel stimmen mit dem Lieferschein überein'], ['yn', 'Verfalldaten in Ordnung'], 'Auffälligkeiten / Maßnahmen']],
+  ['Einarbeitung neuer Mitarbeiter', 'Pro neuer Mitarbeiterin bzw. neuem Mitarbeiter einmal ausfüllen.', ['Name', 'Eintrittsdatum', 'Zuständig für die Einarbeitung', ['h', 'Eingewiesen in'], ['x', 'Rundgang durch die Apotheke'], ['x', 'QM-Handbuch (Zugang, Aufbau, Lesebestätigung)'], ['x', 'Hygiene'], ['x', 'Datenschutz und Schweigepflicht'], ['x', 'Brandschutz und Fluchtwege'], ['x', 'Kasse und Warenwirtschaft'], ['x', 'Rezeptur'], ['x', 'Verhalten bei Notfällen / wichtige Telefonnummern'], 'Bemerkung']],
+  ['Arzneimittel-Rückruf', 'Jeden Rückruf bzw. jede Chargenüberprüfung dokumentieren.', ['Datum', 'Arzneimittel / Charge', ['o', 'Quelle der Meldung', ['AMK', 'Hersteller', 'Behörde', 'Großhandel', 'Sonstige']], ['yn', 'Bestand geprüft'], ['yn', 'Betroffene Ware ausgesondert / gesperrt'], ['yn', 'Kunden informiert (falls erforderlich)'], ['x', 'Rückgabe bzw. Vernichtung dokumentiert'], 'Bemerkung']]
+];
+function dfTplHtml(t){
+  const box = s => '☐ ' + esc(s);
+  return `<p>${esc(t[1])}</p><table><tbody>${t[2].map(r => typeof r === 'string' ? `<tr><td>${esc(r)}</td><td>${/Bemerkung|Auffällig/.test(r) ? '<br><br><br>' : '<br>'}</td></tr>` : r[0] === 'h' ? `<tr><td colspan="2"><b>${esc(r[1])}</b></td></tr>` : `<tr><td>${esc(r[1])}</td><td>${r[0] === 'yn' ? ['Ja', 'Nein', 'Entfällt'].map(box).join('&nbsp;&nbsp;&nbsp;') : r[0] === 'o' ? r[2].map(box).join('&nbsp;&nbsp; ') : box('erledigt')}</td></tr>`).join('')}</tbody></table><p><br></p><p>Datum, Unterschrift: ______________________________</p>`;
+}
+function dfTplDlg(){
+  if (!canEdit()) return;
+  if (demo) return alertBox('Nicht im Probemodus', 'Zum Ablegen von Dateien muss das QM-Handbuch mit dem Ordner verbunden sein.');
+  const have = new Set(data.dfiles.map(f => f.title.toLowerCase()));
+  dialog('📚 Fertige Vorlagen', `<p style="margin-top:0">Kreuzen Sie an, was Sie brauchen. Das Programm legt daraus <b>Word-Dateien</b> ab. Sie können sie ausdrucken oder mit „⬇️ Öffnen“ in Word anpassen.</p>${DF_TPL.map((t, i) => `<label class="chk"><input type="checkbox" class="dtV" value="${i}" ${have.has(t[0].toLowerCase()) ? 'disabled' : ''}> <span><b>${esc(t[0])}</b> <span class="small muted">– ${have.has(t[0].toLowerCase()) ? 'schon vorhanden' : esc(t[1])}</span></span></label>`).join('')}
+    <div style="margin-top:10px"><label>Kategorie</label><select id="dtC">${dfCatOptions(dfCur)}</select></div><p class="small muted" style="margin-bottom:0">Allgemeine Beispiele. Bitte prüfen, ob sie zu Ihrer Apotheke passen. Angepasste Dateien laden Sie über „✏️ Ändern“ als neue Fassung hoch.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Ablegen', 'gold', dfTplSave]], true);
+}
+async function dfTplSave(){
+  const sel = [...document.querySelectorAll('.dtV:checked')].map(c => DF_TPL[+c.value]), cat = document.getElementById('dtC').value, by = whoAmI(), add = []; if (!sel.length) return flash('Bitte mindestens eine Vorlage ankreuzen');
+  if (dfBusy) return; dfBusy = true; flash('Wird abgelegt …');
+  try { for (const t of sel) { const buf = await (await buildDocx([{ title: t[0], meta: [['Apotheke', apoName()]], html: dfTplHtml(t) }], { title: t[0] })).arrayBuffer(), fname = t[0] + '.docx'; add.push({ id: uid('df'), tpl: 1, title: t[0], fname, path: await dfSaveFile(fname, new Uint8Array(buf)), size: buf.byteLength, ext: 'docx', cat, note: t[1], text: await dfText('docx', buf), at: Date.now(), by }); } }
+  catch(e){ dfBusy = false; return alertBox('Datei konnte nicht abgelegt werden', esc(e.message || e)); }
+  dfBusy = false; closeDlg();
+  mutate(d => { add.forEach(a => d.dfiles.push(a)); logAdd(d, 'Formulare: Vorlagen abgelegt: ' + add.map(a => a.title).join(', ')); }).then(() => { if (lastSaveOk) { render(); flash('✓ ' + add.length + (add.length === 1 ? ' Vorlage abgelegt' : ' Vorlagen abgelegt')); } });
+}
 function dfEditDlg(id){
   const f = dfById(id); if (!f || !canEdit()) return;
   dialog('✏️ Datei ändern', `<div><label>Titel *</label><input id="dfT" maxlength="100" value="${esc(f.title)}"></div>
@@ -5756,7 +5783,7 @@ async function dfPrint(id){
   try {
     if (f.ext === 'docx') {
       const r = await docxToHtml(b);
-      doPrint(f.title, `${S2_PCSS}<section class="doc first"><div class="body">${sanitizeHtml(stripMiniToc(r.html))}</div></section>`);
+      doPrint(f.title, `${S2_PCSS}${f.tpl ? '<style>.body table{width:100%}.body td:first-child{width:45%}</style>' : ''}<section class="doc first"><div class="body">${sanitizeHtml(stripMiniToc(r.html))}</div></section>`);
       flash('Druckfenster öffnet sich – der Ausdruck kann vom Word-Original leicht abweichen. Genau wie in Word: „⬇️ Öffnen“ und in Word drucken.');
     } else if (f.ext === 'pdf') {
       const u = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })); const w = window.open(u, '_blank');
@@ -5798,7 +5825,7 @@ function renderDfl(){
       ${list.map(f => dfRowHtml(f, '')).join('')}${!kids.length && !list.length ? `<p class="empty">${data.dfiles.length || data.dfCats.length ? 'In dieser Kategorie ist noch nichts.' : 'Noch keine Formulare. ' + (E ? 'Mit „⬆️ Hochladen“ legen Sie die erste Datei ab – z. B. eine Word-Vorlage, die Sie öfter ausdrucken.' : '')}</p>` : ''}`;
   }
   const crumbs = `<span class="dfcr" onclick="dfCur='';render()">📑 Alle Formulare</span>${dfPath(dfCur).map(c => ` › <span class="dfcr" onclick="dfCur=${jsq(c.id)};render()">${esc(c.name)}</span>`).join('')}`;
-  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📑 Formulare ${helpBtn('dfl')}</h2>${E ? `<button class="btn ghost small" onclick="dfCatDlg('', ${jsq(dfCur)})">📁 ${dfCur ? 'Neuer Unterordner' : 'Neue Kategorie'}</button><button class="btn gold" onclick="dfUploadDlg()">⬆️ Hochladen</button>` : ''}</div>
+  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📑 Formulare ${helpBtn('dfl')}</h2>${E ? `<button class="btn ghost small" onclick="dfCatDlg('', ${jsq(dfCur)})">📁 ${dfCur ? 'Neuer Unterordner' : 'Neue Kategorie'}</button><button class="btn ghost small" onclick="dfTplDlg()">📚 Fertige Vorlagen</button><button class="btn gold" onclick="dfUploadDlg()">⬆️ Hochladen</button>` : ''}</div>
     <p class="small muted">Hier liegen <b>Formulare und Vorlagen zu verschiedenen Themen</b> – z. B. Word-Dokumente, die Sie öfter ausdrucken. Ein Klick auf „🖨️ Drucken“ druckt die Datei.</p>
     ${smBar('dfl', '🔍 Formular suchen (Name oder Inhalt) …')}
     ${q ? `<p class="small muted" style="margin-bottom:0">${list.length} Treffer · <a href="#" onclick="SQ.dfl='';render();return false">Suche beenden</a></p>` : `<p style="margin:12px 0 0">${crumbs}</p>`}</div>
@@ -5807,6 +5834,7 @@ function renderDfl(){
 
 HELP.dfl = ['Formulare (Dateien ablegen und drucken)', `<p style="margin-top:0">Unter <b>📑 Formulare</b> liegen Dateien, die Sie immer wieder brauchen – z. B. Word-Vorlagen zum Ausdrucken.</p>
   <ul><li><b>Hochladen</b> (Leitung/Bearbeiter): „⬆️ Hochladen“ → Dateien wählen → Kategorie wählen. Die Datei wird <b>dauerhaft im QM-Ordner</b> abgelegt.</li>
+  <li><b>📚 Fertige Vorlagen:</b> Wareneingang, Einarbeitung und Rückruf als Word-Datei ablegen lassen, dann drucken oder in Word anpassen.</li>
   <li><b>Kategorien:</b> „📁 Neue Kategorie“ (z. B. „Druckvorlagen“). Innerhalb einer Kategorie legen Sie mit „📁 Neuer Unterordner“ weitere Ordner an. Klicken Sie auf einen Ordner, um ihn zu öffnen; oben zeigt der Pfad, wo Sie sind.</li>
   <li><b>Drucken:</b> „🖨️ Drucken“. Bei Word-Dateien wird der Inhalt für den Druck umgesetzt – das Aussehen kann leicht vom Original abweichen. Für einen <b>originalgetreuen</b> Ausdruck: „⬇️ Öffnen“ und in Word drucken. PDF-Dateien öffnen sich zum Drucken in einem neuen Fenster.</li>
   <li><b>Suchen:</b> Suchfeld oben; daneben wählen Sie „in Name und Inhalt“, „nur im Namen“ oder „nur im Inhalt“. Der Inhalt ist bei <b>Word-Dateien (.docx)</b> und Textdateien durchsuchbar, bei PDF nur Name und Beschreibung.</li></ul>
@@ -5846,6 +5874,7 @@ function eqNorm(d){
   const arr = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && x.id) : [], str = v => typeof v === 'string' ? v : '', iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   d.devices = arr(d.devices).filter(x => str(x.name));
   d.devices.forEach(x => {
+    if (x.plan !== undefined) x.plan = str(x.plan);
     for (const k of ['no', 'maker', 'serial', 'loc', 'resp', 'firm', 'note']) x[k] = str(x[k]);
     x.off = !!x.off; x.status = x.status === 'defekt' ? 'defekt' : 'ok'; x.checks = arr(x.checks); x.log = arr(x.log);
     x.checks.forEach(c => { c.what = str(c.what) || 'Prüfung'; c.months = +c.months > 0 && +c.months <= 120 ? +c.months : 12; c.due = iso(c.due); });
@@ -5890,6 +5919,7 @@ function devBadge(x){
 }
 function eqSort(a, b){ return String(a.no || '~').localeCompare(String(b.no || '~'), 'de', { numeric: true }) || a.name.localeCompare(b.name, 'de'); }
 function eqMonTxt(m){ const f = EQ_MON.find(x => x[0] === +m); return f ? f[1] : 'alle ' + m + ' Monate'; }
+function devPlan(x){ const t = x.plan && modOn('th') ? frmById(x.plan) : null; return t && t.th && (!t.off || canRelease()) ? t : null; }
 function devOpen(id){ eqCur = id; view = 'dev'; render(); window.scrollTo(0, 0); }
 function renderDev(){
   const x = eqCur ? devById(eqCur) : null; if (eqCur && !x) eqCur = '';
@@ -5909,7 +5939,7 @@ function devDetailHtml(x){
     <h2 style="margin:14px 0 6px">🔧 ${esc(devName(x))} ${devBadge(x)}</h2>
     <div class="meta">${[['Standort', x.loc], ['Verantwortlich', x.resp], ['Hersteller / Typ', x.maker], ['Seriennummer', x.serial], ['Fachfirma', x.firm]].filter(r => r[1]).map(r => `<span>${r[0]}: <b>${esc(r[1])}</b></span>`).join('')}</div>${x.note ? `<p class="small">${nl2br(x.note)}</p>` : ''}
     ${x.checks.length ? `<table class="lst"><thead><tr><th>Was</th><th>Abstand</th><th>Nächster Termin</th></tr></thead><tbody>${x.checks.map(c => `<tr><td><b>${esc(c.what)}</b></td><td>${esc(eqMonTxt(c.months))}</td><td>${c.due ? `<span class="${!x.off && c.due < today() ? 'dlred' : ''}">${fmtDate(c.due)}</span>` : '<span class="muted">bitte eintragen</span>'}</td></tr>`).join('')}</tbody></table>` : '<p class="small muted">Für dieses Gerät ist keine regelmäßige Prüfung eingetragen.</p>'}
-    <div class="row" style="margin-top:14px">${!x.off ? `<button class="btn gold" onclick="devLogDlg(${jsq(x.id)})">✅ Prüfung eintragen</button>${x.status === 'defekt' ? (E ? `<button class="btn green" onclick="devOkDlg(${jsq(x.id)})">👍 Wieder einsatzbereit</button>` : '') : `<button class="btn danger" onclick="devDefDlg(${jsq(x.id)})">⛔ Defekt melden</button>`}` : ''}
+    <div class="row" style="margin-top:14px">${!x.off ? `<button class="btn gold" onclick="devLogDlg(${jsq(x.id)})">✅ Prüfung eintragen</button>${x.status === 'defekt' ? (E ? `<button class="btn green" onclick="devOkDlg(${jsq(x.id)})">👍 Wieder einsatzbereit</button>` : '') : `<button class="btn danger" onclick="devDefDlg(${jsq(x.id)})">⛔ Defekt melden</button>`}` : ''}${devPlan(x) ? `<button class="btn ghost" onclick="thOpen(${jsq(x.plan)})">🌡️ Messwerte ansehen</button>` : ''}
       ${E ? `<button class="btn ghost small" onclick="devArch(${jsq(x.id)})">${x.off ? '↩️ Wieder in Benutzung nehmen' : '🗄️ Ausmustern'}</button>` : ''}${lead() ? `<button class="btn danger small" onclick="devDel(${jsq(x.id)})">🗑️ Löschen</button>` : ''}</div></div>
     <div class="card"><h2>📜 Verlauf</h2>${logs.length ? `<table class="lst"><thead><tr><th>Datum</th><th>Was</th><th>Ergebnis</th><th>Durchgeführt von</th><th>Bemerkung</th><th></th></tr></thead><tbody>${logs.map(l => `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.kind === 'pruef' ? l.what || 'Prüfung' : EQ_KIND[l.kind])}</td><td>${l.res && EQ_RES[l.res] ? `<span class="badge ${l.res === 'ok' ? 'green' : l.res === 'nein' ? 'red' : 'draft'}">${EQ_RES[l.res]}</span>` : ''}</td><td>${esc(l.by || '')}</td><td>${nl2br(l.note || '')}</td><td>${l.file ? `<button class="btn ghost small" onclick="eqFile(${jsq(x.id)},${jsq(l.id)})" title="${esc(l.file.name)}">📎 Nachweis</button>` : ''}${lead() ? ` <button class="btn ghost small" title="Eintrag löschen" onclick="devLogDel(${jsq(x.id)},${jsq(l.id)})">🗑️</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Noch keine Einträge.</p>'}</div>`;
 }
@@ -5925,12 +5955,14 @@ function devDlg(id){
     <div class="grid g2" style="margin-top:10px"><div><label>Standort</label><input id="dvL" maxlength="80" value="${esc(x.loc)}" placeholder="z. B. Labor"></div><div><label>Verantwortlich</label><input id="dvR" list="dvPpl" maxlength="80" value="${esc(x.resp)}"><datalist id="dvPpl">${pplOptions()}</datalist></div>
       <div><label>Hersteller / Typ</label><input id="dvM" maxlength="100" value="${esc(x.maker)}"></div><div><label>Seriennummer</label><input id="dvS" maxlength="60" value="${esc(x.serial)}"></div></div>
     <div style="margin-top:10px"><label>Fachfirma / Ansprechpartner für Wartung</label><input id="dvF" maxlength="150" value="${esc(x.firm)}"></div>
+    ${modOn('th') && thPlans(false).some(t => t.th === 'temp') ? `<div style="margin-top:10px"><label>Temperaturplan zu diesem Gerät (z. B. beim Kühlschrank)</label><select id="dvP"><option value="">– keiner –</option>${thPlans(false).filter(t => t.th === 'temp').map(t => `<option value="${esc(t.id)}" ${x.plan === t.id ? 'selected' : ''}>${esc((t.no ? t.no + ' ' : '') + t.title)}</option>`).join('')}</select></div>` : ''}
     <div style="margin-top:14px"><label>Was muss regelmäßig gemacht werden? <span class="small muted">(Was · wie oft · nächster Termin)</span></label><datalist id="dvWl">${EQ_WHAT.map(w => `<option value="${w}">`).join('')}</datalist><div id="dvC">${(x.checks.length ? x.checks : [null]).map(devCheckRow).join('')}</div>
       <button class="btn ghost small" onclick="document.getElementById('dvC').insertAdjacentHTML('beforeend', devCheckRow())">➕ Weitere Prüfung</button></div>
     <div style="margin-top:10px"><label>Bemerkung</label><textarea id="dvB" rows="2" maxlength="1000">${esc(x.note)}</textarea></div>`, [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', () => devSave(id)]], true);
 }
 function devSave(id){
   const g = i => document.getElementById(i).value.trim(), v = { no: g('dvNo'), name: g('dvN'), loc: g('dvL'), resp: g('dvR'), maker: g('dvM'), serial: g('dvS'), firm: g('dvF'), note: g('dvB') };
+  const ps = document.getElementById('dvP'); if (ps && (ps.value || !(id && devById(id) && devById(id).plan && !ps.querySelector(`option[value="${CSS.escape(devById(id).plan)}"]`)))) v.plan = ps.value;   // archivierter Plan: Verbindung bleibt
   if (!v.name) { flash('Bitte eine Bezeichnung eingeben'); return document.getElementById('dvN').focus(); }
   v.checks = [...document.querySelectorAll('.dvck')].map(r => ({ id: r.dataset.id || uid('ck'), what: r.querySelector('.ckW').value.trim(), months: +r.querySelector('.ckM').value, due: r.querySelector('.ckD').value })).filter(c => c.what);
   const nid = id || uid('dv'), by = whoAmI(); closeDlg();
@@ -6108,10 +6140,17 @@ function supEvalSave(id){
   mutate(d => { const x = d.suppliers.find(z => z.id === id); if (!x) return false; x.evals.push({ id: uid('ev'), date, by, sc: v.sc, avg: v.avg, res, note, at: Date.now() }); x.status = supLast(x).res; logAdd(d, 'Lieferant bewertet: ' + supName(x) + ' – ' + SUP_ST[res][0]); })
     .then(() => { if (lastSaveOk) { render(); flash('✓ Bewertung gespeichert – nächste am ' + fmtDate(supNext(supById(id)))); } });
 }
-function supClaimDlg(id){
+/* Aufruf aus „Fehler & Beschwerden“: erst den Lieferanten wählen, schon Geschriebenes mitnehmen */
+function supClaimPick(desc){
+  const l = data.suppliers.filter(x => !x.off).sort(eqSort);
+  if (!l.length) return dialog('🚚 Problem mit einem Lieferanten', `<p style="margin-top:0">Es ist noch kein Lieferant angelegt. ${canEdit() ? 'Legen Sie ihn zuerst an, danach können Sie die Reklamation dort eintragen.' : 'Bitte die Leitung, ihn unter 🏪 Alltag → 🚚 Lieferanten anzulegen.'}</p>`, [['Schließen', 'ghost', closeDlg], ...(canEdit() ? [['➕ Lieferant anlegen', 'gold', () => { closeDlg(); supOpen(''); supDlg(''); }]] : [])]);
+  dialog('🚚 Problem mit einem Lieferanten', `<label>Um welchen Lieferanten geht es? *</label><select id="spPick"><option value="">– bitte wählen –</option>${l.map(x => `<option value="${esc(x.id)}">${esc(supName(x))}</option>`).join('')}</select>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Weiter', 'gold', () => { const id = document.getElementById('spPick').value; if (!id) return flash('Bitte einen Lieferanten wählen'); closeDlg(); supOpen(id); supClaimDlg(id, desc); }]]);
+}
+function supClaimDlg(id, desc){
   const x = supById(id); if (!x || x.off) return;
   dialog('↩️ Reklamation: ' + supName(x), `<div class="grid g2"><div><label>Datum *</label><input id="scD" type="date" max="${today()}" value="${today()}"></div><div><label>Eingetragen von *</label><input id="scB" list="scPpl" maxlength="100" value="${esc(eqWho())}"><datalist id="scPpl">${pplOptions()}</datalist></div></div>
-    <div style="margin-top:10px"><label>Was war nicht in Ordnung? * <span class="small muted">(ohne Namen von Patienten)</span></label><textarea id="scT" rows="3" maxlength="1000" placeholder="z. B. Ware beschädigt, falsche Menge, zu warm geliefert"></textarea></div>`, [['Abbrechen', 'ghost', closeDlg], ['Eintragen', 'gold', () => {
+    <div style="margin-top:10px"><label>Was war nicht in Ordnung? * <span class="small muted">(ohne Namen von Patienten)</span></label><textarea id="scT" rows="3" maxlength="1000" placeholder="z. B. Ware beschädigt, falsche Menge, zu warm geliefert">${esc(desc || '')}</textarea></div>`, [['Abbrechen', 'ghost', closeDlg], ['Eintragen', 'gold', () => {
     const date = document.getElementById('scD').value, by = document.getElementById('scB').value.trim(), desc = document.getElementById('scT').value.trim();
     if (!date || date > today()) return flash('Bitte ein gültiges Datum eingeben'); if (!by || !desc) return flash('Bitte alle Felder ausfüllen');
     if (!lead() && !me()) lsSet('eqBy', by); closeDlg();
@@ -6188,12 +6227,13 @@ function eqSections(){
 HELP.dev = ['Geräte und Prüfmittel', `<p style="margin-top:0">Hier stehen alle Geräte, die regelmäßig <b>gewartet, kalibriert oder geeicht</b> werden müssen.</p>
   <ol class="steps"><li><b>Anlegen:</b> „📚 Häufige Geräte“ (Vorschläge zum Ankreuzen) oder „➕ Neues Gerät“. Tragen Sie ein, was wie oft gemacht werden muss, und den nächsten Termin. Ein Gerät kann mehrere Prüfungen haben.</li>
   <li><b>Prüfung eintragen:</b> Datum, Ergebnis und Name (oder Firma). Der nächste Termin wird automatisch berechnet. Das Prüfzertifikat können Sie als Datei anhängen.</li>
+  <li><b>Kühlschrank &amp; Co.:</b> Unter „✏️ Bearbeiten“ verbinden Sie das Gerät mit seinem Temperaturplan. Dann springen Sie mit einem Klick zwischen Wartung und Messwerten hin und her.</li>
   <li><b>Defekt melden:</b> Das Gerät wird rot gekennzeichnet („nicht benutzen“), bis Leitung oder Bearbeiter es wieder freigeben.</li></ol>
   <p>Die Termine erscheinen unter <b>⏰ Fristen</b>. Mit „📄 Gerätenachweis“ drucken Sie den ganzen Verlauf. Alte Geräte bitte <b>ausmustern</b> statt löschen – so bleiben die Nachweise erhalten.</p>
   <p class="small muted">Die vorgeschlagenen Abstände sind allgemeine Beispiele. Maßgeblich sind Herstellerangaben und Vorschriften.</p>`];
 HELP.sup = ['Lieferanten', `<p style="margin-top:0">Liste Ihrer Lieferanten und Dienstleister mit <b>Bewertung</b> und <b>Reklamationen</b>.</p>
   <ul><li><b>Bewerten</b> (Leitung/Bearbeiter): vier Schulnoten vergeben – das Programm schlägt daraus „geeignet“ (bis 2,5), „bedingt geeignet“ (bis 3,9) oder „nicht geeignet“ vor. Sie können das ändern.</li>
-  <li><b>Reklamation:</b> kann jede/r eintragen. Bei der nächsten Bewertung sehen Sie, wie viele es gab.</li>
+  <li><b>Reklamation:</b> kann jede/r eintragen. Alle Probleme mit Lieferanten gehören hierher (nicht unter Fehler &amp; Beschwerden). Bei der nächsten Bewertung sehen Sie, wie viele es gab.</li>
   <li><b>Erlaubnis / Zertifikat:</b> Mit „gültig bis“ werden Sie rechtzeitig erinnert.</li></ul>
   <p>Wie oft bewertet wird, stellen Sie unter ⚙️ Einstellungen → <b>🏪 Alltag</b> ein; für einzelne Lieferanten auch direkt beim Lieferanten.</p>`];
 HELP_ORDER.splice(HELP_ORDER.indexOf('dfl') + 1, 0, 'dev', 'sup');
@@ -6351,10 +6391,22 @@ function renderThDetail(t){
       <h2 style="margin:14px 0 6px">${TH_KIND[t.th][0]} ${t.no ? esc(t.no) + ' ' : ''}${esc(t.title)} ${thBadge(t)}</h2>${t.descr ? `<p class="small" style="margin:0 0 8px">${nl2br(t.descr)}</p>` : ''}
       <div class="row"><button class="btn ghost small" title="früher" aria-label="früherer Zeitraum" onclick="thRef=${jsq(addMonths(p.a, -p.n))};render()">‹</button><b style="min-width:150px;text-align:center">${p.t}</b><button class="btn ghost small" title="später" aria-label="späterer Zeitraum" ${p.b >= today() ? 'disabled' : ''} onclick="thRef=${jsq(addMonths(p.a, p.n))};render()">›</button>
         <span style="flex:1"></span><button class="btn ghost small" onclick="thPdf([${jsq(t.id)}],${jsq(p.a)})">📄 Bericht als PDF</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)},true)">🖨️ Leeres Blatt (Papier)</button>${canEdit() && open.length ? `<button class="btn green small" onclick="frmCounterAll(${jsq(t.id)},${esc(JSON.stringify(open.map(r => r.id)))})">✍️ ${open.length} gegenzeichnen</button>` : ''}</div>
-      ${thTiles(t, s)}</div>
+      ${thDevHtml(t)}${thTiles(t, s)}</div>
     <div class="card"><h2>🗓️ Übersicht ${p.t}</h2><div style="overflow:auto">${thGrid(t, cols)}</div>${thLegend()}<p class="small muted" style="margin-bottom:0">Klicken Sie in der Zeile „Stand“ auf ein Feld, um den Eintrag anzusehen oder eine Lücke zu klären.</p></div>
     ${t.th === 'temp' ? `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📈 Verlauf</h2><label class="nw small">Zeitraum: <select id="thSpanS" data-nokeep="1" style="width:auto;font-size:14px;padding:6px 10px" onchange="thSpan=+this.value;render()">${[[1, '1 Monat'], [3, '3 Monate'], [12, '12 Monate']].filter(o => o[0] >= p.n).map(o => `<option value="${o[0]}" ${span === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label></div>${thChart(t, ca, p.b)}</div>` : ''}
     ${R ? `<div class="row"><button class="btn ghost small" onclick="frmTplDlg(${jsq(t.id)})">⚙️ Plan ändern</button><button class="btn ghost small" onclick="frmArchive(${jsq(t.id)},${!t.off})">${t.off ? '↩ Wiederherstellen' : '🗄️ Archivieren'}</button>${lead() && !frmRecs(t.id).length ? `<button class="btn danger small" onclick="frmTplDel(${jsq(t.id)})">🗑️ Löschen</button>` : ''}</div>` : ''}`;
+}
+
+/* Verbindung zum Gerät (devices[].plan = Plan-ID): Wartung dort, Messwerte hier */
+function thDevHtml(t){
+  if (t.th !== 'temp' || !modOn('dev')) return ''; const l = data.devices.filter(x => x.plan === t.id && !x.off), free = data.devices.some(x => !x.off && x.plan !== t.id);
+  if (!l.length && !(canEdit() && free)) return '';
+  return `<div class="row" id="thDev" style="margin-top:12px">${l.map(x => `<button class="btn ghost small" onclick="devOpen(${jsq(x.id)})">🔧 Gerät: ${esc(devName(x))}</button>${devState(x) === 'ok' ? '' : devBadge(x)}`).join('')}${canEdit() && free ? `<button class="btn ghost small" onclick="thDevDlg(${jsq(t.id)})">🔗 ${l.length ? 'Weiteres Gerät' : 'Mit einem Gerät'} verbinden</button>` : ''}</div>`;
+}
+function thDevDlg(tid){
+  const t = frmById(tid); if (!t || !canEdit()) return;
+  dialog('🔗 Gerät verbinden', `<p style="margin-top:0">Welches Gerät gehört zu „${esc(t.title)}“? Wartung und Prüfungen bleiben unter 🔧 Geräte, die Messwerte hier.</p><select id="tvG"><option value="">– bitte wählen –</option>${data.devices.filter(x => !x.off && x.plan !== tid).sort(eqSort).map(x => `<option value="${esc(x.id)}">${esc(devName(x))}${x.loc ? ' (' + esc(x.loc) + ')' : ''}</option>`).join('')}</select><p class="small muted">Die Verbindung lösen Sie beim Gerät unter „✏️ Bearbeiten“.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Verbinden', 'gold', () => { const id = document.getElementById('tvG').value; if (!id) return flash('Bitte ein Gerät wählen'); closeDlg(); mutate(d => { const x = d.devices.find(z => z.id === id); if (!x) return false; x.plan = tid; logAdd(d, 'Gerät mit Temperaturplan verbunden: ' + devName(x)); }).then(() => { if (lastSaveOk) flash('✓ Verbunden'); }); }]]);
 }
 
 /* ---------- Kurve (Felder mit gleicher Einheit und gleichem Sollbereich zusammen, höchstens 3 je Bild) ---------- */

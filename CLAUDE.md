@@ -4,7 +4,7 @@
 - Apotheker (Luisen-Apotheke Aachen, Vater und Sohn), **Computer-Laie**. Immer **Deutsch, Sie-Form, Schritt für Schritt**, genau sagen, wo man klickt.
 - **Ausdrücklicher Wunsch (28.12.2026): Zu allem, was neu erstellt oder geändert wird, relevante Fragen zu dieser Verbesserung stellen** – vor allem
   aktiv auf Überschneidungen mit Vorhandenem hinweisen („gibt es schon etwas Ähnliches? brauchen wir beides?“), möglichst **bevor** gebaut wird, sonst spätestens
-  in der Abschlussnachricht als kurze, nummerierte Fragen mit Empfehlung.
+  am Ende. **Fragen immer zum Anklicken stellen** (Werkzeug `AskUserQuestion`, Empfehlung zuerst), nicht als Textliste.
 - Schwesterprogramm: „Aufgaben & Kalender“ (Repo `Pabro666/Kalender`, Daten in `X:\Kalender Büro Wawi`). Der Kalender bekommt später einen Reiter „📘 QM-Handbuch“, der hierher verlinkt.
 
 ## Feste Regeln (nicht verhandelbar)
@@ -162,6 +162,13 @@ Neues Teil `src/p17_equip.js` (in `build.py` nach p16), zwei schaltbare Reiter i
 - **Lücken werden nie automatisch gefüllt**: nachtragen (Zeitstempel bleibt sichtbar), geschlossen (`canEdit()`) oder Grund notieren (alle, bleibt als Lücke sichtbar). Pläne anlegen/ändern/archivieren `canRelease()`. `qm_remind.v = 3`.
 - Tests: `tests/test_stufe6.py`. Weiterhin 17 Unterreiter, 11 Fristen-Bereiche (Leitung), 10 Kacheln.
 
+## Seit 3.3 (Überschneidungen bereinigt, vom Nutzer so entschieden)
+- **Gerät ↔ Temperaturplan**: `devices[].plan` = Plan-ID; Knöpfe „🌡️ Messwerte ansehen“ (Gerät) und „🔧 Gerät: …“ / „🔗 verbinden“ (`thDevHtml`). Wartung bleibt bei Geräten, Messwerte beim Plan.
+- **Arbeitshilfen und SOPs bleiben getrennt**: SOP = verbindliche, freigegebene Regel im Handbuch; Arbeitshilfe = praktischer Tipp vom Team. Steht so in beiden Bereichen, im PDF und in der Hilfe; nur ein optionaler Verweis (`helps[].docId`). Nicht vermischen.
+- **Probleme mit Lieferanten nur beim Lieferanten**: Hinweis und Knopf im Melde-Fenster (`supClaimPick`, nimmt den Text mit). Qualitätsmangel eines Arzneimittels weiter unter Fehler & Beschwerden (AMK).
+- **📚 Fertige Vorlagen** unter Formulare (`DF_TPL`, `dfTplDlg`): Wareneingang, Einarbeitung, Rückruf als Word-Datei, nur auf Klick abgelegt (`dfiles[].tpl = 1`: Druck mit Tabelle in voller Breite).
+- Tests: `tests/test_stufe7.py`.
+
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
   docs:[…], reads:{docId:{personId:{v,at,pc}}}, links:[{id,title,url,group,note}], log:[{at,who,pc,what}], savedAt, savedBy }`
@@ -188,6 +195,7 @@ Seit 2.9: `helps:[{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,creat
 Seit 3.0: `dfCats:[{id,name,parent}]`, `dfiles:[{id,title,fname,path,size,ext,cat,note,text,at,by,updatedAt,updatedBy}]` (Dateien in `Formulare/`).
 Seit 3.1: `devices:[{id,no,name,maker,serial,loc,resp,firm,note,checks:[{id,what,months,due}],status:'ok'|'defekt',off,log:[{id,date,kind:'pruef'|'defekt'|'ok'|'info',check,what,res:'ok'|'maengel'|'nein'|'',by,note,file,at,pc}],createdAt,createdBy}]`,
 `suppliers:[{id,no,name,cat,contact,phone,mail,note,months,permit,permitUntil,status:''|'ja'|'bedingt'|'nein',off,evals:[{id,date,by,sc,avg,res,note,at}],claims:[{id,date,desc,by,done,doneNote,at}],createdAt,createdBy}]`, `settings.supMonths`.
+Seit 3.3: `devices[].plan`.
 Seit 3.2: `formTpl[].th/days/thSince/gaps`, `settings.thClosed`.
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
 

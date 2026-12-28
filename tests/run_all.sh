@@ -2,7 +2,7 @@
 # Alle Testdateien gleichzeitig, jede mit eigenem Testserver auf eigenem Port (QMPORT).
 # Aufruf:  bash tests/run_all.sh            oder nur einzelne:  bash tests/run_all.sh test_stufe5
 cd "$(dirname "$0")" || exit 1
-export CHROME="${CHROME:-/opt/pw-browsers/chromium}"; out=$(mktemp -d); list=("$@"); [ ${#list[@]} -eq 0 ] && list=(test_qm test_stufe2 test_stufe3 test_stufe4 test_stufe5 test_stufe6)
+export CHROME="${CHROME:-/opt/pw-browsers/chromium}"; out=$(mktemp -d); list=("$@"); [ ${#list[@]} -eq 0 ] && list=(test_qm test_stufe2 test_stufe3 test_stufe4 test_stufe5 test_stufe6 test_stufe7)
 port=8770
 for t in "${list[@]}"; do
   port=$((port+1))

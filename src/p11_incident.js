@@ -6,7 +6,7 @@
      status:'neu'|'bearb'|'zu',closedAt,closedBy,closeNote,createdAt,createdBy,updatedAt,updatedBy,pc}]
    Verknüpfung zu Maßnahmen: measures[].inc = Vorkommnis-ID.
    ============================================================ */
-const INC_KIND = { fehler: 'Fehler', beinahe: 'Beinahe-Fehler', besch: 'Kundenbeschwerde', amk: 'Arzneimittelrisiko / Qualitätsmangel', sonst: 'Sonstiges (Reklamation, Lob …)' };
+const INC_KIND = { fehler: 'Fehler', beinahe: 'Beinahe-Fehler', besch: 'Kundenbeschwerde', amk: 'Arzneimittelrisiko / Qualitätsmangel', sonst: 'Sonstiges (Hinweis, Lob …)' };
 const INC_ICON = { fehler: '⚠️', beinahe: '🟡', besch: '💬', amk: '💊', sonst: '📝' };
 const INC_MS = { fehler: 'fehler', beinahe: 'fehler', amk: 'fehler', besch: 'besch', sonst: 'sonst' };
 const INC_AREA = ['Rezeptur / Defektur', 'Rezeptbelieferung', 'Selbstmedikation / Handverkauf', 'Warenwirtschaft / Lager', 'Botendienst', 'Kasse / Abrechnung', 'Hygiene / Räume', 'Technik / EDV', 'Sonstiges'];
@@ -35,7 +35,7 @@ function renderInc(){
   const list = base.filter(F[incFilter]).sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
   app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📝 Fehler &amp; Beschwerden ${helpBtn('inc')}</h2>
       ${E ? `<button class="btn ghost small" onclick="incYearPdf(${jsq(incYearF || String(new Date().getFullYear()))})">📄 Auswertung als PDF</button>` : ''}<button class="btn gold" id="incNew" onclick="incDlg('')">➕ Etwas melden</button></div>
-    <p class="muted" style="margin-bottom:8px">Ein Fehler, ein <b>Beinahe-Fehler</b> oder eine Beschwerde? Bitte <b>hier eintragen</b> – es geht nicht um Schuld, sondern darum, dass es <b>nicht wieder passiert</b>. Sie können auf Wunsch auch ohne Ihren Namen melden. Die Leitung sucht gemeinsam mit dem Team die Ursache und legt Maßnahmen fest.</p>
+    <p class="muted" style="margin-bottom:8px">Ein Fehler, ein <b>Beinahe-Fehler</b> oder eine Beschwerde? Bitte <b>hier eintragen</b> – es geht nicht um Schuld, sondern darum, dass es <b>nicht wieder passiert</b>. ${modOn('sup') ? 'Reklamationen an <b>Lieferanten</b> gehören unter 🏪 Alltag → 🚚 Lieferanten. ' : ''}Sie können auf Wunsch auch ohne Ihren Namen melden. Die Leitung sucht gemeinsam mit dem Team die Ursache und legt Maßnahmen fest.</p>
     <div class="hint small">🔒 Bitte <b>keine Patienten- oder Kundennamen und keine Gesundheitsdaten</b> eintragen – nur den Sachverhalt (z. B. „Verwechslung bei der Abgabe: 5 mg statt 10 mg“).</div>
     <div class="row" style="margin-top:8px"><div class="ftabs" style="flex:1">${[['offen', 'Offen'], ['zu', 'Abgeschlossen'], ['alle', 'Alle']].map(([k, t]) => `<button class="${incFilter === k ? 'on' : ''}" onclick="incFilter='${k}';render()">${t} <span class="n">${base.filter(F[k]).length}</span></button>`).join('')}</div>
       <select id="incKF" data-nokeep="1" onchange="incKindF=this.value;render()" style="width:auto;font-size:14px;padding:6px 10px"><option value="">Alle Arten</option>${Object.entries(INC_KIND).map(([k, n]) => `<option value="${k}" ${incKindF === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
@@ -79,7 +79,7 @@ function incDlg(id, pre){
   const v = x || { kind: pre.kind || 'beinahe', date: today(), area: pre.area || '', desc: pre.desc || '', immediate: '', sev: 'gering', by: '', cause: '', resp: '', reply: '', amk: '', amkNote: '', docId: pre.docId || '' };
   const docs = orderedDocs(x => x.status === 'aktiv');
   const who = lsGet('incBy') || '';
-  dialog(x ? '✏️ ' + x.no + ' bearbeiten' : '📝 Etwas melden', `
+  dialog(x ? '✏️ ' + x.no + ' bearbeiten' : '📝 Etwas melden', `${!x && modOn('sup') ? `<div class="hint small" id="iSup" style="margin-top:0">🚚 <b>Problem mit einem Lieferanten</b> (falsch, beschädigt oder zu spät geliefert)? Das gehört direkt zum Lieferanten. <button class="btn ghost small" onclick="const v=document.getElementById('iY').value;closeDlg();supClaimPick(v)">↩️ Reklamation beim Lieferanten eintragen</button><br>Bei Verdacht auf einen <b>Qualitätsmangel eines Arzneimittels</b> bitte hier melden (AMK).</div>` : ''}
     <label>Was ist es? *</label><select id="iK" data-nokeep="1" onchange="incKindHint()">${Object.entries(INC_KIND).map(([k, n]) => `<option value="${k}" ${v.kind === k ? 'selected' : ''}>${INC_ICON[k]} ${n}</option>`).join('')}</select>
     <div class="small muted" id="iKh" style="margin-top:3px"></div>
     <div class="grid g2" style="margin-top:10px"><div><label>Datum *</label><input id="iD" type="date" value="${esc(v.date)}" max="${today()}"></div>

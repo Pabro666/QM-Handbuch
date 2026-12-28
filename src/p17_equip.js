@@ -25,6 +25,7 @@ function eqNorm(d){
   const arr = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && x.id) : [], str = v => typeof v === 'string' ? v : '', iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
   d.devices = arr(d.devices).filter(x => str(x.name));
   d.devices.forEach(x => {
+    if (x.plan !== undefined) x.plan = str(x.plan);
     for (const k of ['no', 'maker', 'serial', 'loc', 'resp', 'firm', 'note']) x[k] = str(x[k]);
     x.off = !!x.off; x.status = x.status === 'defekt' ? 'defekt' : 'ok'; x.checks = arr(x.checks); x.log = arr(x.log);
     x.checks.forEach(c => { c.what = str(c.what) || 'Prüfung'; c.months = +c.months > 0 && +c.months <= 120 ? +c.months : 12; c.due = iso(c.due); });
@@ -69,6 +70,7 @@ function devBadge(x){
 }
 function eqSort(a, b){ return String(a.no || '~').localeCompare(String(b.no || '~'), 'de', { numeric: true }) || a.name.localeCompare(b.name, 'de'); }
 function eqMonTxt(m){ const f = EQ_MON.find(x => x[0] === +m); return f ? f[1] : 'alle ' + m + ' Monate'; }
+function devPlan(x){ const t = x.plan && modOn('th') ? frmById(x.plan) : null; return t && t.th && (!t.off || canRelease()) ? t : null; }
 function devOpen(id){ eqCur = id; view = 'dev'; render(); window.scrollTo(0, 0); }
 function renderDev(){
   const x = eqCur ? devById(eqCur) : null; if (eqCur && !x) eqCur = '';
@@ -88,7 +90,7 @@ function devDetailHtml(x){
     <h2 style="margin:14px 0 6px">🔧 ${esc(devName(x))} ${devBadge(x)}</h2>
     <div class="meta">${[['Standort', x.loc], ['Verantwortlich', x.resp], ['Hersteller / Typ', x.maker], ['Seriennummer', x.serial], ['Fachfirma', x.firm]].filter(r => r[1]).map(r => `<span>${r[0]}: <b>${esc(r[1])}</b></span>`).join('')}</div>${x.note ? `<p class="small">${nl2br(x.note)}</p>` : ''}
     ${x.checks.length ? `<table class="lst"><thead><tr><th>Was</th><th>Abstand</th><th>Nächster Termin</th></tr></thead><tbody>${x.checks.map(c => `<tr><td><b>${esc(c.what)}</b></td><td>${esc(eqMonTxt(c.months))}</td><td>${c.due ? `<span class="${!x.off && c.due < today() ? 'dlred' : ''}">${fmtDate(c.due)}</span>` : '<span class="muted">bitte eintragen</span>'}</td></tr>`).join('')}</tbody></table>` : '<p class="small muted">Für dieses Gerät ist keine regelmäßige Prüfung eingetragen.</p>'}
-    <div class="row" style="margin-top:14px">${!x.off ? `<button class="btn gold" onclick="devLogDlg(${jsq(x.id)})">✅ Prüfung eintragen</button>${x.status === 'defekt' ? (E ? `<button class="btn green" onclick="devOkDlg(${jsq(x.id)})">👍 Wieder einsatzbereit</button>` : '') : `<button class="btn danger" onclick="devDefDlg(${jsq(x.id)})">⛔ Defekt melden</button>`}` : ''}
+    <div class="row" style="margin-top:14px">${!x.off ? `<button class="btn gold" onclick="devLogDlg(${jsq(x.id)})">✅ Prüfung eintragen</button>${x.status === 'defekt' ? (E ? `<button class="btn green" onclick="devOkDlg(${jsq(x.id)})">👍 Wieder einsatzbereit</button>` : '') : `<button class="btn danger" onclick="devDefDlg(${jsq(x.id)})">⛔ Defekt melden</button>`}` : ''}${devPlan(x) ? `<button class="btn ghost" onclick="thOpen(${jsq(x.plan)})">🌡️ Messwerte ansehen</button>` : ''}
       ${E ? `<button class="btn ghost small" onclick="devArch(${jsq(x.id)})">${x.off ? '↩️ Wieder in Benutzung nehmen' : '🗄️ Ausmustern'}</button>` : ''}${lead() ? `<button class="btn danger small" onclick="devDel(${jsq(x.id)})">🗑️ Löschen</button>` : ''}</div></div>
     <div class="card"><h2>📜 Verlauf</h2>${logs.length ? `<table class="lst"><thead><tr><th>Datum</th><th>Was</th><th>Ergebnis</th><th>Durchgeführt von</th><th>Bemerkung</th><th></th></tr></thead><tbody>${logs.map(l => `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.kind === 'pruef' ? l.what || 'Prüfung' : EQ_KIND[l.kind])}</td><td>${l.res && EQ_RES[l.res] ? `<span class="badge ${l.res === 'ok' ? 'green' : l.res === 'nein' ? 'red' : 'draft'}">${EQ_RES[l.res]}</span>` : ''}</td><td>${esc(l.by || '')}</td><td>${nl2br(l.note || '')}</td><td>${l.file ? `<button class="btn ghost small" onclick="eqFile(${jsq(x.id)},${jsq(l.id)})" title="${esc(l.file.name)}">📎 Nachweis</button>` : ''}${lead() ? ` <button class="btn ghost small" title="Eintrag löschen" onclick="devLogDel(${jsq(x.id)},${jsq(l.id)})">🗑️</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Noch keine Einträge.</p>'}</div>`;
 }
@@ -104,12 +106,14 @@ function devDlg(id){
     <div class="grid g2" style="margin-top:10px"><div><label>Standort</label><input id="dvL" maxlength="80" value="${esc(x.loc)}" placeholder="z. B. Labor"></div><div><label>Verantwortlich</label><input id="dvR" list="dvPpl" maxlength="80" value="${esc(x.resp)}"><datalist id="dvPpl">${pplOptions()}</datalist></div>
       <div><label>Hersteller / Typ</label><input id="dvM" maxlength="100" value="${esc(x.maker)}"></div><div><label>Seriennummer</label><input id="dvS" maxlength="60" value="${esc(x.serial)}"></div></div>
     <div style="margin-top:10px"><label>Fachfirma / Ansprechpartner für Wartung</label><input id="dvF" maxlength="150" value="${esc(x.firm)}"></div>
+    ${modOn('th') && thPlans(false).some(t => t.th === 'temp') ? `<div style="margin-top:10px"><label>Temperaturplan zu diesem Gerät (z. B. beim Kühlschrank)</label><select id="dvP"><option value="">– keiner –</option>${thPlans(false).filter(t => t.th === 'temp').map(t => `<option value="${esc(t.id)}" ${x.plan === t.id ? 'selected' : ''}>${esc((t.no ? t.no + ' ' : '') + t.title)}</option>`).join('')}</select></div>` : ''}
     <div style="margin-top:14px"><label>Was muss regelmäßig gemacht werden? <span class="small muted">(Was · wie oft · nächster Termin)</span></label><datalist id="dvWl">${EQ_WHAT.map(w => `<option value="${w}">`).join('')}</datalist><div id="dvC">${(x.checks.length ? x.checks : [null]).map(devCheckRow).join('')}</div>
       <button class="btn ghost small" onclick="document.getElementById('dvC').insertAdjacentHTML('beforeend', devCheckRow())">➕ Weitere Prüfung</button></div>
     <div style="margin-top:10px"><label>Bemerkung</label><textarea id="dvB" rows="2" maxlength="1000">${esc(x.note)}</textarea></div>`, [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', () => devSave(id)]], true);
 }
 function devSave(id){
   const g = i => document.getElementById(i).value.trim(), v = { no: g('dvNo'), name: g('dvN'), loc: g('dvL'), resp: g('dvR'), maker: g('dvM'), serial: g('dvS'), firm: g('dvF'), note: g('dvB') };
+  const ps = document.getElementById('dvP'); if (ps && (ps.value || !(id && devById(id) && devById(id).plan && !ps.querySelector(`option[value="${CSS.escape(devById(id).plan)}"]`)))) v.plan = ps.value;   // archivierter Plan: Verbindung bleibt
   if (!v.name) { flash('Bitte eine Bezeichnung eingeben'); return document.getElementById('dvN').focus(); }
   v.checks = [...document.querySelectorAll('.dvck')].map(r => ({ id: r.dataset.id || uid('ck'), what: r.querySelector('.ckW').value.trim(), months: +r.querySelector('.ckM').value, due: r.querySelector('.ckD').value })).filter(c => c.what);
   const nid = id || uid('dv'), by = whoAmI(); closeDlg();
@@ -287,10 +291,17 @@ function supEvalSave(id){
   mutate(d => { const x = d.suppliers.find(z => z.id === id); if (!x) return false; x.evals.push({ id: uid('ev'), date, by, sc: v.sc, avg: v.avg, res, note, at: Date.now() }); x.status = supLast(x).res; logAdd(d, 'Lieferant bewertet: ' + supName(x) + ' – ' + SUP_ST[res][0]); })
     .then(() => { if (lastSaveOk) { render(); flash('✓ Bewertung gespeichert – nächste am ' + fmtDate(supNext(supById(id)))); } });
 }
-function supClaimDlg(id){
+/* Aufruf aus „Fehler & Beschwerden“: erst den Lieferanten wählen, schon Geschriebenes mitnehmen */
+function supClaimPick(desc){
+  const l = data.suppliers.filter(x => !x.off).sort(eqSort);
+  if (!l.length) return dialog('🚚 Problem mit einem Lieferanten', `<p style="margin-top:0">Es ist noch kein Lieferant angelegt. ${canEdit() ? 'Legen Sie ihn zuerst an, danach können Sie die Reklamation dort eintragen.' : 'Bitte die Leitung, ihn unter 🏪 Alltag → 🚚 Lieferanten anzulegen.'}</p>`, [['Schließen', 'ghost', closeDlg], ...(canEdit() ? [['➕ Lieferant anlegen', 'gold', () => { closeDlg(); supOpen(''); supDlg(''); }]] : [])]);
+  dialog('🚚 Problem mit einem Lieferanten', `<label>Um welchen Lieferanten geht es? *</label><select id="spPick"><option value="">– bitte wählen –</option>${l.map(x => `<option value="${esc(x.id)}">${esc(supName(x))}</option>`).join('')}</select>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Weiter', 'gold', () => { const id = document.getElementById('spPick').value; if (!id) return flash('Bitte einen Lieferanten wählen'); closeDlg(); supOpen(id); supClaimDlg(id, desc); }]]);
+}
+function supClaimDlg(id, desc){
   const x = supById(id); if (!x || x.off) return;
   dialog('↩️ Reklamation: ' + supName(x), `<div class="grid g2"><div><label>Datum *</label><input id="scD" type="date" max="${today()}" value="${today()}"></div><div><label>Eingetragen von *</label><input id="scB" list="scPpl" maxlength="100" value="${esc(eqWho())}"><datalist id="scPpl">${pplOptions()}</datalist></div></div>
-    <div style="margin-top:10px"><label>Was war nicht in Ordnung? * <span class="small muted">(ohne Namen von Patienten)</span></label><textarea id="scT" rows="3" maxlength="1000" placeholder="z. B. Ware beschädigt, falsche Menge, zu warm geliefert"></textarea></div>`, [['Abbrechen', 'ghost', closeDlg], ['Eintragen', 'gold', () => {
+    <div style="margin-top:10px"><label>Was war nicht in Ordnung? * <span class="small muted">(ohne Namen von Patienten)</span></label><textarea id="scT" rows="3" maxlength="1000" placeholder="z. B. Ware beschädigt, falsche Menge, zu warm geliefert">${esc(desc || '')}</textarea></div>`, [['Abbrechen', 'ghost', closeDlg], ['Eintragen', 'gold', () => {
     const date = document.getElementById('scD').value, by = document.getElementById('scB').value.trim(), desc = document.getElementById('scT').value.trim();
     if (!date || date > today()) return flash('Bitte ein gültiges Datum eingeben'); if (!by || !desc) return flash('Bitte alle Felder ausfüllen');
     if (!lead() && !me()) lsSet('eqBy', by); closeDlg();
@@ -367,12 +378,13 @@ function eqSections(){
 HELP.dev = ['Geräte und Prüfmittel', `<p style="margin-top:0">Hier stehen alle Geräte, die regelmäßig <b>gewartet, kalibriert oder geeicht</b> werden müssen.</p>
   <ol class="steps"><li><b>Anlegen:</b> „📚 Häufige Geräte“ (Vorschläge zum Ankreuzen) oder „➕ Neues Gerät“. Tragen Sie ein, was wie oft gemacht werden muss, und den nächsten Termin. Ein Gerät kann mehrere Prüfungen haben.</li>
   <li><b>Prüfung eintragen:</b> Datum, Ergebnis und Name (oder Firma). Der nächste Termin wird automatisch berechnet. Das Prüfzertifikat können Sie als Datei anhängen.</li>
+  <li><b>Kühlschrank &amp; Co.:</b> Unter „✏️ Bearbeiten“ verbinden Sie das Gerät mit seinem Temperaturplan. Dann springen Sie mit einem Klick zwischen Wartung und Messwerten hin und her.</li>
   <li><b>Defekt melden:</b> Das Gerät wird rot gekennzeichnet („nicht benutzen“), bis Leitung oder Bearbeiter es wieder freigeben.</li></ol>
   <p>Die Termine erscheinen unter <b>⏰ Fristen</b>. Mit „📄 Gerätenachweis“ drucken Sie den ganzen Verlauf. Alte Geräte bitte <b>ausmustern</b> statt löschen – so bleiben die Nachweise erhalten.</p>
   <p class="small muted">Die vorgeschlagenen Abstände sind allgemeine Beispiele. Maßgeblich sind Herstellerangaben und Vorschriften.</p>`];
 HELP.sup = ['Lieferanten', `<p style="margin-top:0">Liste Ihrer Lieferanten und Dienstleister mit <b>Bewertung</b> und <b>Reklamationen</b>.</p>
   <ul><li><b>Bewerten</b> (Leitung/Bearbeiter): vier Schulnoten vergeben – das Programm schlägt daraus „geeignet“ (bis 2,5), „bedingt geeignet“ (bis 3,9) oder „nicht geeignet“ vor. Sie können das ändern.</li>
-  <li><b>Reklamation:</b> kann jede/r eintragen. Bei der nächsten Bewertung sehen Sie, wie viele es gab.</li>
+  <li><b>Reklamation:</b> kann jede/r eintragen. Alle Probleme mit Lieferanten gehören hierher (nicht unter Fehler &amp; Beschwerden). Bei der nächsten Bewertung sehen Sie, wie viele es gab.</li>
   <li><b>Erlaubnis / Zertifikat:</b> Mit „gültig bis“ werden Sie rechtzeitig erinnert.</li></ul>
   <p>Wie oft bewertet wird, stellen Sie unter ⚙️ Einstellungen → <b>🏪 Alltag</b> ein; für einzelne Lieferanten auch direkt beim Lieferanten.</p>`];
 HELP_ORDER.splice(HELP_ORDER.indexOf('dfl') + 1, 0, 'dev', 'sup');

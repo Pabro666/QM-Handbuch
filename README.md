@@ -38,3 +38,9 @@ Neu in 2.7 (Stufe 2): **🎓 Schulungen** (Teilnahme per Klick oder Quiz, Präse
 ## Neu in 3.2
 - 🌡️ Temperatur- und Hygienepläne: eintragen, Monatsübersicht, Lücken klären, Kurve, Monatsbericht als PDF
 - Reiter „Anleitungen“ entfernt (Dopplung mit den Arbeitshilfen); alte Einträge bleiben unter Einstellungen → Alltag erreichbar
+
+## Neu in 3.3
+- Geräte und Temperaturpläne lassen sich verbinden
+- Klare Trennung: SOPs (verbindlich) und Arbeitshilfen (praktische Tipps)
+- Reklamationen an Lieferanten gehören zum Lieferanten
+- Fertige Word-Vorlagen unter „Formulare“: Wareneingang, Einarbeitung, Rückruf

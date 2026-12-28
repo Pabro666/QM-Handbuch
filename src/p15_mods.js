@@ -100,6 +100,7 @@ function renderAh(){
   const cats = ahCats(), nOff = data.helps.filter(x => x.off).length;
   app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">🧰 Arbeitshilfen ${helpBtn('ah')}</h2>${canEdit() && nOff ? `<button class="btn ghost small" onclick="ahShowOff=!ahShowOff;render()">${ahShowOff ? '← zurück zu den aktiven' : '🗄️ Archivierte (' + nOff + ')'}</button>` : ''}<button class="btn gold" onclick="ahDlg()">➕ Neue Arbeitshilfe</button></div>
     <p class="small muted">Hier wird erklärt, <b>wie etwas gemacht wird</b> – Schritt für Schritt, kurz und praktisch. Jede/r darf eine Arbeitshilfe schreiben oder verbessern; frühere Fassungen bleiben erhalten.</p>
+    <div class="hint small" id="ahSop"><b>Arbeitshilfe oder SOP?</b> Arbeitshilfen sind <b>praktische Tipps vom Team</b> und nicht verbindlich. Die <b>verbindlichen, freigegebenen Regeln</b> sind die SOPs im <a href="#" onclick="setView('hb');return false">📘 Handbuch</a>. Widersprechen sich beide, gilt die SOP.</div>
     <div class="row">${smBar('ah', '🔍 Arbeitshilfe suchen (Name oder Inhalt) …', 'ahQ=this.value;ahList()', 'ahList()', ahQ)}</div>
     ${cats.length ? `<div class="row" style="margin-top:8px"><button class="btn ${ahCat ? 'ghost' : 'green'} small" onclick="ahCat='';render()">Alle</button>${cats.map(c => `<button class="btn ${ahCat === c ? 'green' : 'ghost'} small" onclick="ahCat=${jsq(c)};render()">${esc(c)}</button>`).join('')}</div>` : ''}</div>
     <div id="ahList">${ahListHtml(list)}</div>`;
@@ -121,7 +122,7 @@ function ahDetailHtml(h){
     ${h.goal ? `<p><b>Wofür:</b> ${esc(h.goal)}</p>` : ''}${h.who ? `<p><b>Wer / wann:</b> ${esc(h.who)}</p>` : ''}
     <ol class="ahsteps">${(h.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>
     ${h.notes ? `<div class="ahnote"><b>💡 Tipps und Hinweise</b><br>${nl2br(h.notes)}</div>` : ''}
-    ${doc ? `<p style="margin-top:14px">📘 Gehört zu: <a href="#" onclick="openDoc(${jsq(doc.id)});return false">${esc(docName(doc))}</a></p>` : ''}
+    ${doc ? `<p style="margin-top:14px">📘 Verbindliche Regel dazu: <a href="#" onclick="openDoc(${jsq(doc.id)});return false">${esc(docName(doc))}</a></p>` : ''}
     <div class="row" style="margin-top:16px">${(h.hist || []).length ? `<button class="btn ghost small" onclick="ahHist(${jsq(h.id)})">🕘 Frühere Fassungen (${h.hist.length})</button>` : ''}
       ${canEdit() ? `<button class="btn ghost small" onclick="ahArch(${jsq(h.id)})">${h.off ? '↩️ Wiederherstellen' : '🗄️ Archivieren'}</button>` : ''}${lead() ? `<button class="btn danger small" onclick="ahDel(${jsq(h.id)})">🗑️ Löschen</button>` : ''}</div></div>`;
 }
@@ -134,7 +135,7 @@ function ahDlg(id){
     <div style="margin-top:10px"><label>Wer macht es, wann?</label><input id="ahW" maxlength="200" value="${esc(h.who || '')}" placeholder="z. B. PKA, jeden Morgen"></div>
     <div style="margin-top:10px"><label>Schritte * – <span class="muted small">pro Zeile ein Schritt, die Nummerierung macht das Programm</span></label><textarea id="ahS" rows="9" style="width:100%">${esc((h.steps || []).join('\n'))}</textarea></div>
     <div style="margin-top:10px"><label>Tipps und Hinweise</label><textarea id="ahN" rows="3" style="width:100%">${esc(h.notes || '')}</textarea></div>
-    <div style="margin-top:10px"><label>Gehört zu Kapitel / SOP (optional)</label><select id="ahD"><option value="">– keins –</option>${docs.map(x => `<option value="${esc(x.id)}" ${h.docId === x.id ? 'selected' : ''}>${esc(docName(x))}</option>`).join('')}</select></div>`,
+    <div style="margin-top:10px"><label>Verbindliche Regel dazu: Kapitel / SOP (optional, nur als Verweis)</label><select id="ahD"><option value="">– keins –</option>${docs.map(x => `<option value="${esc(x.id)}" ${h.docId === x.id ? 'selected' : ''}>${esc(docName(x))}</option>`).join('')}</select></div>`,
     [['Abbrechen', 'ghost', closeDlg], ['Speichern', 'gold', () => ahSave(id)]], true);
 }
 function ahSave(id){
@@ -168,13 +169,13 @@ function ahDel(id){
 function ahPdf(id){
   const h = ahById(id); if (!h) return;
   const body = `${S2_PCSS}<section class="doc first"><h1 class="dt">${esc(h.title)}</h1>${metaTable([['Apotheke', apoName()], ['Rubrik', h.cat || '–'], ['Wer / wann', h.who || '–'], ['Stand', fmtDate(isoDate(new Date(h.updatedAt || Date.now()))) + (h.updatedBy ? ' · ' + h.updatedBy : '')]])}
-    <div class="body">${h.goal ? `<p><b>Wofür:</b> ${esc(h.goal)}</p>` : ''}<ol>${(h.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>${h.notes ? `<h2>Tipps und Hinweise</h2><p>${nl2br(h.notes)}</p>` : ''}</div></section>`;
+    <div class="body">${h.goal ? `<p><b>Wofür:</b> ${esc(h.goal)}</p>` : ''}<ol>${(h.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>${h.notes ? `<h2>Tipps und Hinweise</h2><p>${nl2br(h.notes)}</p>` : ''}<p class="s2note">Arbeitshilfe (praktische Tipps, nicht verbindlich). Es gelten die freigegebenen SOPs im QM-Handbuch.</p></div></section>`;
   pdfHint(() => doPrint(fileSafe('Arbeitshilfe ' + h.title), body));
 }
 /* Nachweis für das Amtsapotheker-Paket */
 function helpsSection(){
   const l = data.helps.filter(h => !h.off); if (!l.length) return null;
-  return { title: 'Arbeitshilfen', meta: [['Apotheke', apoName()], ['Anzahl', String(l.length)]], html: l.map(h => `<h2>${esc(h.title)}</h2>${h.cat ? `<p><i>${esc(h.cat)}</i></p>` : ''}${h.goal ? `<p>${esc(h.goal)}</p>` : ''}<ol>${(h.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>${h.notes ? `<p>${nl2br(h.notes)}</p>` : ''}`).join('') };
+  return { title: 'Arbeitshilfen', meta: [['Apotheke', apoName()], ['Anzahl', String(l.length)], ['Hinweis', 'Praktische Tipps, nicht verbindlich. Es gelten die freigegebenen SOPs.']], html: l.map(h => `<h2>${esc(h.title)}</h2>${h.cat ? `<p><i>${esc(h.cat)}</i></p>` : ''}${h.goal ? `<p>${esc(h.goal)}</p>` : ''}<ol>${(h.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>${h.notes ? `<p>${nl2br(h.notes)}</p>` : ''}`).join('') };
 }
 
 HELP.ah = ['Arbeitshilfen', `<p style="margin-top:0">Eine <b>Arbeitshilfe</b> erklärt einen einzelnen Ablauf – kurz, in Schritten, so wie man es am Arbeitsplatz braucht (z. B. „Retoure abwickeln“).</p>
@@ -182,7 +183,7 @@ HELP.ah = ['Arbeitshilfen', `<p style="margin-top:0">Eine <b>Arbeitshilfe</b> er
   <li><b>Jede/r darf schreiben und verbessern.</b> Wer wann etwas geändert hat, steht dabei; unter „🕘 Frühere Fassungen“ ist die alte Fassung wieder da.</li>
   <li><b>Archivieren</b> (Leitung/Bearbeiter) nimmt eine Arbeitshilfe aus der Liste, ohne sie zu löschen. <b>Löschen</b> kann nur die Leitung.</li>
   <li>Als <b>PDF</b> können Sie eine Arbeitshilfe ausdrucken und aushängen.</li></ul>
-  <p class="small muted">Wichtig: Arbeitshilfen sind <b>ergänzende Hinweise</b>. Die verbindlichen Regelungen stehen im Handbuch (Kapitel und SOPs).</p>`];
+  <p class="small muted">Arbeitshilfen und SOPs sind bewusst <b>getrennt</b>: SOPs stehen im Handbuch, werden freigegeben und sind <b>verbindlich</b>. Arbeitshilfen sind <b>praktische Tipps vom Team</b>. Bei Widersprüchen gilt die SOP.</p>`];
 HELP.mods = ['Bereiche ein- und ausschalten', `<p style="margin-top:0">Unter ⚙️ Einstellungen → <b>🧩 Bereiche</b> (nur Leitung) schalten Sie Bereiche aus, die Sie nicht brauchen. Der Bereich verschwindet dann aus den Reitern, von der Startseite und aus den Fristen und Erinnerungen – für <b>alle</b> Arbeitsplätze.</p>
   <p><b>Es geht nichts verloren:</b> Alle Einträge bleiben gespeichert. Beim Wiedereinschalten ist alles wieder da.</p>`];
 HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'ah');
