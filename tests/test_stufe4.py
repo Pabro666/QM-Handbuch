@@ -34,7 +34,7 @@ async def main():
         check(await T.locator('.tab[data-view=th]').count() == 0, "Formulare: auch am anderen PC weg (nach Abgleich)")
         await L.evaluate("setView('dash') || 0; view='hb'; render()"); await L.wait_for_timeout(200)
         check('Temperatur' not in await L.evaluate("[...document.querySelectorAll('.tile .tt')].map(e=>e.textContent).join('|')"), "Startseite: Kachel Formulare weg")
-        await L.evaluate("mutate(dd => { dd.formTpl.push({id:'f1', th:'temp', days:[0,1,2,3,4,5,6], no:'F 1', title:'Temp', freq:'tag', counter:false, fields:[{id:'a', t:'num', label:'T', min:2, max:8, req:true}], createdAt:Date.now()}); })"); await L.wait_for_timeout(400)
+        await L.evaluate("mutate(dd => { dd.settings.thHol=0; dd.formTpl.push({id:'f1', th:'temp', days:[0,1,2,3,4,5,6], no:'F 1', title:'Temp', freq:'tag', counter:false, fields:[{id:'a', t:'num', label:'T', min:2, max:8, req:true}], createdAt:Date.now()}); })"); await L.wait_for_timeout(400)
         check(await L.evaluate("dlItems('').filter(i => i.area==='th').length") == 0, "Fristen: Formular-Einträge ausgeblendet")
         check(await L.evaluate("viewOk('th')") is False, "viewOk(th) = False")
         await L.evaluate("view='th'; render()"); await L.wait_for_timeout(200)

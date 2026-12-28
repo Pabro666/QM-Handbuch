@@ -40,6 +40,7 @@ function siHomeHtml(){
   const st = siState(), runs = siRuns(), nd = siNextDue(), L = lead();
   return `<div class="card"><div class="row"><h2 style="margin:0;flex:1">🔍 Selbstinspektion ${helpBtn('si')}</h2>
       ${L ? '<button class="btn ghost small" onclick="siCatalogDlg()">✏️ Fragen anpassen</button>' : ''}<button class="btn gold" onclick="siStartDlg()">▶️ Neue Selbstinspektion beginnen</button></div>
+    ${prfInfo('si')}
     <p class="muted" style="margin-bottom:6px">Die Apotheke muss sich regelmäßig selbst überprüfen (§ 2a ApBetrO) – üblich ist <b>mindestens einmal im Jahr</b> über alle Bereiche. Gehen Sie die Fragen Bereich für Bereich durch, klicken Sie <b>Ja / Teilweise / Nein / Entfällt</b> und legen Sie bei „Nein“ gleich eine <b>Maßnahme</b> an. Am Ende erzeugt das Programm das <b>Protokoll als PDF</b>.</p>
     ${st === 'never' ? '<div class="hint">Es wurde noch keine Selbstinspektion mit dem Programm durchgeführt.</div>'
       : st === 'over' ? `<div class="warn">⏰ Die nächste Selbstinspektion war fällig am <b>${fmtDate(nd)}</b>.</div>`
@@ -293,9 +294,9 @@ function bulkReleaseDlg(){
     <div class="row small" style="margin-top:6px"><a href="#" onclick="document.querySelectorAll('.brC').forEach(c=>c.checked=true);return false">alle</a><a href="#" onclick="document.querySelectorAll('.brC').forEach(c=>c.checked=false);return false">keine</a></div>
     <div class="grid g2" style="margin-top:10px"><div><label>Freigegeben von *</label><input id="brBy" value="${esc(relByDefault())}"></div><div><label>Nächste Überprüfung</label><input id="brDue" type="date" value="${addMonths(today(), reviewMonths())}"></div></div>
     <label style="margin-top:10px">Was wurde geändert? *</label><input id="brNote" maxlength="300" value="Überarbeitete Fassung (neues QM-Handbuch)">
-    <label class="chk" style="margin-top:10px"><input type="checkbox" id="brRe" checked> <span><b>Alle Mitarbeiter müssen die neuen Versionen lesen und bestätigen</b></span></label>`,
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="brRe" checked> <span><b>Alle Mitarbeiter müssen die neuen Versionen lesen und bestätigen</b></span></label>${trRelChk()}`,
     [['Abbrechen', 'ghost', closeDlg], ['✅ Ausgewählte freigeben', 'green', async () => {
-      const ids = [...document.querySelectorAll('.brC:checked')].map(c => c.value), by = document.getElementById('brBy').value.trim(), note = document.getElementById('brNote').value.trim(), due = document.getElementById('brDue').value, re = document.getElementById('brRe').checked;
+      const ids = [...document.querySelectorAll('.brC:checked')].map(c => c.value), by = document.getElementById('brBy').value.trim(), note = document.getElementById('brNote').value.trim(), due = document.getElementById('brDue').value, re = document.getElementById('brRe').checked, tr = !!(document.getElementById('rTr') || {}).checked;
       if (!ids.length) return flash('Bitte mindestens ein Dokument wählen');
       if (!by) return document.getElementById('brBy').focus(); if (!note) return document.getElementById('brNote').focus();
       lsSet('lastBy', by);
@@ -315,7 +316,7 @@ function bulkReleaseDlg(){
         }
         logAdd(d, n + ' Dokument(e) gemeinsam freigegeben (' + note + ')');
       });
-      if (lastSaveOk) { showDraft = false; flash('✓ ' + ids.length + ' freigegeben'); }
+      if (lastSaveOk) { showDraft = false; flash('✓ ' + ids.length + ' freigegeben'); if (tr) trFromDocs(ids, note); }
     }]], true);
 }
 
@@ -519,7 +520,7 @@ const HELP = {
     <li><b>Links für alle Kapitel auf einmal eintragen:</b> links unten <b>„📥 Einlesen“</b> → die Datei <b>„BAK-Leitlinien_….json“</b> wählen → <b>„📚 Links übernehmen“</b>. Es werden nur die Links gesetzt; Texte und Lesebestätigungen bleiben unverändert.</li>
     <li><b>Einzeln ändern:</b> im Kapitel <b>„✏️ Bearbeiten“</b> → Feld <b>„📚 Leitlinien der Bundesapothekerkammer“</b> aufklappen → eine Zeile je Link: <b>Titel | https://…</b>. Leer lassen = Gesamtübersicht.</li>
     <li>Die BAK überarbeitet ihre Leitlinien regelmäßig. Führt ein Link einmal ins Leere, den Link im Kapitel anpassen oder auf die Gesamtübersicht zurückstellen (Feld leeren).</li></ul>`],
-  audit: ['Interne Audits', `<p style="margin-top:0">Interne Audits (Selbstinspektion nach § 2a ApBetrO) prüfen, ob das QM-Handbuch im Alltag bekannt ist und so gelebt wird. Das Programm ist so gebaut, dass die <b>Mitarbeiter die Arbeit selbst machen</b> und die Leitung nur noch <b>prüft</b>.</p>
+  audit: ['Interne Audits', `<p style="margin-top:0">Interne Audits prüfen, ob das QM-Handbuch im Alltag <b>bekannt</b> ist und so gelebt wird: Mitarbeiter befragen sich gegenseitig. Den <b>Betrieb</b> (Räume, Geräte, Unterlagen) prüft die 🔍 Selbstinspektion nach § 2a ApBetrO. Das Programm ist so gebaut, dass die <b>Mitarbeiter die Arbeit selbst machen</b> und die Leitung nur noch <b>prüft</b>.</p>
     <p><b>Für die Leitung (ca. 5 Minuten):</b></p><ol class="steps"><li>Reiter <b>📋 Interne Audits</b> → <b>„▶️ Audit … starten“</b>. Kapitel und Positionen sind vorausgewählt – einfach <b>„▶️ Audit starten“</b> klicken.</li>
     <li>Im Team ansagen: „Bitte bis … gegenseitig auditieren und abhaken.“ (Die Fragen-Checkliste kann man auch ausdrucken: 🖨️ Drucken.)</li>
     <li>Ab und zu in die <b>„📊 Übersicht für die Leitung“</b> schauen: Wer hat was erledigt? Gibt es <b>Abweichungen</b>? Zu jeder Abweichung mit einem Klick eine <b>🛠️ Maßnahme</b> anlegen.</li>
@@ -545,7 +546,7 @@ const HELP = {
     <p><b>QM-Paket (.json):</b> Ein fertig überarbeitetes Handbuch – oder auch nur einzelne Kapitel – kommt als eine Datei. Startseite → <b>„📥 QM-Paket / Kapitel hochladen“</b> (oder links unten „📥 Einlesen“) → Datei wählen → Übersicht prüfen → <b>„📦 Paket übernehmen“</b>. Geänderte Kapitel kommen als <b>Entwurf</b>, unveränderte werden übersprungen; die bisher gültigen Kapitel bleiben gültig, bis Sie freigeben.</p>
     <p><b>Kapitel zur Überarbeitung herausgeben:</b></p><ol class="steps"><li>Startseite → <b>„📦 Kapitel zur Überarbeitung herunterladen“</b> (oder im Kapitel der Knopf „📦 Zur Überarbeitung herunterladen“).</li><li>Kapitel ankreuzen (ein Haken beim Kapitel nimmt seine SOPs mit) → <b>„📦 Herunterladen“</b>. Die Datei liegt im Ordner „Downloads“.</li><li>Die Datei überarbeiten lassen (z. B. von Claude).</li><li>Die zurückbekommene Datei wie oben hochladen, Entwürfe lesen und freigeben.</li></ol>
     <p>Kleine Änderungen machen Sie weiterhin direkt im Programm: Kapitel öffnen → <b>✏️ Bearbeiten</b>.</p>`],
-  si: ['Selbstinspektion', `<p style="margin-top:0">Nach <b>§ 2a ApBetrO</b> muss die Apotheke regelmäßig <b>Selbstinspektionen</b> durchführen und Korrekturmaßnahmen festlegen – üblich ist <b>einmal im Jahr</b> über alle Bereiche.</p>
+  si: ['Selbstinspektion', `<p style="margin-top:0">Nach <b>§ 2a ApBetrO</b> muss die Apotheke regelmäßig <b>Selbstinspektionen</b> durchführen und Korrekturmaßnahmen festlegen – üblich ist <b>einmal im Jahr</b> über alle Bereiche. Geprüft wird der <b>Betrieb</b> mit einer Checkliste. Ob die <b>Mitarbeiter</b> das Handbuch kennen, zeigen die 📋 Internen Audits.</p>
     <ol class="steps"><li>Reiter <b>🔍 Selbstinspektion</b> → <b>„▶️ Neue Selbstinspektion beginnen“</b>. Bereiche abwählen, die es bei Ihnen nicht gibt.</li><li>Links einen <b>Bereich</b> wählen. Zu jeder Frage <b>✓ Ja</b>, <b>◐ Teilweise</b>, <b>✗ Nein</b> oder <b>– Entfällt</b> klicken; bei Bedarf eine Bemerkung schreiben. Nochmal klicken nimmt die Antwort zurück.</li>
     <li>Bei „Nein“ oder „Teilweise“: <b>„🛠️ Maßnahme anlegen“</b> – mit Verantwortlichem und Frist.</li><li>Sie können jederzeit aufhören; alles ist gespeichert. Später geht es an derselben Stelle weiter.</li><li>Zum Schluss <b>„✅ Abschließen“</b> und <b>„📄 Protokoll (PDF)“</b> speichern bzw. ausdrucken und unterschreiben.</li></ol>
     <p>Die Leitung kann unter <b>„✏️ Fragen anpassen“</b> Fragen ausblenden und eigene Fragen ergänzen. Die Rechtsgrundlagen an den Fragen sind eine Orientierung; die ApBetrO wurde 2026 geändert – bitte im Zweifel am aktuellen Text prüfen.</p>`],
@@ -553,8 +554,8 @@ const HELP = {
     <ol class="steps"><li><b>➕ Neue Maßnahme</b> → Text, Anlass, Verantwortlich, Frist.</li><li>Ist sie umgesetzt: <b>„✓ Erledigt …“</b> und ein Datum für die Wirksamkeitsprüfung.</li><li>Später prüfen, ob es gewirkt hat: <b>„✔ Hat gewirkt …“</b> → die Maßnahme ist abgeschlossen.</li></ol>
     <p>Überfällige Maßnahmen sind rot und zählen oben am Reiter. <b>📄 Liste als PDF</b> dient als Nachweis. 🔒 Bitte keine Patientennamen oder Gesundheitsdaten eintragen.</p>`],
   links: ['Links', '<p style="margin-top:0">Wichtige Internetseiten zum Anklicken (z. B. AMK-Meldungen, Apothekerkammer). Die Leitung kann Links ergänzen, ändern und löschen.</p>'],
-  archiv: ['Archiv und alte Versionen', `<p style="margin-top:0">Kapitel, die nicht mehr gelten, werden <b>archiviert</b> statt gelöscht – sie bleiben als Nachweis erhalten und können wiederhergestellt werden.</p><p>Zusätzlich liegt jede abgelöste Version als Word-Datei im Ordner <b>„Archiv alte Versionen“</b> (Aufbewahrung 5 Jahre, einstellbar unter ⚙️ Einstellungen). Abgelaufene Dateien löscht das Programm nicht von selbst – es zeigt sie an, und Sie entscheiden.</p>`],
-  download: ['Herunterladen und Ausdrucken', '<p style="margin-top:0">Startseite → <b>⬇️ Herunterladen</b>: das ganze Handbuch als eine Word-Datei oder PDF, alle Kapitel einzeln (ZIP) oder das <b>Paket für den Amtsapotheker</b> (Handbuch, Lesebestätigungen, interne Audits, Änderungsübersicht). Für PDF im Druckfenster „Als PDF speichern“ wählen.</p>'],
+  archiv: ['Archiv und alte Versionen', `<p style="margin-top:0">Kapitel, die nicht mehr gelten, werden <b>archiviert</b> statt gelöscht – sie bleiben als Nachweis erhalten und können wiederhergestellt werden.</p><p>Zusätzlich liegt jede abgelöste Version als Word-Datei im Ordner <b>„Archiv alte Versionen“</b> (Aufbewahrung 5 Jahre, einstellbar unter ⚙️ Einstellungen). Danach löscht das Programm diese Word-Kopien <b>automatisch</b> (am PC der Leitung). Möchten Sie das nicht, wählen Sie dort „unbegrenzt“.</p>`],
+  download: ['Herunterladen und Ausdrucken', '<p style="margin-top:0">Startseite → <b>⬇️ Herunterladen</b>: das ganze Handbuch als eine Word-Datei oder PDF, alle Kapitel einzeln (ZIP) oder das <b>Paket für den Amtsapotheker</b> (Handbuch, Lesebestätigungen, interne Audits, Änderungsübersicht). Die <b>📋 Änderungsliste</b> gibt es dort auch einzeln als PDF, für einen Zeitraum Ihrer Wahl. Für PDF im Druckfenster „Als PDF speichern“ wählen.</p>'],
   people: ['Mitarbeiter und Rechte', `<p style="margin-top:0">⚙️ Einstellungen → <b>👥 Mitarbeiter</b>: Namen, Kürzel und <b>Position</b> (Apotheker/in, PTA, PKA, Sonstige) eintragen (oder aus dem Kalender übernehmen und danach mit ✏️ die Position ergänzen). Wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die Bestätigungen bleiben erhalten.</p>
     <p><b>Mitarbeiterliste im Handbuch:</b> Im Editor fügt der Knopf <b>„👥 Mitarbeiterliste“</b> eine Tabelle ein, die sich <b>automatisch</b> aus dieser Liste füllt (Apothekenleitung, QM-Beauftragte/r, dann nach Position). Neue Mitarbeiter erscheinen dort von selbst.</p>
     <p>Mit <b>✏️</b> beim Namen kann die Leitung einzelnen Mitarbeitern <b>Rechte</b> geben: „Bearbeiten“ oder „Bearbeiten und Freigeben“, jeweils mit eigener PIN. Diese melden sich oben mit <b>🔑 Anmelden</b> an.</p>`],

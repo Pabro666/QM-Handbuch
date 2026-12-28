@@ -78,6 +78,11 @@ function renderReads(){
   audSub = '';
   app().innerHTML = audHtml() + `<div class="secthd" id="lesebest">✅ Lesebestätigungen</div>` + readsHtml();
 }
+/* Unterschied Audit / Selbstinspektion (seit 3.4, steht in beiden Bereichen) */
+function prfInfo(k){
+  const a = '<b>📋 Internes Audit:</b> Kennen die <b>Mitarbeiter</b> das Handbuch? Kollegen befragen sich zu den Kapiteln.', s = '<b>🔍 Selbstinspektion:</b> Ist im <b>Betrieb</b> alles in Ordnung? Räume, Geräte und Unterlagen werden mit einer Checkliste geprüft.', go = (v, t) => viewOk(v) ? ` <a href="#" onclick="setView('${v}');return false">${t}</a>` : '';
+  return `<div class="hint small prfinfo">${k === 'si' ? s + '<br>' + a + go('reads', 'Zu den Audits →') : a + '<br>' + s + go('si', 'Zur Selbstinspektion →')}</div>`;
+}
 function audHtml(){
   const R = canRelease(), p = audPeriodOf(today()), st = audState(), open = audOpen();
   const closed = data.audits.filter(r => r.closedAt).sort((a, b) => b.closedAt - a.closedAt);
@@ -89,6 +94,7 @@ function audHtml(){
     ${R ? `<button class="btn gold" id="audStart" onclick="audStartDlg('plan')">▶️ ${data.audits.some(r => audCovers(r, p)) ? 'Nächstes Regelaudit starten' : 'Audit ' + esc(audPeriodLabel(p)) + ' starten'}</button>
       <button class="btn ghost small" onclick="audStartDlg('extra')">➕ Außerplanmäßiges Audit</button><button class="btn ghost small" onclick="audStartDlg('neu')">👤 Audit für neue Mitarbeiter</button>` : ''}
     ${canEdit() ? `<button class="btn ghost small" id="audQBtn" onclick="audSub='fragen';render();window.scrollTo(0,0)">❓ Auditfragen (${audQActive().length})</button>` : ''}</div>
+    ${prfInfo('aud')}
     <p class="small muted" style="margin-bottom:6px">So einfach geht's: Die Mitarbeiter <b>auditieren sich gegenseitig</b>. Ein Kollege stellt die Fragen zu einem Kapitel, danach wird das Kapitel beim Namen der befragten Person <b>abgehakt</b>. Die Leitung prüft am Ende nur die Übersicht und schließt das Audit ab. Zum Schluss die <b>Unterschriftenliste</b> drucken und unterschreiben lassen.</p>
     <div class="row small" style="gap:14px"><span>Regelaudit <b>${esc(audPeriodLabel(p))}</b>: ${stTxt}</span>
       ${R ? `<label class="nw">Rhythmus: <select id="audFreq" data-nokeep="1" onchange="setAudPerYear(this.value)"><option value="1" ${audPerYear() === 1 ? 'selected' : ''}>1× jährlich</option><option value="2" ${audPerYear() === 2 ? 'selected' : ''}>2× jährlich (halbjährlich)</option></select></label>` : `<span class="muted">Rhythmus: ${audPerYear() === 2 ? '2× jährlich' : '1× jährlich'}</span>`}</div>

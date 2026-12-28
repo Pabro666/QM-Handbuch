@@ -33,7 +33,7 @@ async def main():
                           {{id:'m3', title:'Schild erneuern', src:'sonst', who:'', due:'{d(-30)}', status:'erledigt', effDue:'{d(5)}', created:Date.now()}});
           d.trainings.push({{id:'t1', title:'Brandschutz', kind:'unterweisung', due:'{d(3)}', pos:[], sel:[], docIds:[], att:{{}}, recur:0, quiz:null, createdAt:Date.now()}},
                            {{id:'t2', title:'Datenschutz', kind:'schulung', due:'{d(40)}', pos:[], sel:['pA'], docIds:[], att:{{}}, recur:0, quiz:null, createdAt:Date.now()}});
-          d.formTpl.push({{id:'f1', th:'temp', days:[0,1,2,3,4,5,6], no:'T 1', title:'Temperatur', freq:'tag', counter:false, fields:[{{id:'a', t:'num', label:'Temp', unit:'°C', min:2, max:8, req:true}}], createdAt:Date.now()}});
+          d.settings.thHol=0; d.formTpl.push({{id:'f1', th:'temp', days:[0,1,2,3,4,5,6], no:'T 1', title:'Temperatur', freq:'tag', counter:false, fields:[{{id:'a', t:'num', label:'Temp', unit:'°C', min:2, max:8, req:true}}], createdAt:Date.now()}});
           d.incidents.push({{id:'i1', no:'V-{TODAY.year}-001', kind:'fehler', date:'{d(0)}', desc:'Test', status:'neu', createdAt:Date.now()}});
         }})""")
         await sync(L, T)

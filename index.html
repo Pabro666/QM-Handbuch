@@ -219,7 +219,7 @@ window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '3.3';
+const APP_VERSION = '3.4';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -1309,18 +1309,33 @@ function readsSection(){
   return { title: 'Nachweis Lesebestätigungen', meta: [['Apotheke', apoName()], ['Stand', fmtTsT(Date.now())]],
     html: '<h2>Übersicht je Mitarbeiter</h2>' + htmlTable(['Name', 'Kürzel', 'Gelesen', 'Stand'], sum) + '<h2>Einzelnachweis</h2>' + htmlTable(['Kapitel / SOP', 'Art', 'Version', 'Mitarbeiter', 'Status', 'Bestätigt am'], rows) };
 }
-function changesSection(){
-  const rows = [];
+/* ohne a/b: alles (Amtsapotheker-Paket); mit a/b: nur Änderungen in diesem Zeitraum (seit 3.4) */
+function changesSection(a, b){
+  const rows = [], inP = ts => !a || (ts && isoDate(new Date(ts)) >= a && isoDate(new Date(ts)) <= b);
   for (const x of data.docs) {
     for (const h of x.hist) rows.push([h.relAt || 0, docLabel(x), KIND[x.kind], 'V' + h.v, fmtTs(h.relAt), h.relBy || '', h.note || '']);
     if (x.v > 0) rows.push([x.relAt || 0, docLabel(x), KIND[x.kind], 'V' + x.v, fmtTs(x.relAt), x.relBy || '', x.note || '']);
   }
-  rows.sort((a, b) => b[0] - a[0]);
-  const arch = data.docs.filter(x => x.status === 'archiv').map(x => [docLabel(x), KIND[x.kind], fmtTs(x.archivedAt), x.archivedBy || '', x.archiveNote || '']);
-  return { title: 'Änderungsübersicht (Dokumentenlenkung)', meta: [['Apotheke', apoName()], ['Stand', fmtTsT(Date.now())]],
-    html: '<h2>Freigaben und Änderungen</h2>' + htmlTable(['Kapitel / SOP', 'Art', 'Version', 'Freigegeben am', 'von', 'Änderung / Grund'], rows.map(r => r.slice(1))) +
+  for (let i = rows.length - 1; i >= 0; i--) if (!inP(rows[i][0])) rows.splice(i, 1);
+  rows.sort((p, q) => q[0] - p[0]);
+  const arch = data.docs.filter(x => x.status === 'archiv' && inP(x.archivedAt)).map(x => [docLabel(x), KIND[x.kind], fmtTs(x.archivedAt), x.archivedBy || '', x.archiveNote || '']);
+  return { title: 'Änderungsübersicht (Dokumentenlenkung)', meta: [['Apotheke', apoName()], ...(a ? [['Zeitraum', fmtDate(a) + ' bis ' + fmtDate(b)]] : []), ['Stand', fmtTsT(Date.now())]], n: rows.length + arch.length,
+    html: '<h2>Freigaben und Änderungen</h2>' + (a && !rows.length ? '<p>Keine.</p>' : htmlTable(['Kapitel / SOP', 'Art', 'Version', 'Freigegeben am', 'von', 'Änderung / Grund'], rows.map(r => r.slice(1)))) +
       '<h2>Archivierte Kapitel und SOPs</h2>' + (arch.length ? htmlTable(['Titel', 'Art', 'Archiviert am', 'von', 'Grund'], arch) : '<p>Keine.</p>') };
 }
+function chgDlg(){
+  const y = +today().slice(0, 4);
+  dialog('📋 Änderungsliste', `<p style="margin-top:0">Welches Kapitel wurde wann, von wem und warum geändert oder archiviert? Wählen Sie den Zeitraum.</p>
+    <div class="row" style="margin-bottom:10px">${[[y, 'Dieses Jahr'], [y - 1, 'Letztes Jahr']].map(([j, t]) => `<button class="btn ghost small" onclick="chgSet('${j}-01-01','${j === y ? today() : j + '-12-31'}')">${t} (${j})</button>`).join('')}<button class="btn ghost small" onclick="chgSet('${addMonths(today(), -12)}','${today()}')">Letzte 12 Monate</button></div>
+    <div class="grid g2"><div><label>Von *</label><input type="date" id="chA" value="${y}-01-01" onchange="chgN()"></div><div><label>Bis *</label><input type="date" id="chB" value="${today()}" onchange="chgN()"></div></div><p class="small muted" id="chN" style="margin-bottom:0"></p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['📄 Als PDF / Drucken', 'gold', () => {
+      const a = document.getElementById('chA').value, b = document.getElementById('chB').value; if (!a || !b) return flash('Bitte beide Daten wählen'); if (b < a) return flash('„Bis“ liegt vor „Von“');
+      closeDlg(); const s = changesSection(a, b);
+      pdfHint(() => doPrint(fileSafe('Änderungsliste ' + a + ' bis ' + b), `${S2_PCSS}<section class="doc first"><h1 class="dt">${esc(s.title)}</h1>${metaTable(s.meta)}<div class="body">${s.html}</div></section>`)); }]]);
+  chgN();
+}
+function chgSet(a, b){ document.getElementById('chA').value = a; document.getElementById('chB').value = b; chgN(); }
+function chgN(){ const a = document.getElementById('chA').value, b = document.getElementById('chB').value, el = document.getElementById('chN'); if (!el) return; const n = a && b && a <= b ? changesSection(a, b).n : -1; el.textContent = n < 0 ? '' : n ? n + (n === 1 ? ' Eintrag' : ' Einträge') + ' in diesem Zeitraum.' : 'In diesem Zeitraum gibt es keine Änderungen.'; }
 async function exportPackage(withOld){
   if (!hbDocs().length) return alertBox('Noch nichts freigegeben', 'Im Handbuch ist noch kein Kapitel freigegeben.');
   flash('Paket wird erstellt …');
@@ -1369,7 +1384,7 @@ function downloadMenu(){
     <h3>Für den Amtsapotheker</h3>
     <p class="small muted" style="margin-top:0">Ein ZIP-Paket mit dem ganzen Handbuch, jedem Kapitel einzeln, dem Nachweis der Lesebestätigungen und der Änderungsübersicht (Versionen, Freigaben, Archiv).</p>
     ${data.varch.length ? `<label class="chk" style="margin-bottom:10px"><input type="checkbox" id="pkOld"> Frühere Versionen aus dem Archivordner mitliefern (${data.varch.length} ${data.varch.length === 1 ? 'Datei' : 'Dateien'})</label>` : ''}
-    <button class="btn gold" onclick="const o=!!(document.getElementById('pkOld')||{}).checked;closeDlg();exportPackage(o)">📦 Paket für den Amtsapotheker</button>`,
+    <button class="btn gold" onclick="const o=!!(document.getElementById('pkOld')||{}).checked;closeDlg();exportPackage(o)">📦 Paket für den Amtsapotheker</button><button class="btn ghost" style="margin-left:8px" onclick="chgDlg()">📋 Nur die Änderungsliste (PDF)</button>`,
     [['Schließen', 'ghost', closeDlg]]);
 }
 
@@ -1910,9 +1925,9 @@ function releaseDlg(id){
   dialog('✅ ' + KIND[x.kind] + ' freigeben', `<p style="margin-top:0"><b>${esc(docLabel({ ...x, ...(x.draft || {}) }))}</b> wird als <b>Version ${x.v + 1}</b> gültig. ${first ? '' : 'Die bisherige Version ' + x.v + ' bleibt im Verlauf erhalten' + (varchOn() && !demo ? ' und wird zusätzlich als Word-Datei im Ordner „' + esc(ARCH_DIR) + '“ abgelegt.' : '.')}</p>
     <div class="grid g2"><div><label>Freigegeben von *</label><input id="rBy" value="${esc(relByDefault())}" placeholder="Name"></div><div><label>Nächste Überprüfung</label><input id="rDue" type="date" value="${esc(x.reviewDue && x.reviewDue > today() && !first ? x.reviewDue : due)}"></div></div>
     <label style="margin-top:10px">Was wurde geändert? ${first ? '' : '*'}</label><input id="rNote" value="${first ? 'Erstfreigabe' : ''}" maxlength="300" placeholder="z. B. Ablauf bei Rückrufen ergänzt">
-    ${!first && x.readReq !== false ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="rRe" checked> <span><b>Alle Mitarbeiter müssen die neue Version lesen und bestätigen</b><br><span class="small muted">Ohne Haken (z. B. nur Tippfehler korrigiert) bleiben die bisherigen Bestätigungen gültig.</span></span></label>` : ''}`,
+    ${!first && x.readReq !== false ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="rRe" checked> <span><b>Alle Mitarbeiter müssen die neue Version lesen und bestätigen</b><br><span class="small muted">Ohne Haken (z. B. nur Tippfehler korrigiert) bleiben die bisherigen Bestätigungen gültig.</span></span></label>` : ''}${trRelChk()}`,
     [['Abbrechen', 'ghost', closeDlg], ['✅ Jetzt freigeben', 'green', async () => {
-      const by = document.getElementById('rBy').value.trim(), note = document.getElementById('rNote').value.trim(), dueV = document.getElementById('rDue').value, re = document.getElementById('rRe') ? document.getElementById('rRe').checked : true;
+      const by = document.getElementById('rBy').value.trim(), note = document.getElementById('rNote').value.trim(), dueV = document.getElementById('rDue').value, re = document.getElementById('rRe') ? document.getElementById('rRe').checked : true, tr = !!(document.getElementById('rTr') || {}).checked;
       if (!by) return document.getElementById('rBy').focus();
       if (!note && !first) return document.getElementById('rNote').focus();
       lsSet('lastBy', by);
@@ -1928,7 +1943,7 @@ function releaseDlg(id){
         y.relAt = Date.now(); y.relBy = by; y.note = note || 'Erstfreigabe'; y.reviewDue = dueV || ''; y.draft = null; y.lastCheck = null;
         if (re || y.v === 1) y.readV = y.v;
         logAdd(d, KIND[y.kind] + ' freigegeben: ' + docLabel(y) + ' – Version ' + y.v + ' (' + y.note + ')');
-      }).then(() => { if (lastSaveOk) { showDraft = false; flash('✓ Freigegeben – Version ' + byId(id).v); } });
+      }).then(() => { if (lastSaveOk) { showDraft = false; flash('✓ Freigegeben – Version ' + byId(id).v); if (tr) trFromDocs([id], first ? '' : note); } });
     }]]);
 }
 function checkedDlg(id){
@@ -2053,6 +2068,7 @@ function renderArchiv(){
       <td class="nw"><button class="btn ghost small" onclick="openDoc(${jsq(x.id)})">Ansehen</button><button class="btn ghost small" onclick="exportWord(${jsq(x.id)})">📄</button><button class="btn gold small" onclick="restoreDoc(${jsq(x.id)})">Wiederherstellen</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">Das Archiv ist leer.</p>'}</div>
     ${varchCard()}
     <div class="card"><h2>📋 Änderungsprotokoll</h2><p class="small muted" style="margin-top:0">Wer hat wann was freigegeben, archiviert oder eingelesen (die letzten 200 Einträge). Vollständig im Paket für den Amtsapotheker.</p>
+      <div class="row" style="margin-bottom:10px"><button class="btn ghost small" onclick="chgDlg()">📋 Änderungsliste für einen Zeitraum (PDF)</button></div>
     ${log.length ? `<table class="lst"><tbody>${log.map(l => `<tr><td class="nw small">${fmtTsT(l.at)}</td><td>${esc(l.what)}</td><td class="small muted">${esc(l.who || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Noch keine Einträge.</p>'}</div>`;
 }
 
@@ -3110,6 +3126,7 @@ function siHomeHtml(){
   const st = siState(), runs = siRuns(), nd = siNextDue(), L = lead();
   return `<div class="card"><div class="row"><h2 style="margin:0;flex:1">🔍 Selbstinspektion ${helpBtn('si')}</h2>
       ${L ? '<button class="btn ghost small" onclick="siCatalogDlg()">✏️ Fragen anpassen</button>' : ''}<button class="btn gold" onclick="siStartDlg()">▶️ Neue Selbstinspektion beginnen</button></div>
+    ${prfInfo('si')}
     <p class="muted" style="margin-bottom:6px">Die Apotheke muss sich regelmäßig selbst überprüfen (§ 2a ApBetrO) – üblich ist <b>mindestens einmal im Jahr</b> über alle Bereiche. Gehen Sie die Fragen Bereich für Bereich durch, klicken Sie <b>Ja / Teilweise / Nein / Entfällt</b> und legen Sie bei „Nein“ gleich eine <b>Maßnahme</b> an. Am Ende erzeugt das Programm das <b>Protokoll als PDF</b>.</p>
     ${st === 'never' ? '<div class="hint">Es wurde noch keine Selbstinspektion mit dem Programm durchgeführt.</div>'
       : st === 'over' ? `<div class="warn">⏰ Die nächste Selbstinspektion war fällig am <b>${fmtDate(nd)}</b>.</div>`
@@ -3363,9 +3380,9 @@ function bulkReleaseDlg(){
     <div class="row small" style="margin-top:6px"><a href="#" onclick="document.querySelectorAll('.brC').forEach(c=>c.checked=true);return false">alle</a><a href="#" onclick="document.querySelectorAll('.brC').forEach(c=>c.checked=false);return false">keine</a></div>
     <div class="grid g2" style="margin-top:10px"><div><label>Freigegeben von *</label><input id="brBy" value="${esc(relByDefault())}"></div><div><label>Nächste Überprüfung</label><input id="brDue" type="date" value="${addMonths(today(), reviewMonths())}"></div></div>
     <label style="margin-top:10px">Was wurde geändert? *</label><input id="brNote" maxlength="300" value="Überarbeitete Fassung (neues QM-Handbuch)">
-    <label class="chk" style="margin-top:10px"><input type="checkbox" id="brRe" checked> <span><b>Alle Mitarbeiter müssen die neuen Versionen lesen und bestätigen</b></span></label>`,
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="brRe" checked> <span><b>Alle Mitarbeiter müssen die neuen Versionen lesen und bestätigen</b></span></label>${trRelChk()}`,
     [['Abbrechen', 'ghost', closeDlg], ['✅ Ausgewählte freigeben', 'green', async () => {
-      const ids = [...document.querySelectorAll('.brC:checked')].map(c => c.value), by = document.getElementById('brBy').value.trim(), note = document.getElementById('brNote').value.trim(), due = document.getElementById('brDue').value, re = document.getElementById('brRe').checked;
+      const ids = [...document.querySelectorAll('.brC:checked')].map(c => c.value), by = document.getElementById('brBy').value.trim(), note = document.getElementById('brNote').value.trim(), due = document.getElementById('brDue').value, re = document.getElementById('brRe').checked, tr = !!(document.getElementById('rTr') || {}).checked;
       if (!ids.length) return flash('Bitte mindestens ein Dokument wählen');
       if (!by) return document.getElementById('brBy').focus(); if (!note) return document.getElementById('brNote').focus();
       lsSet('lastBy', by);
@@ -3385,7 +3402,7 @@ function bulkReleaseDlg(){
         }
         logAdd(d, n + ' Dokument(e) gemeinsam freigegeben (' + note + ')');
       });
-      if (lastSaveOk) { showDraft = false; flash('✓ ' + ids.length + ' freigegeben'); }
+      if (lastSaveOk) { showDraft = false; flash('✓ ' + ids.length + ' freigegeben'); if (tr) trFromDocs(ids, note); }
     }]], true);
 }
 
@@ -3589,7 +3606,7 @@ const HELP = {
     <li><b>Links für alle Kapitel auf einmal eintragen:</b> links unten <b>„📥 Einlesen“</b> → die Datei <b>„BAK-Leitlinien_….json“</b> wählen → <b>„📚 Links übernehmen“</b>. Es werden nur die Links gesetzt; Texte und Lesebestätigungen bleiben unverändert.</li>
     <li><b>Einzeln ändern:</b> im Kapitel <b>„✏️ Bearbeiten“</b> → Feld <b>„📚 Leitlinien der Bundesapothekerkammer“</b> aufklappen → eine Zeile je Link: <b>Titel | https://…</b>. Leer lassen = Gesamtübersicht.</li>
     <li>Die BAK überarbeitet ihre Leitlinien regelmäßig. Führt ein Link einmal ins Leere, den Link im Kapitel anpassen oder auf die Gesamtübersicht zurückstellen (Feld leeren).</li></ul>`],
-  audit: ['Interne Audits', `<p style="margin-top:0">Interne Audits (Selbstinspektion nach § 2a ApBetrO) prüfen, ob das QM-Handbuch im Alltag bekannt ist und so gelebt wird. Das Programm ist so gebaut, dass die <b>Mitarbeiter die Arbeit selbst machen</b> und die Leitung nur noch <b>prüft</b>.</p>
+  audit: ['Interne Audits', `<p style="margin-top:0">Interne Audits prüfen, ob das QM-Handbuch im Alltag <b>bekannt</b> ist und so gelebt wird: Mitarbeiter befragen sich gegenseitig. Den <b>Betrieb</b> (Räume, Geräte, Unterlagen) prüft die 🔍 Selbstinspektion nach § 2a ApBetrO. Das Programm ist so gebaut, dass die <b>Mitarbeiter die Arbeit selbst machen</b> und die Leitung nur noch <b>prüft</b>.</p>
     <p><b>Für die Leitung (ca. 5 Minuten):</b></p><ol class="steps"><li>Reiter <b>📋 Interne Audits</b> → <b>„▶️ Audit … starten“</b>. Kapitel und Positionen sind vorausgewählt – einfach <b>„▶️ Audit starten“</b> klicken.</li>
     <li>Im Team ansagen: „Bitte bis … gegenseitig auditieren und abhaken.“ (Die Fragen-Checkliste kann man auch ausdrucken: 🖨️ Drucken.)</li>
     <li>Ab und zu in die <b>„📊 Übersicht für die Leitung“</b> schauen: Wer hat was erledigt? Gibt es <b>Abweichungen</b>? Zu jeder Abweichung mit einem Klick eine <b>🛠️ Maßnahme</b> anlegen.</li>
@@ -3615,7 +3632,7 @@ const HELP = {
     <p><b>QM-Paket (.json):</b> Ein fertig überarbeitetes Handbuch – oder auch nur einzelne Kapitel – kommt als eine Datei. Startseite → <b>„📥 QM-Paket / Kapitel hochladen“</b> (oder links unten „📥 Einlesen“) → Datei wählen → Übersicht prüfen → <b>„📦 Paket übernehmen“</b>. Geänderte Kapitel kommen als <b>Entwurf</b>, unveränderte werden übersprungen; die bisher gültigen Kapitel bleiben gültig, bis Sie freigeben.</p>
     <p><b>Kapitel zur Überarbeitung herausgeben:</b></p><ol class="steps"><li>Startseite → <b>„📦 Kapitel zur Überarbeitung herunterladen“</b> (oder im Kapitel der Knopf „📦 Zur Überarbeitung herunterladen“).</li><li>Kapitel ankreuzen (ein Haken beim Kapitel nimmt seine SOPs mit) → <b>„📦 Herunterladen“</b>. Die Datei liegt im Ordner „Downloads“.</li><li>Die Datei überarbeiten lassen (z. B. von Claude).</li><li>Die zurückbekommene Datei wie oben hochladen, Entwürfe lesen und freigeben.</li></ol>
     <p>Kleine Änderungen machen Sie weiterhin direkt im Programm: Kapitel öffnen → <b>✏️ Bearbeiten</b>.</p>`],
-  si: ['Selbstinspektion', `<p style="margin-top:0">Nach <b>§ 2a ApBetrO</b> muss die Apotheke regelmäßig <b>Selbstinspektionen</b> durchführen und Korrekturmaßnahmen festlegen – üblich ist <b>einmal im Jahr</b> über alle Bereiche.</p>
+  si: ['Selbstinspektion', `<p style="margin-top:0">Nach <b>§ 2a ApBetrO</b> muss die Apotheke regelmäßig <b>Selbstinspektionen</b> durchführen und Korrekturmaßnahmen festlegen – üblich ist <b>einmal im Jahr</b> über alle Bereiche. Geprüft wird der <b>Betrieb</b> mit einer Checkliste. Ob die <b>Mitarbeiter</b> das Handbuch kennen, zeigen die 📋 Internen Audits.</p>
     <ol class="steps"><li>Reiter <b>🔍 Selbstinspektion</b> → <b>„▶️ Neue Selbstinspektion beginnen“</b>. Bereiche abwählen, die es bei Ihnen nicht gibt.</li><li>Links einen <b>Bereich</b> wählen. Zu jeder Frage <b>✓ Ja</b>, <b>◐ Teilweise</b>, <b>✗ Nein</b> oder <b>– Entfällt</b> klicken; bei Bedarf eine Bemerkung schreiben. Nochmal klicken nimmt die Antwort zurück.</li>
     <li>Bei „Nein“ oder „Teilweise“: <b>„🛠️ Maßnahme anlegen“</b> – mit Verantwortlichem und Frist.</li><li>Sie können jederzeit aufhören; alles ist gespeichert. Später geht es an derselben Stelle weiter.</li><li>Zum Schluss <b>„✅ Abschließen“</b> und <b>„📄 Protokoll (PDF)“</b> speichern bzw. ausdrucken und unterschreiben.</li></ol>
     <p>Die Leitung kann unter <b>„✏️ Fragen anpassen“</b> Fragen ausblenden und eigene Fragen ergänzen. Die Rechtsgrundlagen an den Fragen sind eine Orientierung; die ApBetrO wurde 2026 geändert – bitte im Zweifel am aktuellen Text prüfen.</p>`],
@@ -3623,8 +3640,8 @@ const HELP = {
     <ol class="steps"><li><b>➕ Neue Maßnahme</b> → Text, Anlass, Verantwortlich, Frist.</li><li>Ist sie umgesetzt: <b>„✓ Erledigt …“</b> und ein Datum für die Wirksamkeitsprüfung.</li><li>Später prüfen, ob es gewirkt hat: <b>„✔ Hat gewirkt …“</b> → die Maßnahme ist abgeschlossen.</li></ol>
     <p>Überfällige Maßnahmen sind rot und zählen oben am Reiter. <b>📄 Liste als PDF</b> dient als Nachweis. 🔒 Bitte keine Patientennamen oder Gesundheitsdaten eintragen.</p>`],
   links: ['Links', '<p style="margin-top:0">Wichtige Internetseiten zum Anklicken (z. B. AMK-Meldungen, Apothekerkammer). Die Leitung kann Links ergänzen, ändern und löschen.</p>'],
-  archiv: ['Archiv und alte Versionen', `<p style="margin-top:0">Kapitel, die nicht mehr gelten, werden <b>archiviert</b> statt gelöscht – sie bleiben als Nachweis erhalten und können wiederhergestellt werden.</p><p>Zusätzlich liegt jede abgelöste Version als Word-Datei im Ordner <b>„Archiv alte Versionen“</b> (Aufbewahrung 5 Jahre, einstellbar unter ⚙️ Einstellungen). Abgelaufene Dateien löscht das Programm nicht von selbst – es zeigt sie an, und Sie entscheiden.</p>`],
-  download: ['Herunterladen und Ausdrucken', '<p style="margin-top:0">Startseite → <b>⬇️ Herunterladen</b>: das ganze Handbuch als eine Word-Datei oder PDF, alle Kapitel einzeln (ZIP) oder das <b>Paket für den Amtsapotheker</b> (Handbuch, Lesebestätigungen, interne Audits, Änderungsübersicht). Für PDF im Druckfenster „Als PDF speichern“ wählen.</p>'],
+  archiv: ['Archiv und alte Versionen', `<p style="margin-top:0">Kapitel, die nicht mehr gelten, werden <b>archiviert</b> statt gelöscht – sie bleiben als Nachweis erhalten und können wiederhergestellt werden.</p><p>Zusätzlich liegt jede abgelöste Version als Word-Datei im Ordner <b>„Archiv alte Versionen“</b> (Aufbewahrung 5 Jahre, einstellbar unter ⚙️ Einstellungen). Danach löscht das Programm diese Word-Kopien <b>automatisch</b> (am PC der Leitung). Möchten Sie das nicht, wählen Sie dort „unbegrenzt“.</p>`],
+  download: ['Herunterladen und Ausdrucken', '<p style="margin-top:0">Startseite → <b>⬇️ Herunterladen</b>: das ganze Handbuch als eine Word-Datei oder PDF, alle Kapitel einzeln (ZIP) oder das <b>Paket für den Amtsapotheker</b> (Handbuch, Lesebestätigungen, interne Audits, Änderungsübersicht). Die <b>📋 Änderungsliste</b> gibt es dort auch einzeln als PDF, für einen Zeitraum Ihrer Wahl. Für PDF im Druckfenster „Als PDF speichern“ wählen.</p>'],
   people: ['Mitarbeiter und Rechte', `<p style="margin-top:0">⚙️ Einstellungen → <b>👥 Mitarbeiter</b>: Namen, Kürzel und <b>Position</b> (Apotheker/in, PTA, PKA, Sonstige) eintragen (oder aus dem Kalender übernehmen und danach mit ✏️ die Position ergänzen). Wer ausscheidet, wird auf „ausgeschieden“ gesetzt – die Bestätigungen bleiben erhalten.</p>
     <p><b>Mitarbeiterliste im Handbuch:</b> Im Editor fügt der Knopf <b>„👥 Mitarbeiterliste“</b> eine Tabelle ein, die sich <b>automatisch</b> aus dieser Liste füllt (Apothekenleitung, QM-Beauftragte/r, dann nach Position). Neue Mitarbeiter erscheinen dort von selbst.</p>
     <p>Mit <b>✏️</b> beim Namen kann die Leitung einzelnen Mitarbeitern <b>Rechte</b> geben: „Bearbeiten“ oder „Bearbeiten und Freigeben“, jeweils mit eigener PIN. Diese melden sich oben mit <b>🔑 Anmelden</b> an.</p>`],
@@ -3742,6 +3759,11 @@ function renderReads(){
   audSub = '';
   app().innerHTML = audHtml() + `<div class="secthd" id="lesebest">✅ Lesebestätigungen</div>` + readsHtml();
 }
+/* Unterschied Audit / Selbstinspektion (seit 3.4, steht in beiden Bereichen) */
+function prfInfo(k){
+  const a = '<b>📋 Internes Audit:</b> Kennen die <b>Mitarbeiter</b> das Handbuch? Kollegen befragen sich zu den Kapiteln.', s = '<b>🔍 Selbstinspektion:</b> Ist im <b>Betrieb</b> alles in Ordnung? Räume, Geräte und Unterlagen werden mit einer Checkliste geprüft.', go = (v, t) => viewOk(v) ? ` <a href="#" onclick="setView('${v}');return false">${t}</a>` : '';
+  return `<div class="hint small prfinfo">${k === 'si' ? s + '<br>' + a + go('reads', 'Zu den Audits →') : a + '<br>' + s + go('si', 'Zur Selbstinspektion →')}</div>`;
+}
 function audHtml(){
   const R = canRelease(), p = audPeriodOf(today()), st = audState(), open = audOpen();
   const closed = data.audits.filter(r => r.closedAt).sort((a, b) => b.closedAt - a.closedAt);
@@ -3753,6 +3775,7 @@ function audHtml(){
     ${R ? `<button class="btn gold" id="audStart" onclick="audStartDlg('plan')">▶️ ${data.audits.some(r => audCovers(r, p)) ? 'Nächstes Regelaudit starten' : 'Audit ' + esc(audPeriodLabel(p)) + ' starten'}</button>
       <button class="btn ghost small" onclick="audStartDlg('extra')">➕ Außerplanmäßiges Audit</button><button class="btn ghost small" onclick="audStartDlg('neu')">👤 Audit für neue Mitarbeiter</button>` : ''}
     ${canEdit() ? `<button class="btn ghost small" id="audQBtn" onclick="audSub='fragen';render();window.scrollTo(0,0)">❓ Auditfragen (${audQActive().length})</button>` : ''}</div>
+    ${prfInfo('aud')}
     <p class="small muted" style="margin-bottom:6px">So einfach geht's: Die Mitarbeiter <b>auditieren sich gegenseitig</b>. Ein Kollege stellt die Fragen zu einem Kapitel, danach wird das Kapitel beim Namen der befragten Person <b>abgehakt</b>. Die Leitung prüft am Ende nur die Übersicht und schließt das Audit ab. Zum Schluss die <b>Unterschriftenliste</b> drucken und unterschreiben lassen.</p>
     <div class="row small" style="gap:14px"><span>Regelaudit <b>${esc(audPeriodLabel(p))}</b>: ${stTxt}</span>
       ${R ? `<label class="nw">Rhythmus: <select id="audFreq" data-nokeep="1" onchange="setAudPerYear(this.value)"><option value="1" ${audPerYear() === 1 ? 'selected' : ''}>1× jährlich</option><option value="2" ${audPerYear() === 2 ? 'selected' : ''}>2× jährlich (halbjährlich)</option></select></label>` : `<span class="muted">Rhythmus: ${audPerYear() === 2 ? '2× jährlich' : '1× jährlich'}</span>`}</div>
@@ -4368,9 +4391,15 @@ function trUndo(id, pid){
 }
 
 /* ---------- Schulung anlegen / ändern ---------- */
-function trDlg(id){
+/* Nach der Freigabe auf Wunsch: Schulung zu den geänderten Kapiteln vorbereiten (Fenster öffnet sich vorausgefüllt, gespeichert wird erst dort) */
+function trRelChk(){ return modOn('train') ? `<label class="chk" style="margin-top:10px"><input type="checkbox" id="rTr"> <span><b>🎓 Schulung dazu anlegen</b><br><span class="small muted">Meist reicht die Lesebestätigung. Sinnvoll bei wichtigen Änderungen, die Sie gemeinsam besprechen möchten.</span></span></label>` : ''; }
+function trFromDocs(ids, note){
+  const l = ids.map(byId).filter(Boolean); if (!l.length) return;
+  trDlg('', { title: ('Neuerungen: ' + (l.length <= 2 ? l.map(docName).join(', ') : l.length + ' Kapitel / SOPs')).slice(0, 160), date: '', due: isoDate(new Date(Date.now() + 28 * 864e5)), descr: note ? 'Was ist neu: ' + note : '', docIds: ids });
+}
+function trDlg(id, pre){
   if (!canEdit()) return;
-  const t = id ? trById(id) : null, v = t || { title: '', kind: 'schulung', date: today(), due: '', trainer: '', descr: '', recur: 0, pos: [], sel: [], docIds: [] };
+  const t = id ? trById(id) : null, v = t || { title: '', kind: 'schulung', date: today(), due: '', trainer: '', descr: '', recur: 0, pos: [], sel: [], docIds: [], ...(pre || {}) };
   const who = v.sel && v.sel.length ? 'sel' : v.pos && v.pos.length ? 'pos' : 'all';
   const docs = orderedDocs(x => x.status === 'aktiv');
   dialog(t ? '✏️ Schulung ändern' : '🎓 Neue Schulung', `<label>Titel *</label><input id="tT" maxlength="160" value="${esc(v.title)}" placeholder="z. B. Hygieneschulung, Brandschutz, Datenschutz, neue SOP Rezeptur">
@@ -6269,9 +6298,26 @@ function thDow(iso){ const [y, m, d] = iso.split('-').map(Number); return new Da
 function thMonday(iso){ return thD(iso, -((thDow(iso) + 6) % 7)); }
 function thKW(iso){ const th = thD(thMonday(iso), 3), y = +th.slice(0, 4), [, m, d] = th.split('-').map(Number); return Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000 / 7) + 1; }
 function thClosed(){ const c = S().thClosed; return c && typeof c === 'object' ? c : {}; }
+/* Gesetzliche Feiertage in NRW (seit 3.4), berechnet, nicht gespeichert; settings.thHol = 0 schaltet sie ab */
+const TH_HOL = {};
+function thHolOf(y){
+  if (TH_HOL[y]) return TH_HOL[y];
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, g = Math.floor((8 * b + 13) / 25), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), z = h + l - 7 * m + 114;
+  const o = y + '-' + pad(Math.floor(z / 31)) + '-' + pad(z % 31 + 1);   // Ostersonntag
+  return TH_HOL[y] = { [y + '-01-01']: 'Neujahr', [thD(o, -2)]: 'Karfreitag', [thD(o, 1)]: 'Ostermontag', [y + '-05-01']: 'Tag der Arbeit', [thD(o, 39)]: 'Christi Himmelfahrt', [thD(o, 50)]: 'Pfingstmontag', [thD(o, 60)]: 'Fronleichnam', [y + '-10-03']: 'Tag der Deutschen Einheit', [y + '-11-01']: 'Allerheiligen', [y + '-12-25']: '1. Weihnachtstag', [y + '-12-26']: '2. Weihnachtstag' };
+}
+function thHolOn(){ return S().thHol !== 0; }
+function thHol(iso){ return thHolOn() ? thHolOf(+iso.slice(0, 4))[iso] || '' : ''; }
+function thShut(iso){ return iso in thClosed() || !!thHol(iso); }
+function thShutWhy(iso){ return thClosed()[iso] || thHol(iso); }
+function thHolSet(on){ if (!canEdit()) return; mutate(d => { d.settings.thHol = on ? 1 : 0; logAdd(d, 'Feiertage NRW bei Temperatur & Hygiene: ' + (on ? 'gelten als geschlossen' : 'ausgeschaltet')); }).then(() => { if (lastSaveOk) flash('✓ Gespeichert'); }); }
+function thHolHtml(){
+  const y = +today().slice(0, 4), l = yy => Object.entries(thHolOf(yy)).sort().map(([k, n]) => `<tr><td class="nw">${fmtDate(k)}</td><td>${esc(n)}</td></tr>`).join('');
+  return `<label class="chk"><input type="checkbox" id="thHol" ${thHolOn() ? 'checked' : ''} onchange="thHolSet(this.checked)"> <span><b>Feiertage in NRW gelten automatisch als geschlossen</b><br><span class="small muted">Sie zählen dann nicht als Lücke. Eintragen können Sie trotzdem, z. B. im Notdienst. Heiligabend und Silvester sind keine Feiertage.</span></span></label><details style="margin:6px 0 12px"><summary class="small">Feiertage ${y} und ${y + 1} ansehen</summary><table class="lst"><tbody>${l(y)}${l(y + 1)}</tbody></table></details>`;
+}
 function thDays(t){ return Array.isArray(t.days) && t.days.length ? t.days : [1, 2, 3, 4, 5, 6]; }
 function thDaysTxt(t){ const d = thDays(t); return d.length === 7 ? 'jeden Tag' : TH_WD.filter(x => d.includes(x[0])).map(x => x[1]).join(', '); }
-function thOpenDay(t, iso){ return thDays(t).includes(thDow(iso)) && !(iso in thClosed()); }
+function thOpenDay(t, iso){ return thDays(t).includes(thDow(iso)) && !thShut(iso); }
 function thSince(t){ return t.thSince || isoDate(new Date(t.createdAt || Date.now())); }
 /* Wird in diesem Zeitraum ein Eintrag erwartet? */
 function thExpect(t, from, to){
@@ -6324,6 +6370,7 @@ function thNorm(d){
     const g = {}; if (obj(t.gaps)) for (const [k, v] of Object.entries(t.gaps)) if (iso(k) && obj(v)) g[k] = { note: String(v.note || ''), by: String(v.by || ''), at: +v.at || 0 }; t.gaps = g;
   });
   if (d.settings.thClosed !== undefined) { const c = {}; if (obj(d.settings.thClosed)) for (const [k, v] of Object.entries(d.settings.thClosed)) if (iso(k)) c[k] = String(v || ''); d.settings.thClosed = c; }
+  if (d.settings.thHol !== undefined) d.settings.thHol = d.settings.thHol ? 1 : 0;
 }
 
 /* ---------- Reiter ---------- */
@@ -6339,7 +6386,7 @@ function thClick(t, c){
   if (t.off) return ''; if (c.st === 'due') return `frmFill(${jsq(t.id)})`;
   return ['gap', 'why'].includes(c.st) ? `thGapDlg(${jsq(t.id)},${jsq(c.from)})` : '';
 }
-function thTip(t, c){ return (c.from === c.to ? fmtDate(c.from) : fmtDate(c.from) + ' – ' + fmtDate(c.to)) + (TH_ST[c.st] ? ': ' + (c.st === 'closed' && thClosed()[c.from] ? 'geschlossen (' + thClosed()[c.from] + ')' : TH_ST[c.st]) : '') + (c.why ? ' (' + c.why.note + ')' : '') + (c.recs.length ? ' – ' + c.recs.map(r => r.by).join(', ') : ''); }
+function thTip(t, c){ return (c.from === c.to ? fmtDate(c.from) : fmtDate(c.from) + ' – ' + fmtDate(c.to)) + (TH_ST[c.st] ? ': ' + (c.st === 'closed' && c.from === c.to && thShutWhy(c.from) ? 'geschlossen (' + thShutWhy(c.from) + ')' : TH_ST[c.st]) : '') + (c.why ? ' (' + c.why.note + ')' : '') + (c.recs.length ? ' – ' + c.recs.map(r => r.by).join(', ') : ''); }
 function thCell(t, c, txt){ const k = thClick(t, c); return `<button class="thc ${c.st}" ${k ? `onclick="${k}"` : 'disabled'} title="${esc(thTip(t, c))}" aria-label="${esc(thTip(t, c))}">${txt != null ? txt : TH_SY[c.st]}</button>`; }
 function thLegend(){ return `<div class="small muted thleg">${['ok', 'part', 'bad', 'gap', 'why', 'due', 'closed'].map(k => `<span><i class="thc ${k}">${TH_SY[k]}</i> ${TH_ST[k]}</span>`).join('')}</div>`; }
 function renderTh(){
@@ -6472,8 +6519,8 @@ function thClosedList(){   // zusammenhängende Tage zusammenfassen
 function thClosedRows(){ const l = thClosedList(); return l.length ? `<table class="lst"><tbody>${l.map(x => `<tr><td class="nw">${fmtDate(x.a)}${x.b !== x.a ? ' – ' + fmtDate(x.b) : ''}</td><td>${esc(x.n)}</td><td style="text-align:right"><button class="btn ghost small" title="Entfernen" onclick="thClosedDel(${jsq(x.a)},${jsq(x.b)})">🗑️</button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted">Noch keine Tage eingetragen.</p>'; }
 function thClosedDlg(day){
   if (!canEdit()) return;
-  dialog('🚪 Geschlossene Tage', `<p style="margin-top:0">Feiertage und Betriebsferien: An diesen Tagen erwartet das Programm <b>keinen Eintrag</b> (gilt für alle Pläne). Die normalen Wochentage stellen Sie direkt beim Plan ein.</p>
-    <div class="grid g2"><div><label>Von *</label><input type="date" id="tcA" value="${esc(day || '')}"></div><div><label>Bis (leer = nur ein Tag)</label><input type="date" id="tcB"></div></div><label style="margin-top:8px">Grund</label><input id="tcN" maxlength="80" placeholder="z. B. Feiertag, Betriebsferien"><h3>Schon eingetragen</h3><div id="tcL">${thClosedRows()}</div>`,
+  dialog('🚪 Geschlossene Tage', `<p style="margin-top:0">Betriebsferien und andere freie Tage: An diesen Tagen erwartet das Programm <b>keinen Eintrag</b> (gilt für alle Pläne). Die normalen Wochentage stellen Sie direkt beim Plan ein. ${thHolOn() ? 'Die <b>Feiertage in NRW</b> kennt das Programm schon, sie müssen nicht eingetragen werden.' : 'Die Feiertage in NRW sind ausgeschaltet (⚙️ Einstellungen → 🏪 Alltag).'}</p>
+    <div class="grid g2"><div><label>Von *</label><input type="date" id="tcA" value="${esc(day || '')}"></div><div><label>Bis (leer = nur ein Tag)</label><input type="date" id="tcB"></div></div><label style="margin-top:8px">Grund</label><input id="tcN" maxlength="80" placeholder="z. B. Betriebsferien, Brückentag"><h3>Schon eingetragen</h3><div id="tcL">${thClosedRows()}</div>`,
     [['Schließen', 'ghost', closeDlg], ['💾 Eintragen', 'gold', () => {
       const a = document.getElementById('tcA').value, b = document.getElementById('tcB').value || a, n = document.getElementById('tcN').value.trim() || 'geschlossen';
       if (!a) return flash('Bitte ein Datum wählen'); if (b < a) return flash('„Bis“ liegt vor „Von“'); if (thD(a, 60) < b) return flash('Bitte höchstens 60 Tage auf einmal');
@@ -6483,7 +6530,7 @@ function thClosedDel(a, b){
   if (!canEdit()) return;
   mutate(d => { const c = { ...(d.settings.thClosed || {}) }; for (let x = a; x <= b; x = thD(x, 1)) delete c[x]; d.settings.thClosed = c; logAdd(d, 'Geschlossene Tage entfernt: ' + fmtDate(a)); }).then(() => { const l = document.getElementById('tcL'); if (l) l.innerHTML = thClosedRows(); if (lastSaveOk) flash('✓ Entfernt'); });
 }
-function thSetCard(){ return `<div class="card" id="thSet"><h2>🚪 Geschlossene Tage (Temperatur &amp; Hygiene)</h2><p class="small muted" style="margin-top:0">An Feiertagen und in Betriebsferien wird kein Eintrag erwartet. Die Wochentage und den Rhythmus stellen Sie beim einzelnen Plan ein („⚙️ Plan ändern“).</p>${thClosedRows()}<button class="btn ghost small" onclick="thClosedDlg()">➕ Tage eintragen</button></div>`; }
+function thSetCard(){ return `<div class="card" id="thSet"><h2>🚪 Geschlossene Tage (Temperatur &amp; Hygiene)</h2><p class="small muted" style="margin-top:0">An Feiertagen und in Betriebsferien wird kein Eintrag erwartet. Die Wochentage und den Rhythmus stellen Sie beim einzelnen Plan ein („⚙️ Plan ändern“).</p>${canEdit() ? thHolHtml() : ''}<h3>Weitere geschlossene Tage</h3>${thClosedRows()}<button class="btn ghost small" onclick="thClosedDlg()">➕ Tage eintragen</button></div>`; }
 
 /* ---------- Pläne anlegen, übernehmen ---------- */
 function thDaysHtml(days){ return `<div class="row">${TH_WD.map(([n, l]) => `<label class="chk" style="margin:0 6px 0 0"><input type="checkbox" class="thD" value="${n}" ${days.includes(n) ? 'checked' : ''}> <span>${l}</span></label>`).join('')}</div>`; }
@@ -6572,7 +6619,7 @@ function thSection(){
 HELP.th = ['Temperatur- und Hygienepläne', `<p style="margin-top:0">Hier wird eingetragen, was regelmäßig <b>gemessen</b> (Kühlschrank, Lager, Rezeptur) oder <b>gereinigt</b> wird. Alles wird von Hand eingetragen, es ist kein Messgerät angeschlossen.</p>
   <p><b>Für alle:</b></p><ol class="steps"><li>Beim Plan auf <b>✏️ Eintragen</b> klicken, Namen wählen, Werte eintragen oder Aufgaben abhaken, <b>Speichern</b>.</li><li>Liegt ein Wert außerhalb des Sollbereichs, fragt das Programm, ob Sie das gleich melden möchten.</li>
   <li><b>Lücke</b> (rotes „!“): darauf klicken und <b>nachtragen</b> (nur wirklich gemessene Werte) oder den <b>Grund</b> notieren.</li></ol>
-  <p><b>Für die Leitung:</b></p><ul><li><b>➕ Temperaturplan / ➕ Hygieneplan</b>: Vorschlag anklicken, anpassen, anlegen. Später: Plan öffnen → <b>⚙️ Plan ändern</b>.</li><li><b>🚪 Geschlossene Tage</b>: Feiertage und Betriebsferien eintragen, dann zählen sie nicht als Lücke.</li>
+  <p><b>Für die Leitung:</b></p><ul><li><b>➕ Temperaturplan / ➕ Hygieneplan</b>: Vorschlag anklicken, anpassen, anlegen. Später: Plan öffnen → <b>⚙️ Plan ändern</b>.</li><li><b>🚪 Geschlossene Tage</b>: Betriebsferien eintragen, dann zählen sie nicht als Lücke. <b>Feiertage in NRW</b> kennt das Programm schon (abschaltbar unter ⚙️ Einstellungen → 🏪 Alltag).</li>
   <li><b>📊 Übersicht</b>: Tabelle für den Monat (Wochenpläne: Quartal, Monatspläne: Jahr) und bei Temperaturen die <b>Kurve</b>. Der grüne Streifen ist der Sollbereich, rote Rauten liegen außerhalb.</li><li><b>📄 Monatsbericht</b>: alle Pläne eines Monats als PDF zum Abheften und Unterschreiben.</li></ul>
   <p>Gefällt Ihnen der Bereich nicht? ⚙️ Einstellungen → <b>🏪 Alltag</b> → <b>Ausschalten</b>. Die Einträge bleiben erhalten. Einzelne Pläne können Sie <b>archivieren</b>.</p><p class="small muted">Die Vorschläge sind allgemeine Beispiele. Sollbereiche und Aufgaben legt die Apotheke fest.</p>`];
 HELP_ORDER.splice(HELP_ORDER.indexOf('dfl') + 1, 0, 'th');

@@ -29,9 +29,26 @@ function thDow(iso){ const [y, m, d] = iso.split('-').map(Number); return new Da
 function thMonday(iso){ return thD(iso, -((thDow(iso) + 6) % 7)); }
 function thKW(iso){ const th = thD(thMonday(iso), 3), y = +th.slice(0, 4), [, m, d] = th.split('-').map(Number); return Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000 / 7) + 1; }
 function thClosed(){ const c = S().thClosed; return c && typeof c === 'object' ? c : {}; }
+/* Gesetzliche Feiertage in NRW (seit 3.4), berechnet, nicht gespeichert; settings.thHol = 0 schaltet sie ab */
+const TH_HOL = {};
+function thHolOf(y){
+  if (TH_HOL[y]) return TH_HOL[y];
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, g = Math.floor((8 * b + 13) / 25), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), z = h + l - 7 * m + 114;
+  const o = y + '-' + pad(Math.floor(z / 31)) + '-' + pad(z % 31 + 1);   // Ostersonntag
+  return TH_HOL[y] = { [y + '-01-01']: 'Neujahr', [thD(o, -2)]: 'Karfreitag', [thD(o, 1)]: 'Ostermontag', [y + '-05-01']: 'Tag der Arbeit', [thD(o, 39)]: 'Christi Himmelfahrt', [thD(o, 50)]: 'Pfingstmontag', [thD(o, 60)]: 'Fronleichnam', [y + '-10-03']: 'Tag der Deutschen Einheit', [y + '-11-01']: 'Allerheiligen', [y + '-12-25']: '1. Weihnachtstag', [y + '-12-26']: '2. Weihnachtstag' };
+}
+function thHolOn(){ return S().thHol !== 0; }
+function thHol(iso){ return thHolOn() ? thHolOf(+iso.slice(0, 4))[iso] || '' : ''; }
+function thShut(iso){ return iso in thClosed() || !!thHol(iso); }
+function thShutWhy(iso){ return thClosed()[iso] || thHol(iso); }
+function thHolSet(on){ if (!canEdit()) return; mutate(d => { d.settings.thHol = on ? 1 : 0; logAdd(d, 'Feiertage NRW bei Temperatur & Hygiene: ' + (on ? 'gelten als geschlossen' : 'ausgeschaltet')); }).then(() => { if (lastSaveOk) flash('✓ Gespeichert'); }); }
+function thHolHtml(){
+  const y = +today().slice(0, 4), l = yy => Object.entries(thHolOf(yy)).sort().map(([k, n]) => `<tr><td class="nw">${fmtDate(k)}</td><td>${esc(n)}</td></tr>`).join('');
+  return `<label class="chk"><input type="checkbox" id="thHol" ${thHolOn() ? 'checked' : ''} onchange="thHolSet(this.checked)"> <span><b>Feiertage in NRW gelten automatisch als geschlossen</b><br><span class="small muted">Sie zählen dann nicht als Lücke. Eintragen können Sie trotzdem, z. B. im Notdienst. Heiligabend und Silvester sind keine Feiertage.</span></span></label><details style="margin:6px 0 12px"><summary class="small">Feiertage ${y} und ${y + 1} ansehen</summary><table class="lst"><tbody>${l(y)}${l(y + 1)}</tbody></table></details>`;
+}
 function thDays(t){ return Array.isArray(t.days) && t.days.length ? t.days : [1, 2, 3, 4, 5, 6]; }
 function thDaysTxt(t){ const d = thDays(t); return d.length === 7 ? 'jeden Tag' : TH_WD.filter(x => d.includes(x[0])).map(x => x[1]).join(', '); }
-function thOpenDay(t, iso){ return thDays(t).includes(thDow(iso)) && !(iso in thClosed()); }
+function thOpenDay(t, iso){ return thDays(t).includes(thDow(iso)) && !thShut(iso); }
 function thSince(t){ return t.thSince || isoDate(new Date(t.createdAt || Date.now())); }
 /* Wird in diesem Zeitraum ein Eintrag erwartet? */
 function thExpect(t, from, to){
@@ -84,6 +101,7 @@ function thNorm(d){
     const g = {}; if (obj(t.gaps)) for (const [k, v] of Object.entries(t.gaps)) if (iso(k) && obj(v)) g[k] = { note: String(v.note || ''), by: String(v.by || ''), at: +v.at || 0 }; t.gaps = g;
   });
   if (d.settings.thClosed !== undefined) { const c = {}; if (obj(d.settings.thClosed)) for (const [k, v] of Object.entries(d.settings.thClosed)) if (iso(k)) c[k] = String(v || ''); d.settings.thClosed = c; }
+  if (d.settings.thHol !== undefined) d.settings.thHol = d.settings.thHol ? 1 : 0;
 }
 
 /* ---------- Reiter ---------- */
@@ -99,7 +117,7 @@ function thClick(t, c){
   if (t.off) return ''; if (c.st === 'due') return `frmFill(${jsq(t.id)})`;
   return ['gap', 'why'].includes(c.st) ? `thGapDlg(${jsq(t.id)},${jsq(c.from)})` : '';
 }
-function thTip(t, c){ return (c.from === c.to ? fmtDate(c.from) : fmtDate(c.from) + ' – ' + fmtDate(c.to)) + (TH_ST[c.st] ? ': ' + (c.st === 'closed' && thClosed()[c.from] ? 'geschlossen (' + thClosed()[c.from] + ')' : TH_ST[c.st]) : '') + (c.why ? ' (' + c.why.note + ')' : '') + (c.recs.length ? ' – ' + c.recs.map(r => r.by).join(', ') : ''); }
+function thTip(t, c){ return (c.from === c.to ? fmtDate(c.from) : fmtDate(c.from) + ' – ' + fmtDate(c.to)) + (TH_ST[c.st] ? ': ' + (c.st === 'closed' && c.from === c.to && thShutWhy(c.from) ? 'geschlossen (' + thShutWhy(c.from) + ')' : TH_ST[c.st]) : '') + (c.why ? ' (' + c.why.note + ')' : '') + (c.recs.length ? ' – ' + c.recs.map(r => r.by).join(', ') : ''); }
 function thCell(t, c, txt){ const k = thClick(t, c); return `<button class="thc ${c.st}" ${k ? `onclick="${k}"` : 'disabled'} title="${esc(thTip(t, c))}" aria-label="${esc(thTip(t, c))}">${txt != null ? txt : TH_SY[c.st]}</button>`; }
 function thLegend(){ return `<div class="small muted thleg">${['ok', 'part', 'bad', 'gap', 'why', 'due', 'closed'].map(k => `<span><i class="thc ${k}">${TH_SY[k]}</i> ${TH_ST[k]}</span>`).join('')}</div>`; }
 function renderTh(){
@@ -232,8 +250,8 @@ function thClosedList(){   // zusammenhängende Tage zusammenfassen
 function thClosedRows(){ const l = thClosedList(); return l.length ? `<table class="lst"><tbody>${l.map(x => `<tr><td class="nw">${fmtDate(x.a)}${x.b !== x.a ? ' – ' + fmtDate(x.b) : ''}</td><td>${esc(x.n)}</td><td style="text-align:right"><button class="btn ghost small" title="Entfernen" onclick="thClosedDel(${jsq(x.a)},${jsq(x.b)})">🗑️</button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted">Noch keine Tage eingetragen.</p>'; }
 function thClosedDlg(day){
   if (!canEdit()) return;
-  dialog('🚪 Geschlossene Tage', `<p style="margin-top:0">Feiertage und Betriebsferien: An diesen Tagen erwartet das Programm <b>keinen Eintrag</b> (gilt für alle Pläne). Die normalen Wochentage stellen Sie direkt beim Plan ein.</p>
-    <div class="grid g2"><div><label>Von *</label><input type="date" id="tcA" value="${esc(day || '')}"></div><div><label>Bis (leer = nur ein Tag)</label><input type="date" id="tcB"></div></div><label style="margin-top:8px">Grund</label><input id="tcN" maxlength="80" placeholder="z. B. Feiertag, Betriebsferien"><h3>Schon eingetragen</h3><div id="tcL">${thClosedRows()}</div>`,
+  dialog('🚪 Geschlossene Tage', `<p style="margin-top:0">Betriebsferien und andere freie Tage: An diesen Tagen erwartet das Programm <b>keinen Eintrag</b> (gilt für alle Pläne). Die normalen Wochentage stellen Sie direkt beim Plan ein. ${thHolOn() ? 'Die <b>Feiertage in NRW</b> kennt das Programm schon, sie müssen nicht eingetragen werden.' : 'Die Feiertage in NRW sind ausgeschaltet (⚙️ Einstellungen → 🏪 Alltag).'}</p>
+    <div class="grid g2"><div><label>Von *</label><input type="date" id="tcA" value="${esc(day || '')}"></div><div><label>Bis (leer = nur ein Tag)</label><input type="date" id="tcB"></div></div><label style="margin-top:8px">Grund</label><input id="tcN" maxlength="80" placeholder="z. B. Betriebsferien, Brückentag"><h3>Schon eingetragen</h3><div id="tcL">${thClosedRows()}</div>`,
     [['Schließen', 'ghost', closeDlg], ['💾 Eintragen', 'gold', () => {
       const a = document.getElementById('tcA').value, b = document.getElementById('tcB').value || a, n = document.getElementById('tcN').value.trim() || 'geschlossen';
       if (!a) return flash('Bitte ein Datum wählen'); if (b < a) return flash('„Bis“ liegt vor „Von“'); if (thD(a, 60) < b) return flash('Bitte höchstens 60 Tage auf einmal');
@@ -243,7 +261,7 @@ function thClosedDel(a, b){
   if (!canEdit()) return;
   mutate(d => { const c = { ...(d.settings.thClosed || {}) }; for (let x = a; x <= b; x = thD(x, 1)) delete c[x]; d.settings.thClosed = c; logAdd(d, 'Geschlossene Tage entfernt: ' + fmtDate(a)); }).then(() => { const l = document.getElementById('tcL'); if (l) l.innerHTML = thClosedRows(); if (lastSaveOk) flash('✓ Entfernt'); });
 }
-function thSetCard(){ return `<div class="card" id="thSet"><h2>🚪 Geschlossene Tage (Temperatur &amp; Hygiene)</h2><p class="small muted" style="margin-top:0">An Feiertagen und in Betriebsferien wird kein Eintrag erwartet. Die Wochentage und den Rhythmus stellen Sie beim einzelnen Plan ein („⚙️ Plan ändern“).</p>${thClosedRows()}<button class="btn ghost small" onclick="thClosedDlg()">➕ Tage eintragen</button></div>`; }
+function thSetCard(){ return `<div class="card" id="thSet"><h2>🚪 Geschlossene Tage (Temperatur &amp; Hygiene)</h2><p class="small muted" style="margin-top:0">An Feiertagen und in Betriebsferien wird kein Eintrag erwartet. Die Wochentage und den Rhythmus stellen Sie beim einzelnen Plan ein („⚙️ Plan ändern“).</p>${canEdit() ? thHolHtml() : ''}<h3>Weitere geschlossene Tage</h3>${thClosedRows()}<button class="btn ghost small" onclick="thClosedDlg()">➕ Tage eintragen</button></div>`; }
 
 /* ---------- Pläne anlegen, übernehmen ---------- */
 function thDaysHtml(days){ return `<div class="row">${TH_WD.map(([n, l]) => `<label class="chk" style="margin:0 6px 0 0"><input type="checkbox" class="thD" value="${n}" ${days.includes(n) ? 'checked' : ''}> <span>${l}</span></label>`).join('')}</div>`; }
@@ -332,7 +350,7 @@ function thSection(){
 HELP.th = ['Temperatur- und Hygienepläne', `<p style="margin-top:0">Hier wird eingetragen, was regelmäßig <b>gemessen</b> (Kühlschrank, Lager, Rezeptur) oder <b>gereinigt</b> wird. Alles wird von Hand eingetragen, es ist kein Messgerät angeschlossen.</p>
   <p><b>Für alle:</b></p><ol class="steps"><li>Beim Plan auf <b>✏️ Eintragen</b> klicken, Namen wählen, Werte eintragen oder Aufgaben abhaken, <b>Speichern</b>.</li><li>Liegt ein Wert außerhalb des Sollbereichs, fragt das Programm, ob Sie das gleich melden möchten.</li>
   <li><b>Lücke</b> (rotes „!“): darauf klicken und <b>nachtragen</b> (nur wirklich gemessene Werte) oder den <b>Grund</b> notieren.</li></ol>
-  <p><b>Für die Leitung:</b></p><ul><li><b>➕ Temperaturplan / ➕ Hygieneplan</b>: Vorschlag anklicken, anpassen, anlegen. Später: Plan öffnen → <b>⚙️ Plan ändern</b>.</li><li><b>🚪 Geschlossene Tage</b>: Feiertage und Betriebsferien eintragen, dann zählen sie nicht als Lücke.</li>
+  <p><b>Für die Leitung:</b></p><ul><li><b>➕ Temperaturplan / ➕ Hygieneplan</b>: Vorschlag anklicken, anpassen, anlegen. Später: Plan öffnen → <b>⚙️ Plan ändern</b>.</li><li><b>🚪 Geschlossene Tage</b>: Betriebsferien eintragen, dann zählen sie nicht als Lücke. <b>Feiertage in NRW</b> kennt das Programm schon (abschaltbar unter ⚙️ Einstellungen → 🏪 Alltag).</li>
   <li><b>📊 Übersicht</b>: Tabelle für den Monat (Wochenpläne: Quartal, Monatspläne: Jahr) und bei Temperaturen die <b>Kurve</b>. Der grüne Streifen ist der Sollbereich, rote Rauten liegen außerhalb.</li><li><b>📄 Monatsbericht</b>: alle Pläne eines Monats als PDF zum Abheften und Unterschreiben.</li></ul>
   <p>Gefällt Ihnen der Bereich nicht? ⚙️ Einstellungen → <b>🏪 Alltag</b> → <b>Ausschalten</b>. Die Einträge bleiben erhalten. Einzelne Pläne können Sie <b>archivieren</b>.</p><p class="small muted">Die Vorschläge sind allgemeine Beispiele. Sollbereiche und Aufgaben legt die Apotheke fest.</p>`];
 HELP_ORDER.splice(HELP_ORDER.indexOf('dfl') + 1, 0, 'th');

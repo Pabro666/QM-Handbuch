@@ -323,9 +323,9 @@ function releaseDlg(id){
   dialog('✅ ' + KIND[x.kind] + ' freigeben', `<p style="margin-top:0"><b>${esc(docLabel({ ...x, ...(x.draft || {}) }))}</b> wird als <b>Version ${x.v + 1}</b> gültig. ${first ? '' : 'Die bisherige Version ' + x.v + ' bleibt im Verlauf erhalten' + (varchOn() && !demo ? ' und wird zusätzlich als Word-Datei im Ordner „' + esc(ARCH_DIR) + '“ abgelegt.' : '.')}</p>
     <div class="grid g2"><div><label>Freigegeben von *</label><input id="rBy" value="${esc(relByDefault())}" placeholder="Name"></div><div><label>Nächste Überprüfung</label><input id="rDue" type="date" value="${esc(x.reviewDue && x.reviewDue > today() && !first ? x.reviewDue : due)}"></div></div>
     <label style="margin-top:10px">Was wurde geändert? ${first ? '' : '*'}</label><input id="rNote" value="${first ? 'Erstfreigabe' : ''}" maxlength="300" placeholder="z. B. Ablauf bei Rückrufen ergänzt">
-    ${!first && x.readReq !== false ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="rRe" checked> <span><b>Alle Mitarbeiter müssen die neue Version lesen und bestätigen</b><br><span class="small muted">Ohne Haken (z. B. nur Tippfehler korrigiert) bleiben die bisherigen Bestätigungen gültig.</span></span></label>` : ''}`,
+    ${!first && x.readReq !== false ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="rRe" checked> <span><b>Alle Mitarbeiter müssen die neue Version lesen und bestätigen</b><br><span class="small muted">Ohne Haken (z. B. nur Tippfehler korrigiert) bleiben die bisherigen Bestätigungen gültig.</span></span></label>` : ''}${trRelChk()}`,
     [['Abbrechen', 'ghost', closeDlg], ['✅ Jetzt freigeben', 'green', async () => {
-      const by = document.getElementById('rBy').value.trim(), note = document.getElementById('rNote').value.trim(), dueV = document.getElementById('rDue').value, re = document.getElementById('rRe') ? document.getElementById('rRe').checked : true;
+      const by = document.getElementById('rBy').value.trim(), note = document.getElementById('rNote').value.trim(), dueV = document.getElementById('rDue').value, re = document.getElementById('rRe') ? document.getElementById('rRe').checked : true, tr = !!(document.getElementById('rTr') || {}).checked;
       if (!by) return document.getElementById('rBy').focus();
       if (!note && !first) return document.getElementById('rNote').focus();
       lsSet('lastBy', by);
@@ -341,7 +341,7 @@ function releaseDlg(id){
         y.relAt = Date.now(); y.relBy = by; y.note = note || 'Erstfreigabe'; y.reviewDue = dueV || ''; y.draft = null; y.lastCheck = null;
         if (re || y.v === 1) y.readV = y.v;
         logAdd(d, KIND[y.kind] + ' freigegeben: ' + docLabel(y) + ' – Version ' + y.v + ' (' + y.note + ')');
-      }).then(() => { if (lastSaveOk) { showDraft = false; flash('✓ Freigegeben – Version ' + byId(id).v); } });
+      }).then(() => { if (lastSaveOk) { showDraft = false; flash('✓ Freigegeben – Version ' + byId(id).v); if (tr) trFromDocs([id], first ? '' : note); } });
     }]]);
 }
 function checkedDlg(id){
@@ -466,6 +466,7 @@ function renderArchiv(){
       <td class="nw"><button class="btn ghost small" onclick="openDoc(${jsq(x.id)})">Ansehen</button><button class="btn ghost small" onclick="exportWord(${jsq(x.id)})">📄</button><button class="btn gold small" onclick="restoreDoc(${jsq(x.id)})">Wiederherstellen</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">Das Archiv ist leer.</p>'}</div>
     ${varchCard()}
     <div class="card"><h2>📋 Änderungsprotokoll</h2><p class="small muted" style="margin-top:0">Wer hat wann was freigegeben, archiviert oder eingelesen (die letzten 200 Einträge). Vollständig im Paket für den Amtsapotheker.</p>
+      <div class="row" style="margin-bottom:10px"><button class="btn ghost small" onclick="chgDlg()">📋 Änderungsliste für einen Zeitraum (PDF)</button></div>
     ${log.length ? `<table class="lst"><tbody>${log.map(l => `<tr><td class="nw small">${fmtTsT(l.at)}</td><td>${esc(l.what)}</td><td class="small muted">${esc(l.who || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Noch keine Einträge.</p>'}</div>`;
 }
 

@@ -44,3 +44,9 @@ Neu in 2.7 (Stufe 2): **🎓 Schulungen** (Teilnahme per Klick oder Quiz, Präse
 - Klare Trennung: SOPs (verbindlich) und Arbeitshilfen (praktische Tipps)
 - Reklamationen an Lieferanten gehören zum Lieferanten
 - Fertige Word-Vorlagen unter „Formulare“: Wareneingang, Einarbeitung, Rückruf
+
+## Neu in 3.4
+- Beim Freigeben auf Wunsch gleich eine Schulung anlegen
+- Änderungsliste als PDF für einen Zeitraum
+- Interne Audits und Selbstinspektion: Unterschied erklärt
+- Feiertage in NRW gelten bei Temperatur & Hygiene automatisch als geschlossen (abschaltbar)

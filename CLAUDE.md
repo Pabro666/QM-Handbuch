@@ -138,7 +138,7 @@ Neues Teil `src/p15_mods.js` (in `build.py` nach p14). **Reiter in 5 Gruppen** (
 - **Bereiche ein-/ausschalten** (`MODS`, `modOn(k)`, `modSet`, Karte `modsCardHtml` in ⚙️ Einstellungen, nur `lead()`): `settings.mods = {schluessel: 0}` (fehlt = an), gilt für alle PCs. Ausgeschaltet = kein Reiter, keine Kachel, nicht in Fristen/Erinnerungen (`MOD_AREA`, `MOD_VIEW`); Daten bleiben. Aktuell schaltbar: ah, train, inc, forms, mgmt. **Neue Bereiche (Geräte, Lieferanten, Temperatur/Hygiene …) müssen hier eingetragen werden.**
 - **🧰 Arbeitshilfen** (`helps[]`): `{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,createdBy,updatedAt,updatedBy,hist[≤10]}`. Jeder (auch Team ohne Anmeldung) darf anlegen/ändern; frühere Fassungen im Verlauf (`ahHist`, wiederherstellbar); archivieren `canEdit()`, löschen `lead()`; Suche, Rubriken, PDF, Paket-Abschnitt `helpsSection()` → `3 Nachweise/Arbeitshilfen.docx`. Alles Text (wird immer escaped).
 - Tests: `tests/test_stufe4.py`; Tab-Zahl in test_qm: 14 Unterreiter (`#tabs .tab.sub`).
-- Noch offen aus Stufe 4: Dokumentenlenkung (Schulungsvorschlag, Änderungsliste), Sicherungs- und Mehrplatz-Hinweise.
+- Noch offen aus Stufe 4: Sicherungs- und Mehrplatz-Hinweise (Dokumentenlenkung: erledigt in 3.4).
 
 ## Seit 3.0 (Stufe 4, Teil 2)
 Neues Teil `src/p16_docs.js` (in `build.py` nach p15). **Umbenennung:** die ausfüllbaren Protokolle (Reiter-Schlüssel `forms`, Daten `formTpl/formRec`) heißen jetzt **„Anleitungen“**; der Reiter „❓ Anleitung“ heißt **„❓ Hilfe“**. Der Name **„Formulare“** gehört jetzt dem neuen Reiter `dfl`.
@@ -169,6 +169,13 @@ Neues Teil `src/p17_equip.js` (in `build.py` nach p16), zwei schaltbare Reiter i
 - **📚 Fertige Vorlagen** unter Formulare (`DF_TPL`, `dfTplDlg`): Wareneingang, Einarbeitung, Rückruf als Word-Datei, nur auf Klick abgelegt (`dfiles[].tpl = 1`: Druck mit Tabelle in voller Breite).
 - Tests: `tests/test_stufe7.py`.
 
+## Seit 3.4 (Dokumentenlenkung, Feiertage)
+- **Schulung nach Freigabe nur auf Wunsch**: Haken `#rTr` (`trRelChk`, zuerst aus) in `releaseDlg` und `bulkReleaseDlg` → `trFromDocs(ids, note)` öffnet `trDlg('', pre)` vorausgefüllt; gespeichert wird erst dort.
+- **📋 Änderungsliste** (`chgDlg`): Zeitraum → PDF über `changesSection(a, b)`; ohne a/b = alles (Amtsapotheker-Paket). Knöpfe unter ⬇️ Herunterladen und 🗄️ Archiv.
+- **Interne Audits und Selbstinspektion bleiben beide**, der Unterschied steht in beiden Bereichen (`prfInfo`) und in der Hilfe: Audit = Mitarbeiter/Kapitel, Selbstinspektion = Betrieb/Checkliste (§ 2a ApBetrO).
+- **Feiertage NRW** (`thHolOf`, berechnet) gelten bei Temperatur & Hygiene als geschlossen; `settings.thHol = 0` schaltet ab (fehlt = an). Immer `thShut(iso)` fragen, nicht `thClosed()` allein.
+- Tests: `tests/test_stufe8.py`. Tests mit Tagesplänen setzen `thHol = 0`, damit sie an jedem Kalendertag laufen.
+
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
   docs:[…], reads:{docId:{personId:{v,at,pc}}}, links:[{id,title,url,group,note}], log:[{at,who,pc,what}], savedAt, savedBy }`
@@ -195,6 +202,7 @@ Seit 2.9: `helps:[{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,creat
 Seit 3.0: `dfCats:[{id,name,parent}]`, `dfiles:[{id,title,fname,path,size,ext,cat,note,text,at,by,updatedAt,updatedBy}]` (Dateien in `Formulare/`).
 Seit 3.1: `devices:[{id,no,name,maker,serial,loc,resp,firm,note,checks:[{id,what,months,due}],status:'ok'|'defekt',off,log:[{id,date,kind:'pruef'|'defekt'|'ok'|'info',check,what,res:'ok'|'maengel'|'nein'|'',by,note,file,at,pc}],createdAt,createdBy}]`,
 `suppliers:[{id,no,name,cat,contact,phone,mail,note,months,permit,permitUntil,status:''|'ja'|'bedingt'|'nein',off,evals:[{id,date,by,sc,avg,res,note,at}],claims:[{id,date,desc,by,done,doneNote,at}],createdAt,createdBy}]`, `settings.supMonths`.
+Seit 3.4: `settings.thHol` (0 = Feiertage aus).
 Seit 3.3: `devices[].plan`.
 Seit 3.2: `formTpl[].th/days/thSince/gaps`, `settings.thClosed`.
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.

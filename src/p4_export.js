@@ -142,18 +142,33 @@ function readsSection(){
   return { title: 'Nachweis Lesebestätigungen', meta: [['Apotheke', apoName()], ['Stand', fmtTsT(Date.now())]],
     html: '<h2>Übersicht je Mitarbeiter</h2>' + htmlTable(['Name', 'Kürzel', 'Gelesen', 'Stand'], sum) + '<h2>Einzelnachweis</h2>' + htmlTable(['Kapitel / SOP', 'Art', 'Version', 'Mitarbeiter', 'Status', 'Bestätigt am'], rows) };
 }
-function changesSection(){
-  const rows = [];
+/* ohne a/b: alles (Amtsapotheker-Paket); mit a/b: nur Änderungen in diesem Zeitraum (seit 3.4) */
+function changesSection(a, b){
+  const rows = [], inP = ts => !a || (ts && isoDate(new Date(ts)) >= a && isoDate(new Date(ts)) <= b);
   for (const x of data.docs) {
     for (const h of x.hist) rows.push([h.relAt || 0, docLabel(x), KIND[x.kind], 'V' + h.v, fmtTs(h.relAt), h.relBy || '', h.note || '']);
     if (x.v > 0) rows.push([x.relAt || 0, docLabel(x), KIND[x.kind], 'V' + x.v, fmtTs(x.relAt), x.relBy || '', x.note || '']);
   }
-  rows.sort((a, b) => b[0] - a[0]);
-  const arch = data.docs.filter(x => x.status === 'archiv').map(x => [docLabel(x), KIND[x.kind], fmtTs(x.archivedAt), x.archivedBy || '', x.archiveNote || '']);
-  return { title: 'Änderungsübersicht (Dokumentenlenkung)', meta: [['Apotheke', apoName()], ['Stand', fmtTsT(Date.now())]],
-    html: '<h2>Freigaben und Änderungen</h2>' + htmlTable(['Kapitel / SOP', 'Art', 'Version', 'Freigegeben am', 'von', 'Änderung / Grund'], rows.map(r => r.slice(1))) +
+  for (let i = rows.length - 1; i >= 0; i--) if (!inP(rows[i][0])) rows.splice(i, 1);
+  rows.sort((p, q) => q[0] - p[0]);
+  const arch = data.docs.filter(x => x.status === 'archiv' && inP(x.archivedAt)).map(x => [docLabel(x), KIND[x.kind], fmtTs(x.archivedAt), x.archivedBy || '', x.archiveNote || '']);
+  return { title: 'Änderungsübersicht (Dokumentenlenkung)', meta: [['Apotheke', apoName()], ...(a ? [['Zeitraum', fmtDate(a) + ' bis ' + fmtDate(b)]] : []), ['Stand', fmtTsT(Date.now())]], n: rows.length + arch.length,
+    html: '<h2>Freigaben und Änderungen</h2>' + (a && !rows.length ? '<p>Keine.</p>' : htmlTable(['Kapitel / SOP', 'Art', 'Version', 'Freigegeben am', 'von', 'Änderung / Grund'], rows.map(r => r.slice(1)))) +
       '<h2>Archivierte Kapitel und SOPs</h2>' + (arch.length ? htmlTable(['Titel', 'Art', 'Archiviert am', 'von', 'Grund'], arch) : '<p>Keine.</p>') };
 }
+function chgDlg(){
+  const y = +today().slice(0, 4);
+  dialog('📋 Änderungsliste', `<p style="margin-top:0">Welches Kapitel wurde wann, von wem und warum geändert oder archiviert? Wählen Sie den Zeitraum.</p>
+    <div class="row" style="margin-bottom:10px">${[[y, 'Dieses Jahr'], [y - 1, 'Letztes Jahr']].map(([j, t]) => `<button class="btn ghost small" onclick="chgSet('${j}-01-01','${j === y ? today() : j + '-12-31'}')">${t} (${j})</button>`).join('')}<button class="btn ghost small" onclick="chgSet('${addMonths(today(), -12)}','${today()}')">Letzte 12 Monate</button></div>
+    <div class="grid g2"><div><label>Von *</label><input type="date" id="chA" value="${y}-01-01" onchange="chgN()"></div><div><label>Bis *</label><input type="date" id="chB" value="${today()}" onchange="chgN()"></div></div><p class="small muted" id="chN" style="margin-bottom:0"></p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['📄 Als PDF / Drucken', 'gold', () => {
+      const a = document.getElementById('chA').value, b = document.getElementById('chB').value; if (!a || !b) return flash('Bitte beide Daten wählen'); if (b < a) return flash('„Bis“ liegt vor „Von“');
+      closeDlg(); const s = changesSection(a, b);
+      pdfHint(() => doPrint(fileSafe('Änderungsliste ' + a + ' bis ' + b), `${S2_PCSS}<section class="doc first"><h1 class="dt">${esc(s.title)}</h1>${metaTable(s.meta)}<div class="body">${s.html}</div></section>`)); }]]);
+  chgN();
+}
+function chgSet(a, b){ document.getElementById('chA').value = a; document.getElementById('chB').value = b; chgN(); }
+function chgN(){ const a = document.getElementById('chA').value, b = document.getElementById('chB').value, el = document.getElementById('chN'); if (!el) return; const n = a && b && a <= b ? changesSection(a, b).n : -1; el.textContent = n < 0 ? '' : n ? n + (n === 1 ? ' Eintrag' : ' Einträge') + ' in diesem Zeitraum.' : 'In diesem Zeitraum gibt es keine Änderungen.'; }
 async function exportPackage(withOld){
   if (!hbDocs().length) return alertBox('Noch nichts freigegeben', 'Im Handbuch ist noch kein Kapitel freigegeben.');
   flash('Paket wird erstellt …');
@@ -202,7 +217,7 @@ function downloadMenu(){
     <h3>Für den Amtsapotheker</h3>
     <p class="small muted" style="margin-top:0">Ein ZIP-Paket mit dem ganzen Handbuch, jedem Kapitel einzeln, dem Nachweis der Lesebestätigungen und der Änderungsübersicht (Versionen, Freigaben, Archiv).</p>
     ${data.varch.length ? `<label class="chk" style="margin-bottom:10px"><input type="checkbox" id="pkOld"> Frühere Versionen aus dem Archivordner mitliefern (${data.varch.length} ${data.varch.length === 1 ? 'Datei' : 'Dateien'})</label>` : ''}
-    <button class="btn gold" onclick="const o=!!(document.getElementById('pkOld')||{}).checked;closeDlg();exportPackage(o)">📦 Paket für den Amtsapotheker</button>`,
+    <button class="btn gold" onclick="const o=!!(document.getElementById('pkOld')||{}).checked;closeDlg();exportPackage(o)">📦 Paket für den Amtsapotheker</button><button class="btn ghost" style="margin-left:8px" onclick="chgDlg()">📋 Nur die Änderungsliste (PDF)</button>`,
     [['Schließen', 'ghost', closeDlg]]);
 }
 

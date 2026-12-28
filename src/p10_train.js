@@ -105,9 +105,15 @@ function trUndo(id, pid){
 }
 
 /* ---------- Schulung anlegen / ändern ---------- */
-function trDlg(id){
+/* Nach der Freigabe auf Wunsch: Schulung zu den geänderten Kapiteln vorbereiten (Fenster öffnet sich vorausgefüllt, gespeichert wird erst dort) */
+function trRelChk(){ return modOn('train') ? `<label class="chk" style="margin-top:10px"><input type="checkbox" id="rTr"> <span><b>🎓 Schulung dazu anlegen</b><br><span class="small muted">Meist reicht die Lesebestätigung. Sinnvoll bei wichtigen Änderungen, die Sie gemeinsam besprechen möchten.</span></span></label>` : ''; }
+function trFromDocs(ids, note){
+  const l = ids.map(byId).filter(Boolean); if (!l.length) return;
+  trDlg('', { title: ('Neuerungen: ' + (l.length <= 2 ? l.map(docName).join(', ') : l.length + ' Kapitel / SOPs')).slice(0, 160), date: '', due: isoDate(new Date(Date.now() + 28 * 864e5)), descr: note ? 'Was ist neu: ' + note : '', docIds: ids });
+}
+function trDlg(id, pre){
   if (!canEdit()) return;
-  const t = id ? trById(id) : null, v = t || { title: '', kind: 'schulung', date: today(), due: '', trainer: '', descr: '', recur: 0, pos: [], sel: [], docIds: [] };
+  const t = id ? trById(id) : null, v = t || { title: '', kind: 'schulung', date: today(), due: '', trainer: '', descr: '', recur: 0, pos: [], sel: [], docIds: [], ...(pre || {}) };
   const who = v.sel && v.sel.length ? 'sel' : v.pos && v.pos.length ? 'pos' : 'all';
   const docs = orderedDocs(x => x.status === 'aktiv');
   dialog(t ? '✏️ Schulung ändern' : '🎓 Neue Schulung', `<label>Titel *</label><input id="tT" maxlength="160" value="${esc(v.title)}" placeholder="z. B. Hygieneschulung, Brandschutz, Datenschutz, neue SOP Rezeptur">

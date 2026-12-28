@@ -16,7 +16,7 @@ async def main():
             await L.evaluate(js); await w(L)
             if await dlg_open(L): await L.click('#dlgF button.gold'); await w(L, 500)
             return await last_print(L)
-        await L.evaluate("mutate(x => { x.people.push({id:'pA', name:'Anna Muster', short:'AM', pos:'pta'}); x.settings.owner='Chef Beispiel'; })"); await w(L)
+        await L.evaluate("mutate(x => { x.people.push({id:'pA', name:'Anna Muster', short:'AM', pos:'pta'}); x.settings.owner='Chef Beispiel'; x.settings.thHol=0; })"); await w(L)
         await L.click('.tab.grp[data-grp=g_al]'); await L.click('.subrow.on .tab[data-view=th]'); await w(L)
         check('Noch keine Pläne' in await app_text(L) and 'Anleitungen' not in await L.inner_text('#tabs'), "Neuer Reiter, kein Reiter „Anleitungen“ mehr")
         # ---------- Plan anlegen

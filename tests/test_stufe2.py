@@ -192,7 +192,7 @@ async def main():
         await T.evaluate(f"incDel({json.dumps(V1)})"); await T.wait_for_timeout(200); check(len((await raw(T))['incidents']) == 2 and not await dlg_open(T), "Mitarbeiter können nicht löschen")
 
         # ================= FORMULARE =================
-        await L.evaluate("""mutate(d => { d.formTpl.push({id:'ftA', th:'temp', days:[0,1,2,3,4,5,6], no:'T 1', title:'Kühlschrank-Temperaturkontrolle', freq:'tag', counter:true, docId:'dK1', descr:'Sollbereich 2–8 °C.', createdAt:Date.now(), fields: frmCleanFields([
+        await L.evaluate("""mutate(d => { d.settings.thHol=0; d.formTpl.push({id:'ftA', th:'temp', days:[0,1,2,3,4,5,6], no:'T 1', title:'Kühlschrank-Temperaturkontrolle', freq:'tag', counter:true, docId:'dK1', descr:'Sollbereich 2–8 °C.', createdAt:Date.now(), fields: frmCleanFields([
           {t:'num', label:'Aktuelle Temperatur', unit:'°C', min:2, max:8, req:1}, {t:'num', label:'Minimum', unit:'°C', min:2, max:8}, {t:'num', label:'Maximum', unit:'°C', min:2, max:8}, {t:'yn', label:'Tür schließt dicht', req:1}, {t:'area', label:'Bemerkung / getroffene Maßnahme'}])}); })"""); await L.wait_for_timeout(400)
         r = await raw(L); f1 = r['formTpl'][0]; F1 = f1['id']; fld = f1['fields']; NOW = iso(TODAY)
         check(await L.locator('.tab[data-view=forms]').count() == 0 and await L.evaluate("typeof renderForms") == 'undefined', "Reiter „Anleitungen“ ist entfernt")
