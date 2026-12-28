@@ -14,7 +14,7 @@ let dlArea = '', dlPerson = null;                      // dlPerson: null = Einst
 
 /* ---------- Termine einsammeln ---------- */
 function dlDays(iso){ const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number), t = new Date(); return Math.round((new Date(y, m - 1, d) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000); }
-function dlAreas(){ return Object.keys(DL_AREA).filter(k => canEdit() ? (k !== 'mgmt' || canRelease()) : DL_TEAM.includes(k)); }
+function dlAreas(){ return Object.keys(DL_AREA).filter(k => (typeof modOn !== 'function' || !MOD_AREA[k] || modOn(MOD_AREA[k])) && (canEdit() ? (k !== 'mgmt' || canRelease()) : DL_TEAM.includes(k))); }
 function dlWho(){ const p = dlPerson === null ? (rmGet().person || '') : dlPerson; return p && personById(p) && !personById(p).off ? p : ''; }
 function dlKind(it){ if (it.late) return 'over'; if (it.days == null) return 'open'; return it.days < 0 ? 'over' : it.days <= 7 ? 'soon' : 'ok'; }
 function dlRel(it){
@@ -52,7 +52,7 @@ function dlItems(person){
   data.formTpl.filter(t => frmDue(t) === 'due').forEach(t => add('forms', t.id, (t.no ? t.no + ' ' : '') + t.title + ' ausfüllen', t.freq === 'tag' ? td : t.freq === 'woche' ? isoDate(new Date(Date.now() + (6 - ((new Date().getDay() + 6) % 7)) * 86400000)) : isoDate(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)), `setView('forms');frmFill(${jsq(t.id)})`, { sub: frmDueTxt(t) }));
   const nOpen = who ? openReadsOf(who.id).length : openReadCount();
   if (nOpen) add('reads', 'open', nOpen + ' offene Lesebestätigung' + (nOpen === 1 ? '' : 'en') + (who ? ' für ' + who.name : ' (alle Mitarbeiter)'), '', "setView('reads');setTimeout(()=>document.getElementById('lesebest')?.scrollIntoView(),50)", { sub: 'Kapitel lesen und bestätigen' });
-  return out.sort((a, b) => (a.days == null ? (dlKind(a) === 'over' ? -9999 : 99999) : a.days) - (b.days == null ? (dlKind(b) === 'over' ? -9999 : 99999) : b.days) || a.title.localeCompare(b.title, 'de'));
+  return out.filter(i => !MOD_AREA[i.area] || modOn(MOD_AREA[i.area])).sort((a, b) => (a.days == null ? (dlKind(a) === 'over' ? -9999 : 99999) : a.days) - (b.days == null ? (dlKind(b) === 'over' ? -9999 : 99999) : b.days) || a.title.localeCompare(b.title, 'de'));
 }
 function dlCounts(items){ return { over: items.filter(i => dlKind(i) === 'over').length, soon: items.filter(i => dlKind(i) === 'soon').length, all: items.length }; }
 
@@ -86,7 +86,7 @@ function s3Badge(k){
 function s3Tiles(tile){
   const c = dlCounts(dlItems('').filter(i => dlAreas().includes(i.area))), n = typeof mgmtNextDue === 'function' && canRelease() ? mgmtNextDue() : null;
   return `${tile('⏰', 'Fristen', c.over || c.soon, c.over ? 'überfällig (+ ' + c.soon + ' bald)' : c.soon ? 'in den nächsten 7 Tagen' : 'nichts fällig', c.over ? 'bad' : c.soon ? 'mid' : 'good', "dlArea='';setView('dl')")}
-    ${n !== null ? tile('🧭', 'Managementbewertung', n ? fmtDate(n) : '–', !n ? 'noch nie durchgeführt' : n < today() ? 'überfällig!' : 'nächste fällig', !n || n < today() ? 'bad' : n <= addMonths(today(), 1) ? 'mid' : 'good', "setView('mgmt')") : ''}`;
+    ${n !== null && modOn('mgmt') ? tile('🧭', 'Managementbewertung', n ? fmtDate(n) : '–', !n ? 'noch nie durchgeführt' : n < today() ? 'überfällig!' : 'nächste fällig', !n || n < today() ? 'bad' : n <= addMonths(today(), 1) ? 'mid' : 'good', "setView('mgmt')") : ''}`;
 }
 
 /* ============================================================

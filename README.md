@@ -18,3 +18,8 @@ Neu in 2.7 (Stufe 2): **🎓 Schulungen** (Teilnahme per Klick oder Quiz, Präse
 - ⏰ Fristen-Übersicht (alles Fällige an einer Stelle, je Person, PDF)
 - 🔔 Erinnerungen je Arbeitsplatz (Hinweisleiste, optional Systembenachrichtigung)
 - 🧭 Managementbewertung mit automatischen Zahlen, Zielen, Entscheidungen und PDF-Bericht
+
+## Neu in 2.9
+- Reiter übersichtlich in 5 Gruppen mit Unterzeile
+- Bereiche in den Einstellungen ein- und ausschaltbar (Daten bleiben erhalten)
+- 🧰 Arbeitshilfen: Abläufe Schritt für Schritt, von allen schreib- und änderbar, mit früheren Fassungen und PDF

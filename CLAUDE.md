@@ -130,6 +130,13 @@ Neue Teile `src/p13_deadlines.js`, `p14_mgmt.js` (in `build.py` nach p12). Neue 
 - **Managementbewertung** (`mgmt[]`): Zahlen-Schnappschuss `mgmtSnap()`, Vorjahresziele mit Ergebnis, Bewertung, neue Ziele, Entscheidungen, Maßnahmen (`measures[].mgmt`), Abschluss/Wiederöffnen, Rhythmus `settings.mgmtMonths` (6/12/24), PDF-Bericht, `mgmtSection()` → `3 Nachweise/Managementbewertung.docx` im Amtsapotheker-Paket.
 - Tests: `tests/test_stufe3.py` (muss „alles OK“ melden; Testserver vorher neu starten). `open_pc` in test_qm schaltet Erinnerungen ab.
 
+## Seit 2.9 (Stufe 4, Teil 1)
+Neues Teil `src/p15_mods.js` (in `build.py` nach p14). **Reiter in 5 Gruppen** (`TAB_GROUPS`, `tabsHtml`, `viewOk`): 📘 Handbuch (hb, ah, links, archiv) · ⏰ Fristen (dl) · ✅ Qualität (reads, si, mass, inc, mgmt) · 🏪 Alltag (train, forms) · ⚙️ Hilfe & Einstellungen. Obere Zeile = Gruppen (`.tab.grp`, roter „!“ wenn ein Unterreiter rot zählt), darunter Unterzeile (`.subrow.on`, nur bei >1 Reiter); alle Unterreiter bleiben im DOM (`.tab.sub[data-view]`), nur die aktive Unterzeile ist sichtbar. Neue Reiter immer in `TAB_GROUPS` eintragen.
+- **Bereiche ein-/ausschalten** (`MODS`, `modOn(k)`, `modSet`, Karte `modsCardHtml` in ⚙️ Einstellungen, nur `lead()`): `settings.mods = {schluessel: 0}` (fehlt = an), gilt für alle PCs. Ausgeschaltet = kein Reiter, keine Kachel, nicht in Fristen/Erinnerungen (`MOD_AREA`, `MOD_VIEW`); Daten bleiben. Aktuell schaltbar: ah, train, inc, forms, mgmt. **Neue Bereiche (Geräte, Lieferanten, Temperatur/Hygiene …) müssen hier eingetragen werden.**
+- **🧰 Arbeitshilfen** (`helps[]`): `{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,createdBy,updatedAt,updatedBy,hist[≤10]}`. Jeder (auch Team ohne Anmeldung) darf anlegen/ändern; frühere Fassungen im Verlauf (`ahHist`, wiederherstellbar); archivieren `canEdit()`, löschen `lead()`; Suche, Rubriken, PDF, Paket-Abschnitt `helpsSection()` → `3 Nachweise/Arbeitshilfen.docx`. Alles Text (wird immer escaped).
+- Tests: `tests/test_stufe4.py`; Tab-Zahl in test_qm: 14 Unterreiter (`#tabs .tab.sub`).
+- Noch offen aus Stufe 4: Geräte & Prüfmittel, Lieferanten, Dokumentenlenkung (Schulungsvorschlag), Temperatur-/Hygienepläne (Auswertung), Sicherungs-Hinweise.
+
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
   docs:[…], reads:{docId:{personId:{v,at,pc}}}, links:[{id,title,url,group,note}], log:[{at,who,pc,what}], savedAt, savedBy }`
@@ -152,6 +159,7 @@ Seit 2.7 zusätzlich (alle optional, alte Dateien bleiben lesbar – `normData` 
 `incidents:[{id,no,kind,date,area,desc,immediate,sev,by,cause,resp,reply,amk,amkNote,docId,form,status:'neu'|'bearb'|'zu',closedAt,closedBy,closeNote,createdAt,createdBy,pc}]`, `measures[].inc`,
 `formTpl:[{id,no,title,descr,docId,freq,counter,fields:[{id,t,label,req,unit,min,max,opts}],off,createdAt,createdBy}]`, `formRec:[{id,tpl,tplNo,tplTitle,fields,vals,date,by,note,counter:{at,by}|null,edits[],createdAt,pc}]`.
 Seit 2.8: `mgmt:[{id,date,people,status:'entwurf'|'zu',snap,prevGoals[],goals[],wirk,aend,res,entsch,closedAt,closedBy,…}]`, `settings.mgmtMonths`, `measures[].mgmt`.
+Seit 2.9: `helps:[{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,createdBy,updatedAt,updatedBy,hist[]}]`, `settings.mods {key:0}`.
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
 
 Lesestatus: bestätigt, wenn `reads[doc][person].v >= readV`; älter = orange („neu lesen“).
@@ -175,3 +183,4 @@ Der Testserver hält die Dateien nur im Speicher: vor jedem Lauf neu starten.
 ## Ausbaustufen (geplant)
 - Stufe 2: **erledigt in 2.7** (Schulungen mit Quiz, Fehler-/Beschwerdeprotokoll, ausfüllbare Formulare). Denkbar als Feinschliff: Formular-Bilder/Unterschrift, Schulungen aus Kapitel-Änderungen automatisch vorschlagen.
 - Stufe 3: **erledigt in 2.8** (Erinnerungen je Bereich/Arbeitsplatz, Fristen-Übersicht, Managementbewertung).
+- Stufe 4: **Teil 1 in 2.9** (Reiter-Gruppen, Bereiche ausschaltbar, Arbeitshilfen); Rest siehe „Seit 2.9“.

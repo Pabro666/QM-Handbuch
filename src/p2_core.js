@@ -7,7 +7,7 @@
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '2.8';
+const APP_VERSION = '2.9';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -22,7 +22,7 @@ let dirHandle = null, demo = false, data = emptyData(), lastMod = 0;
 let role = lsGet('rolle'), connected = false, queue = Promise.resolve(), lastSaveOk = true;
 let view = 'hb', cur = '', showDraft = false, editing = null, search = '', readPerson = '', readFilter = 'offen', tocOpen = new Set(JSON.parse(lsGet('tocOpen') || '[]'));
 
-function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [], trainings: [], incidents: [], formTpl: [], formRec: [], mgmt: [] }; }
+function emptyData(){ return { format: 1, app: 'luisen-qm', settings: { groups: [] }, people: [], docs: [], reads: {}, links: [], log: [], varch: [], siRuns: [], measures: [], audits: [], auditQ: [], trainings: [], incidents: [], formTpl: [], formRec: [], mgmt: [], helps: [] }; }
 function lsGet(k){ try { return localStorage.getItem('qm_' + k); } catch(e){ return null; } }
 function lsSet(k, v){ try { v == null ? localStorage.removeItem('qm_' + k) : localStorage.setItem('qm_' + k, v); } catch(e){} }
 function ssGet(k){ try { return sessionStorage.getItem('qm_' + k); } catch(e){ return null; } }
@@ -67,6 +67,10 @@ function normData(d){
   if (!Array.isArray(d.settings.groups)) d.settings.groups = [];
   /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Formulare */
   for (const k of ['trainings', 'incidents', 'formTpl', 'formRec']) if (!Array.isArray(d[k])) d[k] = [];
+  if (!Array.isArray(d.helps)) d.helps = [];   /* seit 2.9: Arbeitshilfen */
+  d.helps = d.helps.filter(h => h && typeof h === 'object' && h.id && typeof h.title === 'string' && h.title);
+  d.helps.forEach(h => { h.steps = Array.isArray(h.steps) ? h.steps.map(x => String(x)).filter(Boolean) : []; if (!Array.isArray(h.hist)) h.hist = []; h.hist = h.hist.filter(x => x && typeof x === 'object').slice(-10); h.off = !!h.off; for (const k of ['cat', 'goal', 'who', 'notes', 'docId']) h[k] = typeof h[k] === 'string' ? h[k] : ''; });
+  if (d.settings.mods && typeof d.settings.mods !== 'object') delete d.settings.mods;
   if (!Array.isArray(d.mgmt)) d.mgmt = [];   /* seit 2.8: Managementbewertung */
   d.mgmt = d.mgmt.filter(m => m && typeof m === 'object' && m.id && m.snap && typeof m.snap === 'object');
   d.mgmt.forEach(m => { m.status = m.status === 'zu' ? 'zu' : 'entwurf'; if (!Array.isArray(m.goals)) m.goals = []; if (!Array.isArray(m.prevGoals)) m.prevGoals = []; for (const k of ['hb', 'reads', 'ms', 'inc', 'tr', 'fr']) if (!m.snap[k] || typeof m.snap[k] !== 'object') m.snap[k] = {}; if (!Array.isArray(m.snap.aud)) m.snap.aud = []; if (!Array.isArray(m.snap.si)) m.snap.si = []; });

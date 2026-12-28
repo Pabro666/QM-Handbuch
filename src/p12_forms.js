@@ -342,9 +342,10 @@ function s2Badge(k){
 }
 function s2Tiles(tile){
   const to = data.trainings.filter(t => !t.closedAt && trStats(t).done < trStats(t).total), tov = to.filter(trOver), io = data.incidents.filter(incOpen), inew = io.filter(x => x.status === 'neu'), fd = frmDueCount();
-  return `${tile('🎓', 'Schulungen', to.length, tov.length ? tov.length + ' mit überschrittener Frist' : to.length ? 'noch offen' : 'alles erledigt', tov.length ? 'bad' : to.length ? 'mid' : 'good', "setView('train')")}
-    ${tile('📝', 'Fehler & Beschwerden', io.length, inew.length ? inew.length + ' neu – bitte ansehen' : io.length ? 'in Bearbeitung' : 'nichts offen', inew.length ? 'bad' : io.length ? 'mid' : 'good', "incFilter='offen';setView('inc')")}
-    ${tile('📄', 'Formulare', fd, fd ? 'jetzt auszufüllen' : 'alles aktuell', fd ? 'mid' : 'good', "setView('forms')")}`;
+  const M = typeof modOn === 'function' ? modOn : () => true;
+  return `${M('train') ? tile('🎓', 'Schulungen', to.length, tov.length ? tov.length + ' mit überschrittener Frist' : to.length ? 'noch offen' : 'alles erledigt', tov.length ? 'bad' : to.length ? 'mid' : 'good', "setView('train')") : ''}
+    ${M('inc') ? tile('📝', 'Fehler & Beschwerden', io.length, inew.length ? inew.length + ' neu – bitte ansehen' : io.length ? 'in Bearbeitung' : 'nichts offen', inew.length ? 'bad' : io.length ? 'mid' : 'good', "incFilter='offen';setView('inc')") : ''}
+    ${M('forms') ? tile('📄', 'Formulare', fd, fd ? 'jetzt auszufüllen' : 'alles aktuell', fd ? 'mid' : 'good', "setView('forms')") : ''}`;
 }
 
 /* ---------- Hilfe (Anleitung) ---------- */

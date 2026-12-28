@@ -412,7 +412,7 @@ async def main():
         await L.evaluate("ssSet('leitOk',''); enterApp()"); await L.wait_for_timeout(200)
         check(await L.locator("#pinIn").count() == 1, "Leitung mit PIN: Abfrage beim Öffnen")
         await L.fill("#pinIn", "0000"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check('falsch' in await L.inner_text("#app"), "Falsche PIN abgelehnt")
-        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab").count() == 13, "Richtige PIN öffnet (13 Reiter seit 2.8)")
+        await L.fill("#pinIn", "4711"); await L.click("text=Öffnen"); await L.wait_for_timeout(300); check(await L.locator("#tabs .tab.sub").count() == 14, "Richtige PIN öffnet (14 Reiter seit 2.9)")
 
         # ---------- 2.0: Ablaufdiagramme
         await sync(L); await L.evaluate(f"setView('hb'); openDoc({json.dumps(k1['id'])})"); await L.wait_for_timeout(200)

@@ -31,7 +31,7 @@ async def main():
         await sync(L, T)
         check(await L.locator(".tab[data-view=train]").count() == 1 and await T.locator(".tab[data-view=train]").count() == 1, "Reiter Schulungen für Leitung und Mitarbeiter")
         check(await T.locator(".tab[data-view=inc]").count() == 1 and await T.locator(".tab[data-view=forms]").count() == 1, "Reiter Fehler & Beschwerden und Formulare auch für Mitarbeiter")
-        check('Fehler & Beschwerden' in await T.inner_text('#tabs'), "Reiterbeschriftung lesbar")
+        check('Fehler & Beschwerden' in await T.text_content('#tabs'), "Reiterbeschriftung lesbar")
 
         # ================= SCHULUNGEN =================
         await L.evaluate("setView('train')"); await L.wait_for_timeout(200)

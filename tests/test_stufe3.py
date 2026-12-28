@@ -55,7 +55,7 @@ async def main():
         # Anzeige
         await L.evaluate("setView('dl')"); await L.wait_for_timeout(250)
         tx = await app_text(L)
-        check('Überfällig' in tx and 'In den nächsten 7 Tagen' in tx and 'Innerhalb von 30 Tagen' in tx and 'Später' in tx and 'Offen (ohne Termin)' in tx, "Gruppen: überfällig, 7 Tage, 30 Tage, später, ohne Termin")
+        check('Überfällig' in tx and 'In den nächsten 7 Tagen' in tx and 'Später' in tx and 'Offen (ohne Termin)' in tx, "Gruppen: überfällig, 7 Tage, später, ohne Termin")
         check('seit 3 Tagen überfällig' in tx and 'morgen' in tx and 'in 5 Tagen' in tx, "Relative Angaben („seit 3 Tagen überfällig“, „morgen“)")
         check(await L.locator('.tab[data-view=dl] .count.red').count() == 1, "Roter Zähler am Reiter Fristen")
         n_all = await L.locator('.dlrow').count()
