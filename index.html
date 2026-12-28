@@ -219,7 +219,7 @@ window.__instEvt = null; window.addEventListener('beforeinstallprompt', e => { e
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '3.1';
+const APP_VERSION = '3.2';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -277,7 +277,7 @@ function normData(d){
   d.audits.forEach(r => { if (!Array.isArray(r.chapters)) r.chapters = []; if (!Array.isArray(r.people)) r.people = []; r.ticks = r.ticks && typeof r.ticks === 'object' ? r.ticks : {}; });
   d.auditQ = d.auditQ.filter(q => q && typeof q.q === 'string');
   if (!Array.isArray(d.settings.groups)) d.settings.groups = [];
-  /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Anleitungen */
+  /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Vorlagen und Einträge */
   for (const k of ['trainings', 'incidents', 'formTpl', 'formRec']) if (!Array.isArray(d[k])) d[k] = [];
   eqNorm(d);   /* seit 3.1: Geräte, Lieferanten */
   if (!Array.isArray(d.dfCats)) d.dfCats = [];   /* seit 3.0: Formulare (Dateiablage) */
@@ -302,6 +302,7 @@ function normData(d){
   d.formTpl.forEach(t => { t.fields = frmCleanFields(t.fields); });
   d.formRec = d.formRec.filter(r => r && typeof r === 'object' && r.id && r.tpl);
   d.formRec.forEach(r => { r.fields = frmCleanFields(r.fields); r.vals = r.vals && typeof r.vals === 'object' ? r.vals : {}; if (!r.date) r.date = isoDate(new Date(r.createdAt || Date.now())); });
+  thNorm(d);   /* seit 3.2: Temperatur- und Hygienepläne */
   d.docs.forEach(x => { x.hist ||= []; x.files ||= []; x.status ||= 'aktiv'; if (x.v == null) x.v = 0; if (x.readV == null) x.readV = x.v; });
   return d;
 }
@@ -498,12 +499,12 @@ function welcome(){
   dialog('Willkommen im QM-Handbuch', lead() ? `<p style="margin-top:0">Hier pflegen Sie das QM-Handbuch der Apotheke:</p>
     <ul><li><b>📘 Handbuch</b>: Kapitel und SOPs lesen, bearbeiten und freigeben. Jede Freigabe bekommt eine neue Version; alte Versionen bleiben erhalten.</li>
     <li><b>📋 Interne Audits</b>: oben die internen Audits, darunter die Lesebestätigungen (wer welches Kapitel gelesen hat).</li>
-    <li><b>🎓 Schulungen</b>, <b>📝 Fehler &amp; Beschwerden</b> und <b>📄 Anleitungen</b>: Teilnahme bestätigen, Meldungen erfassen, Protokolle am PC ausfüllen.</li>
+    <li><b>🎓 Schulungen</b>, <b>📝 Fehler &amp; Beschwerden</b> und <b>🌡️ Temperatur &amp; Hygiene</b>: Teilnahme bestätigen, Meldungen erfassen, Temperaturen und Reinigung eintragen.</li>
     <li><b>⬇️ Herunterladen</b>: einzelne Kapitel oder das ganze Handbuch als Word oder PDF – auch als Paket für den Amtsapotheker.</li>
     <li><b>🗄️ Archiv</b>: Nicht mehr benötigte Kapitel werden archiviert, nicht gelöscht.</li></ul>
     ${S().pinHash ? '' : '<div class="hint">Tipp: Legen Sie unter ⚙️ Einstellungen eine <b>PIN</b> fest, damit nur die Leitung bearbeiten kann. Einzelnen Mitarbeitern können Sie dort ebenfalls Rechte zum Bearbeiten oder Freigeben geben.</div>'}`
     : `<p style="margin-top:0">Hier lesen Sie das QM-Handbuch der Apotheke. Am Ende jedes Kapitels bestätigen Sie mit einem Klick auf Ihren Namen, dass Sie es <b>gelesen und verstanden</b> haben.</p>
-    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten. Unter <b>🎓 Schulungen</b> bestätigen Sie Ihre Teilnahme, unter <b>📝 Fehler &amp; Beschwerden</b> melden Sie, was nicht gut gelaufen ist (auch anonym), und unter <b>📄 Anleitungen</b> füllen Sie Protokolle aus.</p>`,
+    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten. Unter <b>🎓 Schulungen</b> bestätigen Sie Ihre Teilnahme, unter <b>📝 Fehler &amp; Beschwerden</b> melden Sie, was nicht gut gelaufen ist (auch anonym), und unter <b>🌡️ Temperatur &amp; Hygiene</b> tragen Sie Messwerte und Reinigung ein.</p>`,
     [['Los geht’s', 'gold', closeDlg]]);
 }
 
@@ -1330,6 +1331,7 @@ async function exportPackage(withOld){
   const tr = data.trainings.length && typeof trainSection === 'function' ? await buildDocx([trainSection()], { title: 'Schulungen und Unterweisungen' }) : null;
   const inc = data.incidents.length && typeof incSection === 'function' ? await buildDocx([incSection()], { title: 'Fehler, Beinahe-Fehler und Beschwerden' }) : null;
   const ahS = typeof helpsSection === 'function' ? helpsSection() : null, ah = ahS ? await buildDocx([ahS], { title: 'Arbeitshilfen' }) : null;
+  const thS = thSection(), th = thS ? await buildDocx([thS], { title: 'Temperatur- und Hygienepläne' }) : null;
   const eqS = eqSections(), eq = eqS.length ? await buildDocx(eqS, { title: 'Geräte und Lieferanten' }) : null;
   const mg = data.mgmt.some(m => m.status === 'zu') && typeof mgmtSection === 'function' ? await buildDocx([mgmtSection()], { title: 'Managementbewertung' }) : null;
   const ent = [
@@ -1340,6 +1342,7 @@ async function exportPackage(withOld){
     ...(au ? [{ name: '3 Nachweise/Interne Audits.docx', data: new Uint8Array(await au.arrayBuffer()) }] : []),
     ...(tr ? [{ name: '3 Nachweise/Schulungen und Unterweisungen.docx', data: new Uint8Array(await tr.arrayBuffer()) }] : []),
     ...(ah ? [{ name: '3 Nachweise/Arbeitshilfen.docx', data: new Uint8Array(await ah.arrayBuffer()) }] : []),
+    ...(th ? [{ name: '3 Nachweise/Temperatur und Hygiene.docx', data: new Uint8Array(await th.arrayBuffer()) }] : []),
     ...(eq ? [{ name: '3 Nachweise/Geräte und Lieferanten.docx', data: new Uint8Array(await eq.arrayBuffer()) }] : []),
     ...(mg ? [{ name: '3 Nachweise/Managementbewertung.docx', data: new Uint8Array(await mg.arrayBuffer()) }] : []),
     ...(inc ? [{ name: '3 Nachweise/Fehler und Beschwerden.docx', data: new Uint8Array(await inc.arrayBuffer()) }] : []),
@@ -1585,7 +1588,7 @@ async function openVarch(id){
 /* ============================================================
    ANZEIGE
    ============================================================ */
-const VIEWS = [['hb', '📘 Handbuch'], ['ah', '🧰 Arbeitshilfen'], ['dfl', '📑 Formulare'], ['reads', '📋 Interne Audits'], ['dl', '⏰ Fristen'], ['train', '🎓 Schulungen'], ['inc', '📝 Fehler & Beschwerden'], ['forms', '📄 Anleitungen'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['mgmt', '🧭 Managementbewertung', 'rel'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Hilfe'], ['dev', '🔧 Geräte'], ['sup', '🚚 Lieferanten'], ['settings', '⚙️ Einstellungen']];
+const VIEWS = [['hb', '📘 Handbuch'], ['ah', '🧰 Arbeitshilfen'], ['dfl', '📑 Formulare'], ['reads', '📋 Interne Audits'], ['dl', '⏰ Fristen'], ['train', '🎓 Schulungen'], ['inc', '📝 Fehler & Beschwerden'], ['si', '🔍 Selbstinspektion', 'edit'], ['mass', '🛠️ Maßnahmen', 'edit'], ['mgmt', '🧭 Managementbewertung', 'rel'], ['links', '🔗 Links'], ['archiv', '🗄️ Archiv', 'rel'], ['hilfe', '❓ Hilfe'], ['th', '🌡️ Temperatur & Hygiene'], ['dev', '🔧 Geräte'], ['sup', '🚚 Lieferanten'], ['settings', '⚙️ Einstellungen']];
 function updateTabs(){
   updateUserBtn();
   if (typeof viewOk === 'function' && !viewOk(view) && !editing) view = 'hb';
@@ -1604,7 +1607,7 @@ function render(){
   const act = document.activeElement && app().contains(document.activeElement) ? document.activeElement.id : '';
   const opened = [...app().querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id);
   const sy = window.scrollY, tocEl = document.querySelector('.toc'), tocY = tocEl ? tocEl.scrollTop : 0;
-  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else if (view === 'train') renderTrain(); else if (view === 'inc') renderInc(); else if (view === 'forms') renderForms(); else if (view === 'dl') renderDl(); else if (view === 'ah') renderAh(); else if (view === 'dfl') renderDfl(); else if (view === 'dev') renderDev(); else if (view === 'sup') renderSup(); else if (view === 'mgmt' && canRelease()) renderMgmt(); else { view = 'hb'; renderHb(); }
+  if (view === 'hb') renderHb(); else if (view === 'reads') renderReads(); else if (view === 'links') renderLinks(); else if (view === 'archiv' && canRelease()) renderArchiv(); else if (view === 'settings') renderSettings(); else if (view === 'si' && canEdit()) renderSI(); else if (view === 'mass' && canEdit()) renderMass(); else if (view === 'hilfe') renderHilfe(); else if (view === 'train') renderTrain(); else if (view === 'inc') renderInc(); else if (view === 'dl') renderDl(); else if (view === 'ah') renderAh(); else if (view === 'dfl') renderDfl(); else if (view === 'th') renderTh(); else if (view === 'dev') renderDev(); else if (view === 'sup') renderSup(); else if (view === 'mgmt' && canRelease()) renderMgmt(); else { view = 'hb'; renderHb(); }
   if (typeof renderFlows === 'function') renderFlows(app());
   if (typeof renderStaff === 'function') renderStaff(app());
   Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el && app().contains(el)) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } });
@@ -3570,12 +3573,12 @@ const HELP = {
     <li><b>📋 Interne Audits</b> – oben die <b>internen Audits</b> (Mitarbeiter auditieren sich gegenseitig und haken Kapitel ab), darunter die <b>Lesebestätigungen</b> (jede/r bestätigt, dass er/sie die gültige Fassung gelesen hat).</li>
     <li><b>🎓 Schulungen</b> – Schulungen und Unterweisungen: Teilnahme am PC bestätigen oder ein kurzes Quiz machen; Nachweise als PDF.</li>
     <li><b>📝 Fehler &amp; Beschwerden</b> – Fehler, Beinahe-Fehler und Beschwerden melden (auch anonym); die Leitung sucht die Ursache und legt Maßnahmen fest.</li>
-    <li><b>📄 Anleitungen</b> – Protokolle und Checklisten am PC ausfüllen (z. B. Temperaturkontrolle, Reinigung, Wareneingang).</li>
+    <li><b>🌡️ Temperatur &amp; Hygiene</b> – Temperaturen und Reinigung am PC eintragen, fehlende Einträge sofort sehen.</li>
     <li><b>🔍 Selbstinspektion</b> – die jährliche Selbstüberprüfung nach § 2a ApBetrO mit fertigen Fragen und PDF-Protokoll (nur Leitung / Berechtigte).</li>
     <li><b>🛠️ Maßnahmen</b> – was verbessert werden muss, mit Verantwortlichem, Frist und Wirksamkeitsprüfung (nur Leitung / Berechtigte).</li>
     <li><b>🔗 Links</b> – wichtige Internetseiten (ABDA, AMK, Behörden …).</li>
     <li><b>🗄️ Archiv</b> – nicht mehr gültige Kapitel und alte Versionen.</li>
-    <li><b>❓ Anleitung</b> – diese Hilfe. Überall im Programm führt ein <span class="qhelp" style="cursor:default">?</span> direkt zur passenden Erklärung.</li>
+    <li><b>❓ Hilfe</b> – diese Hilfe. Überall im Programm führt ein <span class="qhelp" style="cursor:default">?</span> direkt zur passenden Erklärung.</li>
     <li><b>⚙️ Einstellungen</b> – Mitarbeiter, Rechte, PIN, Sicherung, „Als App installieren“.</li></ul>
     <p>Alles wird <b>sofort und automatisch gespeichert</b> – in der Datei im Ordner auf Laufwerk X:. Alle PCs sehen denselben Stand.</p>`],
   hb: ['Handbuch lesen und suchen', `<ol class="steps" style="margin-top:0"><li>Links im <b>Inhaltsverzeichnis</b> ein Kapitel anklicken. Kapitel sind nach Hauptkapiteln (A, B, C …) geordnet.</li><li>Der kleine Pfeil <b>▸</b> klappt die <b>SOPs</b> eines Kapitels auf. Die SOPs stehen außerdem unten im Kapitel.</li>
@@ -4770,39 +4773,16 @@ function incSection(){
 }
 
 /* ============================================================
-   📄 FORMULARE (seit 2.7) – ausfüllbare Anleitungen und Protokolle
-   Die Leitung (bzw. wer freigeben darf) legt Vorlagen an (oder übernimmt eine Mustervorlage) und bearbeitet sie.
-   Alle Mitarbeiter füllen sie am PC aus (Name + Datum, Pflichtfelder, Sollbereiche). Werte außerhalb des Sollbereichs
-   werden rot markiert und führen auf Wunsch zu einer Meldung. Gegenzeichnung durch die Leitung, PDF (ausgefüllt,
-   leer zum Ausdrucken, Tabelle für einen Zeitraum).
+   EINTRÄGE UND VORLAGEN – Kern der Temperatur- und Hygienepläne (p18)
+   Bis 3.1 gab es dafür den eigenen Reiter „Anleitungen“ (davor „Formulare“); seit 3.2 entfernt (Dopplung mit den Arbeitshilfen).
+   Vorhandene Vorlagen und Einträge bleiben in der Datendatei; ⚙️ Einstellungen → Alltag → „Frühere Anleitungen“ (p18).
    Daten: data.formTpl:[{id,no,title,descr,docId,freq:''|'tag'|'woche'|'monat',counter,fields:[{id,t,label,req,unit,min,max,opts[]}],off,createdAt,createdBy,updatedAt}]
           data.formRec:[{id,tpl,tplNo,tplTitle,fields(Kopie),vals:{fieldId:wert},date,by,note,counter:{at,by}|null,edits[],createdAt,pc}]
    ============================================================ */
 const FRM_T = { text: 'Text (kurz)', area: 'Text (lang)', num: 'Zahl (z. B. Temperatur)', date: 'Datum', yn: 'Ja / Nein', check: 'Haken (erledigt)', sel: 'Auswahl', head: '── Zwischenüberschrift' };
 const FRM_FREQ = { '': 'bei Bedarf', tag: 'täglich', woche: 'wöchentlich', monat: 'monatlich' };
 const FRM_YN = { ja: 'Ja', nein: 'Nein', na: 'Entfällt' };
-let frmSel = '', frmMonth = '', frmT = null, frmCur = null;
-
-/* ---------- Mustervorlagen (allgemein gehalten, zum Anpassen) ---------- */
-const FRM_MUSTER = [
-  { key: 'kuehl', title: 'Kühlschrank-Temperaturkontrolle', freq: 'tag', counter: true, descr: 'Arzneimittelkühlschrank täglich ablesen. Sollbereich 2–8 °C.', fields: [
-    { t: 'num', label: 'Aktuelle Temperatur', unit: '°C', min: 2, max: 8, req: 1 }, { t: 'num', label: 'Minimum seit der letzten Kontrolle', unit: '°C', min: 2, max: 8 }, { t: 'num', label: 'Maximum seit der letzten Kontrolle', unit: '°C', min: 2, max: 8 },
-    { t: 'yn', label: 'Tür schließt dicht, Gerät ohne Auffälligkeit', req: 1 }, { t: 'area', label: 'Bemerkung / getroffene Maßnahme' }] },
-  { key: 'reinig', title: 'Reinigungsprotokoll', freq: 'woche', counter: true, descr: 'Regelmäßige Reinigung der Räume und Geräte abhaken.', fields: [
-    { t: 'head', label: 'Bitte abhaken, was erledigt wurde' }, { t: 'check', label: 'Offizin und Handverkaufstische' }, { t: 'check', label: 'Rezeptur: Arbeitsflächen' }, { t: 'check', label: 'Rezeptur: Geräte und Waagen' },
-    { t: 'check', label: 'Waschbecken und Sanitärbereich' }, { t: 'check', label: 'Kühlschrank innen' }, { t: 'check', label: 'Fußböden' }, { t: 'area', label: 'Bemerkung' }] },
-  { key: 'ware', title: 'Wareneingangskontrolle', freq: '', counter: false, descr: 'Stichprobe oder Besonderheiten beim Wareneingang festhalten.', fields: [
-    { t: 'text', label: 'Lieferant', req: 1 }, { t: 'text', label: 'Lieferschein-Nr.' }, { t: 'yn', label: 'Verpackung unbeschädigt', req: 1 }, { t: 'yn', label: 'Kühlware ordnungsgemäß temperiert angeliefert' },
-    { t: 'yn', label: 'Menge und Artikel stimmen mit dem Lieferschein überein', req: 1 }, { t: 'yn', label: 'Verfalldaten in Ordnung' }, { t: 'area', label: 'Auffälligkeiten / Maßnahmen' }] },
-  { key: 'einarb', title: 'Einarbeitung neuer Mitarbeiter (Checkliste)', freq: '', counter: true, descr: 'Pro neuer Mitarbeiterin bzw. neuem Mitarbeiter einmal ausfüllen.', fields: [
-    { t: 'text', label: 'Name der neuen Mitarbeiterin / des neuen Mitarbeiters', req: 1 }, { t: 'date', label: 'Eintrittsdatum' }, { t: 'head', label: 'Eingewiesen in' }, { t: 'check', label: 'Rundgang durch die Apotheke' }, { t: 'check', label: 'QM-Handbuch (Zugang, Aufbau, Lesebestätigung)' },
-    { t: 'check', label: 'Hygiene' }, { t: 'check', label: 'Datenschutz und Schweigepflicht' }, { t: 'check', label: 'Brandschutz und Fluchtwege' }, { t: 'check', label: 'Kasse und Warenwirtschaft' }, { t: 'check', label: 'Rezeptur' }, { t: 'check', label: 'Verhalten bei Notfällen / wichtige Telefonnummern' }, { t: 'area', label: 'Bemerkung' }] },
-  { key: 'geraet', title: 'Gerätewartung / Kalibrierung', freq: '', counter: true, descr: 'Wartung, Kalibrierung oder Prüfung eines Geräts (Waage, Thermometer, Kühlschrank …).', fields: [
-    { t: 'text', label: 'Gerät', req: 1 }, { t: 'sel', label: 'Art', opts: ['Wartung', 'Kalibrierung', 'Prüfung', 'Reparatur'], req: 1 }, { t: 'text', label: 'Durchgeführt von (Firma / Person)' }, { t: 'yn', label: 'Ergebnis in Ordnung', req: 1 }, { t: 'date', label: 'Nächster Termin' }, { t: 'area', label: 'Bemerkung' }] },
-  { key: 'rueck', title: 'Arzneimittel-Rückruf (Bearbeitung)', freq: '', counter: true, descr: 'Jeden Rückruf bzw. jede Chargenüberprüfung dokumentieren.', fields: [
-    { t: 'text', label: 'Arzneimittel / Charge', req: 1 }, { t: 'sel', label: 'Quelle der Meldung', opts: ['AMK', 'Hersteller', 'Behörde (BfArM)', 'Großhandel', 'Sonstige'], req: 1 }, { t: 'yn', label: 'Bestand geprüft', req: 1 },
-    { t: 'yn', label: 'Betroffene Ware ausgesondert / gesperrt' }, { t: 'yn', label: 'Kunden informiert (falls erforderlich)' }, { t: 'check', label: 'Rückgabe bzw. Vernichtung dokumentiert' }, { t: 'area', label: 'Bemerkung' }] }
-];
+let frmT = null, frmCur = null;
 
 /* ---------- Hilfen ---------- */
 function frmById(id){ return data.formTpl.find(t => t.id === id); }
@@ -4813,15 +4793,15 @@ function frmNum(v){ return String(v).replace('.', ','); }
 function frmIsNum(s){ return /^-?\d+(\.\d+)?$/.test(String(s)); }
 function frmWeekStart(){ const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDate(d); }
 function frmDue(t){
-  if (t.off || !t.freq) return '';
+  if (t.off || !t.freq || !t.th || !modOn('th')) return '';
   const rs = frmRecs(t.id), td = today();
+  if (frmInTh(t)) { const a = t.freq === 'tag' ? td : t.freq === 'woche' ? frmWeekStart() : td.slice(0, 8) + '01', b = t.freq === 'tag' ? td : t.freq === 'woche' ? thD(a, 6) : thD(addMonths(a, 1), -1); return rs.some(r => r.date >= a && r.date <= b) ? 'ok' : thExpect(t, a, b) ? 'due' : ''; }
   if (t.freq === 'tag') return new Date().getDay() === 0 ? '' : rs.some(r => r.date === td) ? 'ok' : 'due';
   if (t.freq === 'woche') { const w = frmWeekStart(); return rs.some(r => r.date >= w) ? 'ok' : 'due'; }
   if (t.freq === 'monat') return rs.some(r => String(r.date).slice(0, 7) === td.slice(0, 7)) ? 'ok' : 'due';
   return '';
 }
 function frmDueTxt(t){ return { tag: 'heute noch nicht ausgefüllt', woche: 'diese Woche noch nicht ausgefüllt', monat: 'diesen Monat noch nicht ausgefüllt' }[t.freq] || ''; }
-function frmDueCount(){ return data.formTpl.filter(t => frmDue(t) === 'due').length; }
 function frmFlags(fields, vals){
   const out = [];
   for (const f of fields) {
@@ -4843,48 +4823,6 @@ function frmCleanFields(fs){
   return (Array.isArray(fs) ? fs : []).filter(f => f && FRM_T[f.t] && String(f.label || '').trim()).slice(0, 40).map(f => ({ id: f.id || uid('f'), t: f.t, label: String(f.label).trim().slice(0, 160), req: f.t !== 'head' && !!f.req,
     ...(f.t === 'num' ? { unit: String(f.unit || '').slice(0, 12), min: frmIsNum(String(f.min ?? '').replace(',', '.')) ? parseFloat(String(f.min).replace(',', '.')) : '', max: frmIsNum(String(f.max ?? '').replace(',', '.')) ? parseFloat(String(f.max).replace(',', '.')) : '' } : {}),
     ...(f.t === 'sel' ? { opts: (Array.isArray(f.opts) ? f.opts : []).map(o => String(o).trim().slice(0, 80)).filter(Boolean).slice(0, 15) } : {}) }));
-}
-
-/* ---------- Reiter „📄 Anleitungen“ ---------- */
-function renderForms(){
-  if (frmSel && (!frmById(frmSel) || (frmById(frmSel).off && !canRelease()))) frmSel = '';   // archivierte Vorlagen sehen nur Berechtigte
-  if (frmSel) return renderFormDetail();
-  const R = canRelease(), act = frmList(false).filter(t => smMatch('forms', SQ.forms, (t.no || '') + ' ' + t.title, [t.descr, ...(t.fields || []).map(f => f.label + ' ' + (f.opts || []).join(' ')), ...frmRecs(t.id).map(r => Object.values(r.vals || {}).join(' ') + ' ' + (r.note || ''))].join(' '))), arch = R ? frmList(true) : [];
-  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📄 Anleitungen ${helpBtn('forms')}</h2>
-      ${R ? `<button class="btn ghost small" id="frmMuster" onclick="frmMusterDlg()">📚 Mustervorlage übernehmen</button><button class="btn gold" id="frmNew" onclick="frmTplDlg('')">➕ Neue Vorlage</button>` : ''}</div>
-    <p class="muted" style="margin-bottom:0">Protokolle und Checklisten <b>am PC ausfüllen</b> statt auf Papier – z. B. Temperaturkontrolle, Reinigung, Wareneingang. Jeder Eintrag wird mit <b>Datum und Name</b> gespeichert. Werte außerhalb des Sollbereichs werden <b style="color:var(--red)">rot</b> markiert.${R ? '' : ' Neue Anleitungen legt die Leitung an.'}</p></div>
-    ${smBar('forms', '🔍 Anleitung suchen (Name oder Inhalt) …')}
-    ${act.length ? act.map(frmCardHtml).join('') : `<div class="card"><p class="empty">Noch keine Anleitungen.${R ? ' Über „📚 Mustervorlage übernehmen“ geht es am schnellsten.' : ''}</p></div>`}
-    ${arch.length ? `<div class="card"><details id="frmArch"><summary><b>🗄️ Archivierte Vorlagen (${arch.length})</b></summary><table class="lst" style="margin-top:8px"><tbody>${arch.map(t => `<tr><td>${esc((t.no ? t.no + ' ' : '') + t.title)}<div class="small muted">${frmRecs(t.id).length} Einträge</div></td><td class="nw"><button class="btn ghost small" onclick="frmSel=${jsq(t.id)};render()">📋 Einträge</button><button class="btn ghost small" onclick="frmArchive(${jsq(t.id)},false)">↩ Wiederherstellen</button></td></tr>`).join('')}</tbody></table></details></div>` : ''}`;
-}
-function frmCardHtml(t){
-  const R = canRelease(), rs = frmRecs(t.id), last = rs.map(r => r.date).sort().pop(), due = frmDue(t), doc = t.docId && byId(t.docId);
-  const nFlag = rs.filter(r => frmFlags(r.fields, r.vals).length).length;
-  return `<div class="card frm ${due === 'due' ? 'over' : ''}" id="frm_${esc(t.id)}"><div class="row"><div style="flex:1;min-width:240px"><b style="font-size:17px">${t.no ? `<span style="color:var(--gold)">${esc(t.no)}</span> ` : ''}${esc(t.title)}</b>
-      ${t.freq ? ` <span class="badge">${esc(FRM_FREQ[t.freq])}</span>` : ''}${due === 'due' ? ` <span class="badge red">${esc(frmDueTxt(t))}</span>` : due === 'ok' ? ' <span class="badge green">✓ aktuell</span>' : ''}${t.counter ? ' <span class="badge grey" title="Einträge werden von der Leitung gegengezeichnet">Gegenzeichnung</span>' : ''}
-      ${t.descr ? `<div class="small" style="margin-top:4px">${nl2br(t.descr)}</div>` : ''}
-      <div class="meta" style="margin:4px 0 0"><span>${rs.length} Einträge</span>${last ? `<span>letzter: <b>${fmtDate(last)}</b></span>` : ''}${nFlag && canEdit() ? `<span style="color:var(--red)">${nFlag} mit Abweichung</span>` : ''}${doc && visible(doc) ? `<span>Siehe: <a href="#" onclick="openDoc(${jsq(doc.id)});return false">${esc(docName(doc))}</a></span>` : ''}</div></div>
-    <div class="row"><button class="btn gold small" onclick="frmFill(${jsq(t.id)})">✏️ Ausfüllen</button><button class="btn ghost small" onclick="frmSel=${jsq(t.id)};frmMonth='';render();window.scrollTo(0,0)">📋 Einträge (${rs.length})</button>
-      ${R ? `<button class="btn ghost small" onclick="frmTplDlg(${jsq(t.id)})">⚙️ Vorlage</button>` : ''}</div></div></div>`;
-}
-function renderFormDetail(){
-  const t = frmById(frmSel), E = canEdit(), R = canRelease();
-  const all = frmRecs(t.id).sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
-  const months = [...new Set(all.map(r => String(r.date).slice(0, 7)))].sort().reverse();
-  if (frmMonth && !months.includes(frmMonth)) frmMonth = '';
-  const rs = all.filter(r => !frmMonth || String(r.date).slice(0, 7) === frmMonth), cols = t.fields.filter(f => f.t !== 'head' && f.t !== 'area').slice(0, 12), shown = rs.slice(0, 300);
-  const open = t.counter ? rs.filter(r => !r.counter) : [];
-  app().innerHTML = `<div class="card"><div class="row"><button class="btn ghost small" onclick="frmSel='';render();window.scrollTo(0,0)">‹ Alle Anleitungen</button><h2 style="margin:0;flex:1">${t.no ? esc(t.no) + ' ' : ''}${esc(t.title)}${t.off ? ' <span class="badge grey">archiviert</span>' : ''}</h2>
-      ${!t.off ? `<button class="btn gold" onclick="frmFill(${jsq(t.id)})">✏️ Ausfüllen</button>` : ''}</div>
-    <div class="row" style="margin-top:10px"><label class="nw">Zeitraum: <select id="frmMonthSel" data-nokeep="1" style="width:auto;font-size:14px;padding:6px 10px" onchange="frmMonth=this.value;render()"><option value="">alle (${all.length})</option>${months.map(m => `<option value="${m}" ${frmMonth === m ? 'selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></label>
-      <button class="btn ghost small" onclick="frmTablePdf(${jsq(t.id)},frmMonth)">📄 Tabelle als PDF</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)})">🖨️ Leere Anleitung</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)},true)">🖨️ Leeres Tabellenblatt</button>
-      ${E && open.length ? `<button class="btn green small" onclick="frmCounterAll(${jsq(t.id)})">✍️ Alle ${open.length} offenen gegenzeichnen</button>` : ''}</div></div>
-    <div class="card" style="overflow:auto">${rs.length ? `<table class="lst frmtab"><thead><tr><th>Datum</th><th>Name</th>${cols.map(f => `<th title="${esc(frmRange(f))}">${esc(f.label)}${f.unit ? ' (' + esc(f.unit) + ')' : ''}</th>`).join('')}${t.counter ? '<th>Gegengezeichnet</th>' : ''}<th></th></tr></thead><tbody>
-      ${shown.map(r => { const fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id));
-        return `<tr id="fr_${esc(r.id)}" class="${fl.length ? 'frmbad' : ''}" style="cursor:pointer" onclick="frmRecDlg(${jsq(r.id)})"><td class="nw">${fmtDate(r.date)}</td><td class="nw">${esc(r.by || '')}</td>${cols.map(f => { const fo = r.fields.find(x => x.id === f.id); return `<td class="${bad.has(f.id) ? 'frmx' : ''}">${fo ? esc(frmValTxt(fo, r.vals[f.id])) : ''}</td>`; }).join('')}
-        ${t.counter ? `<td class="small nw">${r.counter ? '✓ ' + fmtTs(r.counter.at) + (r.counter.by ? ' · ' + esc(r.counter.by) : '') : '<span class="muted">offen</span>'}</td>` : ''}<td class="nw"><button class="btn ghost small" onclick="event.stopPropagation();frmRecDlg(${jsq(r.id)})">🔍</button></td></tr>`; }).join('')}</tbody></table>
-      ${rs.length > shown.length ? `<p class="small muted">Es werden die neuesten ${shown.length} von ${rs.length} Einträgen angezeigt. Über „Zeitraum“ lassen sich ältere ansehen.</p>` : ''}` : '<p class="empty">Noch keine Einträge.</p>'}</div>
-    ${R ? `<div class="row" style="margin-top:4px"><button class="btn ghost small" onclick="frmTplDlg(${jsq(t.id)})">⚙️ Vorlage bearbeiten</button><button class="btn ghost small" onclick="frmArchive(${jsq(t.id)},${t.off ? 'false' : 'true'})">${t.off ? '↩ Wiederherstellen' : '🗄️ Archivieren'}</button>${lead() && !all.length ? `<button class="btn danger small" onclick="frmTplDel(${jsq(t.id)})">🗑️ Vorlage löschen</button>` : ''}</div>` : ''}`;
 }
 
 /* ---------- Ausfüllen ---------- */
@@ -4916,14 +4854,14 @@ function frmLive(){
   for (const f of c.fields) { if (f.t !== 'num' && f.t !== 'yn') continue; const bad = fl.find(x => x.f.id === f.id), w = document.getElementById('fv_' + f.id + '_w');
     if (f.t === 'num') { const el = document.getElementById('fv_' + f.id); if (el) el.style.borderColor = bad ? 'var(--red)' : ''; if (w) w.textContent = bad ? '⚠️ Wert ' + bad.why + ' – bitte prüfen' : ''; } }
 }
-function frmFill(tid, rid){
+function frmFill(tid, rid, day){
   const t = frmById(tid); if (!t) return; const rec = rid ? frmRecById(rid) : null;
   if (rec && !canEdit()) return;
-  if (t.off && !rec) return alertBox('Vorlage archiviert', 'Diese Vorlage ist archiviert und kann nicht mehr ausgefüllt werden.');
+  if (t.off && !rec) return alertBox('Plan archiviert', 'Dieser Plan ist archiviert und kann nicht mehr ausgefüllt werden.');
   const fields = rec ? rec.fields : t.fields, vals = rec ? rec.vals : {}, ppl = activePeople(), who = rec ? rec.by : (lsGet('frmBy') || '');
   frmCur = { tid, rid: rid || '', fields };
   dialog((rec ? '✏️ Eintrag korrigieren – ' : '✏️ ') + t.title, `${rec ? '<div class="hint small" style="margin-top:0">Eine Korrektur wird mit Name und Zeitpunkt protokolliert; eine Gegenzeichnung entfällt dann und muss neu erfolgen.</div>' : ''}
-    <div class="grid g2"><div><label>Datum *</label><input id="fvDate" type="date" value="${esc(rec ? rec.date : today())}" max="${today()}"></div>
+    <div class="grid g2"><div><label>Datum *</label><input id="fvDate" type="date" value="${esc(rec ? rec.date : day || today())}" max="${today()}"></div>
       <div><label>Ausgefüllt von *</label>${ppl.length ? `<select id="fvWho"><option value="">– bitte Namen wählen –</option>${ppl.map(p => `<option value="${esc(p.name)}" ${who === p.name ? 'selected' : ''}>${esc(pplLabel(p))}</option>`).join('')}${who && !ppl.some(p => p.name === who) ? `<option selected>${esc(who)}</option>` : ''}</select>` : `<input id="fvWho" maxlength="80" value="${esc(who)}" placeholder="Name">`}</div></div>
     ${fields.map(f => frmFieldHtml(f, vals[f.id])).join('')}
     <label style="margin-top:12px">Bemerkung (optional)</label><input id="fvNote" maxlength="300" value="${esc(rec ? rec.note || '' : '')}">
@@ -4944,8 +4882,8 @@ function frmSave(tid, rid){
   }
   const fl = frmFlags(fields, vals); lsSet('frmBy', by); frmCur = null; closeDlg(); let nid = rid;
   mutate(d => {
-    if (rid) { const y = d.formRec.find(z => z.id === rid); if (!y) return false; Object.assign(y, { date, by, note, vals, counter: null }); y.edits = [...(y.edits || []), { at: Date.now(), by: whoAmI() }]; logAdd(d, 'Anleitung korrigiert: ' + y.tplTitle + ' ' + fmtDate(date)); }
-    else { nid = uid('r'); d.formRec.push({ id: nid, tpl: tid, tplNo: t.no || '', tplTitle: t.title, fields: JSON.parse(JSON.stringify(fields)), vals, date, by, note, counter: null, createdAt: Date.now(), pc: PC }); logAdd(d, 'Anleitung ausgefüllt: ' + t.title + ' (' + fmtDate(date) + ', ' + by + ')'); }
+    if (rid) { const y = d.formRec.find(z => z.id === rid); if (!y) return false; Object.assign(y, { date, by, note, vals, counter: null }); y.edits = [...(y.edits || []), { at: Date.now(), by: whoAmI() }]; logAdd(d, 'Eintrag korrigiert: ' + y.tplTitle + ' ' + fmtDate(date)); }
+    else { nid = uid('r'); d.formRec.push({ id: nid, tpl: tid, tplNo: t.no || '', tplTitle: t.title, fields: JSON.parse(JSON.stringify(fields)), vals, date, by, note, counter: null, createdAt: Date.now(), pc: PC }); logAdd(d, 'Eintrag gespeichert: ' + t.title + ' (' + fmtDate(date) + ', ' + by + ')'); }
   }).then(() => {
     if (!lastSaveOk) return;
     if (fl.length) frmFlagDlg(tid, nid, fl); else flash('✓ Gespeichert – danke, ' + by + '!');
@@ -4955,7 +4893,7 @@ function frmFlagDlg(tid, rid, fl){
   const t = frmById(tid);
   dialog('⚠️ Abweichung festgestellt', `<p style="margin-top:0">Der Eintrag ist gespeichert. Folgendes liegt <b>nicht im Sollbereich</b>:</p><ul>${fl.map(x => `<li><b>${esc(x.f.label)}</b>: ${esc(x.why)}</li>`).join('')}</ul>
     <p>Bitte sofort die nötigen Schritte einleiten (z. B. Ware prüfen, Kühlkette kontrollieren). Möchten Sie das gleich unter <b>📝 Fehler &amp; Beschwerden</b> melden, damit die Leitung es bearbeitet?</p>`,
-    [['Später', 'ghost', closeDlg], ['📝 Jetzt melden', 'gold', () => { closeDlg(); incDlg('', { kind: 'sonst', area: 'Sonstiges', docId: t.docId || '', form: rid, desc: 'Abweichung in der Anleitung „' + t.title + '“ (' + fmtDate(frmRecById(rid) ? frmRecById(rid).date : today()) + '): ' + fl.map(x => x.f.label + ' ' + x.why).join('; ') + '.' }); }]]);
+    [['Später', 'ghost', closeDlg], ['📝 Jetzt melden', 'gold', () => { closeDlg(); incDlg('', { kind: 'sonst', area: t.th === 'temp' ? 'Technik / EDV' : 'Sonstiges', docId: t.docId || '', form: rid, desc: 'Abweichung im Plan „' + t.title + '“ (' + fmtDate(frmRecById(rid) ? frmRecById(rid).date : today()) + '): ' + fl.map(x => x.f.label + ' ' + x.why).join('; ') + '.' }); }]]);
 }
 function frmRecDlg(rid){
   const r = frmRecById(rid); if (!r) return; const t = frmById(r.tpl), fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id)), E = canEdit();
@@ -4969,46 +4907,38 @@ function frmRecDlg(rid){
 }
 function frmCounter(ids){
   if (!canEdit()) return; const by = whoAmI();
-  mutate(d => { let n = 0; for (const id of ids) { const y = d.formRec.find(z => z.id === id); if (y && !y.counter) { y.counter = { at: Date.now(), by }; n++; } } if (!n) return false; logAdd(d, 'Anleitung gegengezeichnet (' + n + '): ' + ((d.formRec.find(z => z.id === ids[0]) || {}).tplTitle || '')); }).then(() => { if (lastSaveOk) flash('✓ Gegengezeichnet'); });
+  mutate(d => { let n = 0; for (const id of ids) { const y = d.formRec.find(z => z.id === id); if (y && !y.counter) { y.counter = { at: Date.now(), by }; n++; } } if (!n) return false; logAdd(d, 'Einträge gegengezeichnet (' + n + '): ' + ((d.formRec.find(z => z.id === ids[0]) || {}).tplTitle || '')); }).then(() => { if (lastSaveOk) flash('✓ Gegengezeichnet'); });
 }
-function frmCounterAll(tid){
+function frmCounterAll(tid, ids){
   const t = frmById(tid); if (!t || !canEdit()) return;
-  const open = frmRecs(tid).filter(r => !r.counter && (!frmMonth || String(r.date).slice(0, 7) === frmMonth)), bad = open.filter(r => frmFlags(r.fields, r.vals).length);
+  const open = frmRecs(tid).filter(r => !r.counter && (!ids || ids.includes(r.id))), bad = open.filter(r => frmFlags(r.fields, r.vals).length);
   if (!open.length) return;
-  dialog('✍️ Gegenzeichnen', `<p style="margin-top:0"><b>${open.length}</b> Einträge von „${esc(t.title)}“${frmMonth ? ' (' + frmMonth.slice(5) + '/' + frmMonth.slice(0, 4) + ')' : ''} werden von <b>${esc(whoAmI())}</b> gegengezeichnet.</p>
+  dialog('✍️ Gegenzeichnen', `<p style="margin-top:0"><b>${open.length}</b> Einträge von „${esc(t.title)}“ werden von <b>${esc(whoAmI())}</b> gegengezeichnet.</p>
     ${bad.length ? `<div class="warn small">Davon haben <b>${bad.length}</b> eine Abweichung (rot markiert). Bitte vorher prüfen, ob sie bearbeitet wurde.</div>` : ''}<p class="small muted">Damit bestätigen Sie, dass Sie die Einträge gesehen und geprüft haben.</p>`,
     [['Abbrechen', 'ghost', closeDlg], ['✍️ Gegenzeichnen', 'green', () => { closeDlg(); frmCounter(open.map(r => r.id)); }]]);
 }
 function frmRecDel(rid){
   const r = frmRecById(rid); if (!r || !lead()) return;
   dialog('🗑️ Eintrag löschen?', `<p style="margin-top:0">Der Eintrag vom ${fmtDate(r.date)} (${esc(r.by || '')}) wird gelöscht. Einträge sind ein Nachweis – bitte nur Fehleingaben löschen (besser: ✏️ korrigieren).</p>`,
-    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { d.formRec = d.formRec.filter(z => z.id !== rid); logAdd(d, 'Anleitungs-Eintrag gelöscht: ' + r.tplTitle + ' ' + fmtDate(r.date)); }); }]]);
+    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); mutate(d => { d.formRec = d.formRec.filter(z => z.id !== rid); logAdd(d, 'Eintrag gelöscht: ' + r.tplTitle + ' ' + fmtDate(r.date)); }); }]]);
 }
 
 /* ---------- Vorlagen ---------- */
-function frmMusterDlg(){
+function frmTplDlg(id){
   if (!canRelease()) return;
-  dialog('📚 Mustervorlage übernehmen', `<p style="margin-top:0">Wählen Sie eine Vorlage. Sie wird <b>kopiert</b> und kann danach beliebig angepasst werden.</p>
-    ${FRM_MUSTER.map(m => `<div class="card" style="margin:8px 0;padding:10px 14px"><div class="row"><div style="flex:1"><b>${esc(m.title)}</b> <span class="badge">${esc(FRM_FREQ[m.freq])}</span><div class="small muted">${esc(m.descr)} (${m.fields.filter(f => f.t !== 'head').length} Felder)</div></div><button class="btn small gold" onclick="frmMusterUse(${jsq(m.key)})">Übernehmen</button></div></div>`).join('')}`,
-    [['Schließen', 'ghost', closeDlg]], true);
-}
-function frmMusterUse(key){ const m = FRM_MUSTER.find(x => x.key === key); if (m) { closeDlg(); frmTplDlg('', m); } }
-function frmNextNo(){ let mx = 0; data.formTpl.forEach(t => { const m = String(t.no || '').match(/^F\s?(\d+)$/i); if (m) mx = Math.max(mx, +m[1]); }); return 'F ' + (mx + 1); }
-function frmTplDlg(id, muster){
-  if (!canRelease()) return;
-  const t = id ? frmById(id) : null; if (id && !t) return;
-  const src = t || muster || { title: '', descr: '', freq: '', counter: false, fields: [{ t: 'text', label: '' }] };
-  frmT = { id, no: t ? t.no || '' : frmNextNo(), title: src.title, descr: src.descr || '', docId: t ? t.docId || '' : '', freq: src.freq || '', counter: !!src.counter,
+  const t = frmById(id); if (!t) return; const src = t;
+  frmT = { id, th: t.th || '', days: t.th ? thDays(t) : null, no: t.no || '', title: src.title, descr: src.descr || '', docId: t ? t.docId || '' : '', freq: src.freq || '', counter: !!src.counter,
     fields: JSON.parse(JSON.stringify(src.fields)).map(f => ({ id: f.id || uid('f'), t: f.t, label: f.label || '', req: !!f.req, unit: f.unit || '', min: f.min ?? '', max: f.max ?? '', opts: (f.opts || []).join('; ') })) };
-  dialog(t ? '⚙️ Vorlage bearbeiten' : '➕ Neue Vorlage', '<div id="ftBody"></div>', [['Abbrechen', 'ghost', closeDlg], ['💾 Speichern', 'gold', frmTplSave]], true);
+  dialog('⚙️ Plan ändern', '<div id="ftBody"></div>', [['Abbrechen', 'ghost', closeDlg], ['💾 Speichern', 'gold', frmTplSave]], true);
   frmTDraw();
 }
 function frmTDraw(){
   const z = frmT, docs = orderedDocs(x => x.status === 'aktiv'), used = z.id ? frmRecs(z.id).length : 0;
   document.getElementById('ftBody').innerHTML = `${used ? `<div class="hint small" style="margin-top:0">Es gibt schon ${used} Einträge. Diese behalten ihr altes Aussehen – Änderungen gelten nur für <b>neue</b> Einträge.</div>` : ''}
     <div class="grid g2"><div><label>Titel *</label><input id="ftT" maxlength="120" value="${esc(z.title)}"></div><div><label>Nummer</label><input id="ftN" maxlength="12" value="${esc(z.no)}" placeholder="z. B. F 1"></div>
-      <div><label>Wie oft auszufüllen?</label><select id="ftF">${Object.entries(FRM_FREQ).map(([k, n]) => `<option value="${k}" ${z.freq === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div><label>Wie oft auszufüllen?</label><select id="ftF">${Object.entries(FRM_FREQ).filter(([k]) => !z.th || k || !z.freq).map(([k, n]) => `<option value="${k}" ${z.freq === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div><label>Gehört zu Kapitel / SOP</label><select id="ftD"><option value="">–</option>${docs.map(d => `<option value="${esc(d.id)}" ${z.docId === d.id ? 'selected' : ''}>${esc(docName(d))}</option>`).join('')}</select></div></div>
+    ${z.th ? `<label style="margin-top:10px">An welchen Tagen? (bei „täglich“)</label>${thDaysHtml(z.days)}` : ''}
     <label style="margin-top:10px">Kurzbeschreibung / Hinweis zum Ausfüllen</label><textarea id="ftC" rows="2" maxlength="600">${esc(z.descr)}</textarea>
     <label class="chk" style="margin-top:8px"><input type="checkbox" id="ftG" ${z.counter ? 'checked' : ''}> <span>Einträge werden von der <b>Leitung gegengezeichnet</b> (z. B. monatlich)</span></label>
     <h3 style="margin:14px 0 4px">Felder</h3><p class="small muted" style="margin-top:0">Formulieren Sie Ja/Nein-Fragen so, dass <b>„Ja“ = in Ordnung</b> bedeutet – „Nein“ gilt als Abweichung. Bei Zahlen können Sie einen Sollbereich (von – bis) festlegen.</p>
@@ -5022,7 +4952,7 @@ function frmTDraw(){
 }
 function frmTCollect(){
   const z = frmT; if (!z || !document.getElementById('ftBody')) return;
-  z.title = document.getElementById('ftT').value; z.no = document.getElementById('ftN').value; z.freq = document.getElementById('ftF').value; z.docId = document.getElementById('ftD').value; z.descr = document.getElementById('ftC').value; z.counter = document.getElementById('ftG').checked;
+  z.title = document.getElementById('ftT').value; z.no = document.getElementById('ftN').value; z.freq = document.getElementById('ftF').value; z.docId = document.getElementById('ftD').value; z.descr = document.getElementById('ftC').value; z.counter = document.getElementById('ftG').checked; if (z.th) z.days = thDaysGet();
   z.fields.forEach((f, i) => { const g = s => document.getElementById('ff_' + i + '_' + s); f.t = g('t').value; f.label = g('l').value; f.req = f.t !== 'head' && !!(g('r') && g('r').checked);
     if (g('u')) { f.unit = g('u').value; f.min = g('a').value; f.max = g('b').value; } if (g('o')) f.opts = g('o').value; });
 }
@@ -5033,26 +4963,27 @@ function frmTplSave(){
   frmTCollect(); const z = frmT; if (!z) return;
   if (!z.title.trim()) { flash('Bitte einen Titel eintragen'); return document.getElementById('ftT').focus(); }
   const fields = frmCleanFields(z.fields.map(f => ({ ...f, opts: String(f.opts || '').split(';') })));
+  if (z.th && z.freq === 'tag' && !z.days.length) return flash('Bitte mindestens einen Wochentag wählen');
   if (!fields.some(f => f.t !== 'head')) return flash('Bitte mindestens ein Feld mit Bezeichnung anlegen');
   for (const f of fields) {
     if (f.t === 'sel' && f.opts.length < 2) return flash('„' + f.label + '“: Bitte mindestens 2 Auswahlmöglichkeiten angeben');
     if (f.t === 'num' && f.min !== '' && f.max !== '' && f.min > f.max) return flash('„' + f.label + '“: „Soll von“ ist größer als „bis“');
   }
-  const val = { no: normNo(z.no) || z.no.trim().slice(0, 12), title: z.title.trim(), descr: z.descr.trim(), docId: z.docId, freq: z.freq, counter: z.counter, fields }, id = z.id; let nid = id;
+  const val = { no: normNo(z.no) || z.no.trim().slice(0, 12), title: z.title.trim(), descr: z.descr.trim(), docId: z.docId, freq: z.freq, counter: z.counter, fields, ...(z.th && z.days.length ? { days: z.days } : {}) }, id = z.id; let nid = id;
   closeDlg(); frmT = null;
   mutate(d => {
-    if (id) { const y = d.formTpl.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Anleitungsvorlage geändert: ' + val.title); }
-    else { nid = uid('ft'); d.formTpl.push({ id: nid, ...val, off: false, createdAt: Date.now(), createdBy: whoAmI() }); logAdd(d, 'Anleitungsvorlage angelegt: ' + val.title); }
-  }).then(() => { if (lastSaveOk) { flash('✓ Vorlage gespeichert'); setTimeout(() => { const el = document.getElementById('frm_' + nid); if (el) el.scrollIntoView({ block: 'center' }); }, 80); } });
+    if (id) { const y = d.formTpl.find(x => x.id === id); if (!y) return false; Object.assign(y, val, { updatedAt: Date.now() }); logAdd(d, 'Plan geändert: ' + val.title); }
+    else { nid = uid('ft'); d.formTpl.push({ id: nid, ...val, off: false, createdAt: Date.now(), createdBy: whoAmI() }); logAdd(d, 'Plan angelegt: ' + val.title); }
+  }).then(() => { if (lastSaveOk) { flash('✓ Plan gespeichert'); setTimeout(() => { const el = document.getElementById('th_' + nid); if (el) el.scrollIntoView({ block: 'center' }); }, 80); } });
 }
 function frmArchive(id, off){
   const t = frmById(id); if (!t || !canRelease()) return;
-  mutate(d => { const y = d.formTpl.find(x => x.id === id); if (!y) return false; y.off = !!off; logAdd(d, 'Anleitungsvorlage ' + (off ? 'archiviert' : 'wiederhergestellt') + ': ' + y.title); }).then(() => { if (off && lastSaveOk) { frmSel = ''; render(); } });
+  mutate(d => { const y = d.formTpl.find(x => x.id === id); if (!y) return false; y.off = !!off; logAdd(d, 'Plan ' + (off ? 'archiviert' : 'wiederhergestellt') + ': ' + y.title); }).then(() => { if (off && lastSaveOk) { thCur = ''; render(); } });
 }
 function frmTplDel(id){
   const t = frmById(id); if (!t || !lead() || frmRecs(id).length) return;
-  dialog('🗑️ Vorlage löschen?', `<p style="margin-top:0">Die Vorlage „${esc(t.title)}“ (noch ohne Einträge) wird gelöscht.</p>`,
-    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); frmSel = ''; mutate(d => { d.formTpl = d.formTpl.filter(x => x.id !== id); logAdd(d, 'Anleitungsvorlage gelöscht: ' + t.title); }); }]]);
+  dialog('🗑️ Plan löschen?', `<p style="margin-top:0">Der Plan „${esc(t.title)}“ (noch ohne Einträge) wird gelöscht.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['Löschen', 'danger', () => { closeDlg(); thCur = ''; mutate(d => { d.formTpl = d.formTpl.filter(x => x.id !== id); logAdd(d, 'Plan gelöscht: ' + t.title); }); }]]);
 }
 
 /* ---------- PDF ---------- */
@@ -5063,7 +4994,7 @@ function frmBlankField(f){
     : f.t === 'num' ? '<span class="s2line" style="min-width:30mm"></span> ' + esc(f.unit || '') + (rg ? ' <span class="s2note">(' + esc(rg) + ')</span>' : '') : f.t === 'date' ? '<span class="s2line" style="min-width:30mm"></span>' : '<span class="s2line" style="min-width:90mm"></span>';
   return `<tr><td style="width:42%">${esc(f.label)}${f.req ? ' *' : ''}</td><td>${inp}</td></tr>`;
 }
-function frmHead(t, extra){ return metaTable([['Apotheke', apoName()], ['Anleitung', (t.no ? t.no + ' – ' : '') + t.title], ...(t.descr ? [['Hinweis', t.descr]] : []), ...(extra || [])]); }
+function frmHead(t, extra){ return metaTable([['Apotheke', apoName()], ['Plan', (t.no ? t.no + ' – ' : '') + t.title], ...(t.descr ? [['Hinweis', t.descr]] : []), ...(extra || [])]); }
 function frmBlankPdf(tid, tab){
   const t = frmById(tid); if (!t) return;
   let body;
@@ -5076,7 +5007,7 @@ function frmBlankPdf(tid, tab){
       ${t.fields.map(frmBlankField).join('')}<tr><td>Bemerkung</td><td><div style="height:14mm"></div></td></tr></tbody></table>
       <div class="sigrow"><div>Datum, Unterschrift</div>${t.counter ? '<div>Gegenzeichnung Apothekenleitung</div>' : ''}</div></div></section>`;
   }
-  pdfHint(() => doPrint(fileSafe((tab ? 'Tabellenblatt ' : 'Anleitung ') + t.title), body));
+  pdfHint(() => doPrint(fileSafe((tab ? 'Tabellenblatt ' : 'Plan ') + t.title), body));
 }
 function frmRecPdf(rid){
   const r = frmRecById(rid); if (!r) return; const t = frmById(r.tpl) || { title: r.tplTitle, no: r.tplNo, descr: '', counter: false }, fl = frmFlags(r.fields, r.vals), bad = new Set(fl.map(x => x.f.id));
@@ -5096,12 +5027,12 @@ function frmTablePdf(tid, month){
   pdfHint(() => doPrint(fileSafe(t.title + (month ? ' ' + month : '')), body));
 }
 
-/* ---------- Verknüpfungen im Kapitel: Anleitungen und Schulungen zum Dokument ---------- */
+/* ---------- Verknüpfungen im Kapitel: Pläne und Schulungen zum Dokument ---------- */
 function docLinksHtml(x){
-  const fs = data.formTpl.filter(t => !t.off && t.docId === x.id), ts = data.trainings.filter(t => !t.closedAt && (t.docIds || []).includes(x.id));
+  const fs = data.formTpl.filter(t => !t.off && t.docId === x.id && t.th && modOn('th')), ts = data.trainings.filter(t => !t.closedAt && (t.docIds || []).includes(x.id));
   if (!fs.length && !ts.length) return '';
   return `<div class="bakbox" id="doclinks"><h3>🔗 Dazu im Programm</h3>
-    ${fs.length ? `<p style="margin:4px 0"><b>📄 Anleitungen:</b> ${fs.map(t => `<a href="#" onclick="setView('forms');frmSel=${jsq(t.id)};render();return false">${esc((t.no ? t.no + ' ' : '') + t.title)}</a> <button class="btn small ghost" onclick="setView('forms');frmFill(${jsq(t.id)})">✏️ Ausfüllen</button>`).join(' · ')}</p>` : ''}
+    ${fs.length ? `<p style="margin:4px 0"><b>🌡️ Pläne:</b> ${fs.map(t => `<a href="#" onclick="thOpen(${jsq(t.id)});return false">${esc((t.no ? t.no + ' ' : '') + t.title)}</a> <button class="btn small ghost" onclick="thOpen(${jsq(t.id)});frmFill(${jsq(t.id)})">✏️ Eintragen</button>`).join(' · ')}</p>` : ''}
     ${ts.length ? `<p style="margin:4px 0"><b>🎓 Offene Schulungen:</b> ${ts.map(t => `<a href="#" onclick="setView('train');setTimeout(()=>document.getElementById('tr_${esc(t.id)}')?.scrollIntoView({block:'center'}),60);return false">${esc(t.title)}</a>`).join(' · ')}</p>` : ''}</div>`;
 }
 
@@ -5109,15 +5040,13 @@ function docLinksHtml(x){
 function s2Badge(k){
   if (k === 'train') { const o = data.trainings.filter(t => !t.closedAt && trStats(t).done < trStats(t).total), over = o.filter(trOver).length; return over ? ` <span class="count red" title="Schulungen mit überschrittener Frist">${over}</span>` : o.length ? ` <span class="count" title="offene Schulungen">${o.length}</span>` : ''; }
   if (k === 'inc' && canEdit()) { const o = data.incidents.filter(incOpen), n = o.filter(x => x.status === 'neu').length; return n ? ` <span class="count red" title="neue Meldungen">${n}</span>` : o.length ? ` <span class="count" title="offene Meldungen">${o.length}</span>` : ''; }
-  if (k === 'forms') { const n = frmDueCount(); return n ? ` <span class="count red" title="Anleitungen, die jetzt ausgefüllt werden sollten">${n}</span>` : ''; }
   return typeof s3Badge === 'function' ? s3Badge(k) : '';
 }
 function s2Tiles(tile){
-  const to = data.trainings.filter(t => !t.closedAt && trStats(t).done < trStats(t).total), tov = to.filter(trOver), io = data.incidents.filter(incOpen), inew = io.filter(x => x.status === 'neu'), fd = frmDueCount();
+  const to = data.trainings.filter(t => !t.closedAt && trStats(t).done < trStats(t).total), tov = to.filter(trOver), io = data.incidents.filter(incOpen), inew = io.filter(x => x.status === 'neu');
   const M = typeof modOn === 'function' ? modOn : () => true;
   return `${M('train') ? tile('🎓', 'Schulungen', to.length, tov.length ? tov.length + ' mit überschrittener Frist' : to.length ? 'noch offen' : 'alles erledigt', tov.length ? 'bad' : to.length ? 'mid' : 'good', "setView('train')") : ''}
-    ${M('inc') ? tile('📝', 'Fehler & Beschwerden', io.length, inew.length ? inew.length + ' neu – bitte ansehen' : io.length ? 'in Bearbeitung' : 'nichts offen', inew.length ? 'bad' : io.length ? 'mid' : 'good', "incFilter='offen';setView('inc')") : ''}
-    ${M('forms') ? tile('📄', 'Anleitungen', fd, fd ? 'jetzt auszufüllen' : 'alles aktuell', fd ? 'mid' : 'good', "setView('forms')") : ''}`;
+    ${M('inc') ? tile('📝', 'Fehler & Beschwerden', io.length, inew.length ? inew.length + ' neu – bitte ansehen' : io.length ? 'in Bearbeitung' : 'nichts offen', inew.length ? 'bad' : io.length ? 'mid' : 'good', "incFilter='offen';setView('inc')") : ''}`;
 }
 
 /* ---------- Hilfe (Anleitung) ---------- */
@@ -5135,15 +5064,8 @@ Object.assign(HELP, {
     <li>Namen wählen – oder <b>anonym</b> lassen. Speichern.</li></ol><div class="hint small">🔒 Bitte <b>keine Patienten- oder Kundennamen</b> und keine Gesundheitsdaten eintragen.</div>
     <p><b>Bearbeiten (Leitung / mit Rechten):</b></p><ol class="steps"><li><b>✏️ Bearbeiten</b>: Ursache, Verantwortlichen und – bei Arzneimittelrisiken – den Stand der <b>AMK-Meldung</b> eintragen.</li><li><b>🛠️ Maßnahme</b> legt direkt eine Maßnahme an (mit Frist und Verantwortlichem); sie erscheint auch unter 🛠️ Maßnahmen.</li>
     <li><b>✅ Abschließen</b> (Leitung): Ergebnis eintragen. Bei „AMK-Meldung nötig“ geht das erst, wenn sie erfolgt ist.</li><li><b>📊 Auswertung</b> zeigt die Zahlen je Jahr; <b>📄 Auswertung als PDF</b> und <b>🖨️ Protokoll</b> sind die Nachweise für Behörde und Managementbewertung.</li></ol>`],
-  forms: ['Anleitungen ausfüllen und anlegen', `<p style="margin-top:0">Protokolle und Checklisten werden am PC ausgefüllt statt auf Papier. Jeder Eintrag bekommt <b>Datum, Name und Zeitstempel</b>.</p>
-    <p><b>Ausfüllen:</b></p><ol class="steps"><li>Reiter <b>📄 Anleitungen</b> → bei der Anleitung auf <b>✏️ Ausfüllen</b>.</li><li>Datum prüfen, <b>Ihren Namen wählen</b>, Felder ausfüllen (<b>*</b> = Pflicht). Zahlen mit Komma, z. B. 4,5.</li>
-    <li>Liegt ein Wert <b>außerhalb des Sollbereichs</b> (z. B. Kühlschrank über 8 °C), wird er rot markiert; danach können Sie die Abweichung gleich melden.</li></ol>
-    <p><b>Einträge ansehen / korrigieren:</b> <b>📋 Einträge</b> zeigt die Tabelle (Monat wählbar). Ein Klick auf eine Zeile zeigt Einzelheiten; Berechtigte können <b>korrigieren</b> (wird protokolliert) und <b>gegenzeichnen</b>.</p>
-    <p><b>Drucken:</b> <b>📄 Tabelle als PDF</b> (ausgefüllt), <b>🖨️ Leere Anleitung</b> oder <b>Leeres Tabellenblatt</b> (z. B. falls der PC mal nicht zur Verfügung steht).</p>
-    <p><b>Neue Vorlage (Leitung / Freigeber):</b> <b>📚 Mustervorlage übernehmen</b> (Temperatur, Reinigung, Wareneingang, Einarbeitung, Gerätewartung, Rückruf) oder <b>➕ Neue Vorlage</b>. Felder: Text, Zahl mit Sollbereich, Datum, Ja/Nein, Haken, Auswahl. Formulieren Sie Ja/Nein-Fragen so, dass <b>„Ja“ = in Ordnung</b> ist.</p>
-    <p class="small muted">Wer ein Anleitung einem Kapitel zuordnet, sieht im Kapitel einen Link zum Ausfüllen. Fehlt ein Eintrag (z. B. täglich), zeigt das Programm ein rotes Zeichen am Reiter.</p>`]
 });
-HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'train', 'inc', 'forms');
+HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'train', 'inc');
 
 /* ---------- Darstellung ---------- */
 (function(){
@@ -5157,14 +5079,14 @@ HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'train', 'inc', 'forms');
    ⏰ FRISTEN-ÜBERSICHT & 🔔 ERINNERUNGEN (seit 2.8)
    Sammelt alle Termine und offenen Aufgaben aus dem ganzen Programm an einer Stelle (nur lesen, keine eigenen Daten):
    Kapitel-Überprüfung, Maßnahmen (+ Wirksamkeitsprüfung), Selbstinspektion, interne Audits, Schulungen, Fehler & Beschwerden,
-   Anleitungen, Lesebestätigungen, Managementbewertung.
+   Temperatur- und Hygienepläne, Lesebestätigungen, Managementbewertung.
    Erinnerungen: je Arbeitsplatz (localStorage qm_remind) – Hinweis oben im Programm (beim Öffnen und einmal täglich) und
    optional Windows-Benachrichtigung; Bereiche, Vorlauf und Person frei wählbar. Das Programm erinnert, solange es geöffnet ist.
    ============================================================ */
-const DL_AREA = { review: 'Kapitel-Überprüfung', mass: 'Maßnahmen', si: 'Selbstinspektion', audit: 'Interne Audits', train: 'Schulungen', inc: 'Fehler & Beschwerden', forms: 'Anleitungen', reads: 'Lesebestätigungen', mgmt: 'Managementbewertung', dev: 'Geräte & Prüfmittel', sup: 'Lieferanten' };
-const DL_ICON = { review: '⏰', mass: '🛠️', si: '🔍', audit: '📋', train: '🎓', inc: '📝', forms: '📄', reads: '✅', mgmt: '🧭', dev: '🔧', sup: '🚚' };
-const DL_TEAM = ['train', 'forms', 'reads'];           // Bereiche, die auch Mitarbeiter ohne Rechte sehen
-const DL_VIEW = { review: 'hb', mass: 'mass', si: 'si', audit: 'reads', train: 'train', inc: 'inc', forms: 'forms', reads: 'reads', mgmt: 'mgmt', dev: 'dev', sup: 'sup' };
+const DL_AREA = { review: 'Kapitel-Überprüfung', mass: 'Maßnahmen', si: 'Selbstinspektion', audit: 'Interne Audits', train: 'Schulungen', inc: 'Fehler & Beschwerden', reads: 'Lesebestätigungen', mgmt: 'Managementbewertung', th: 'Temperatur & Hygiene', dev: 'Geräte & Prüfmittel', sup: 'Lieferanten' };
+const DL_ICON = { review: '⏰', mass: '🛠️', si: '🔍', audit: '📋', train: '🎓', inc: '📝', reads: '✅', mgmt: '🧭', th: '🌡️', dev: '🔧', sup: '🚚' };
+const DL_TEAM = ['train', 'th', 'reads'];           // Bereiche, die auch Mitarbeiter ohne Rechte sehen
+const DL_VIEW = { review: 'hb', mass: 'mass', si: 'si', audit: 'reads', train: 'train', inc: 'inc', reads: 'reads', mgmt: 'mgmt', th: 'th', dev: 'dev', sup: 'sup' };
 let dlArea = '', dlPerson = null;                      // dlPerson: null = Einstellung dieses Arbeitsplatzes, '' = alle
 
 /* ---------- Termine einsammeln ---------- */
@@ -5205,7 +5127,8 @@ function dlItems(person){
     const s = trStats(t), mine = who ? trTargets(t).some(p => p.id === who.id) && !trDone(t, who.id) : s.done < s.total;
     if (mine) add('train', t.id, t.title, t.due, "setView('train')", { sub: who ? 'bitte Teilnahme bestätigen' : s.done + ' von ' + s.total + ' erledigt' });
   });
-  data.formTpl.filter(t => frmDue(t) === 'due').forEach(t => add('forms', t.id, (t.no ? t.no + ' ' : '') + t.title + ' ausfüllen', t.freq === 'tag' ? td : t.freq === 'woche' ? isoDate(new Date(Date.now() + (6 - ((new Date().getDay() + 6) % 7)) * 86400000)) : isoDate(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)), `setView('forms');frmFill(${jsq(t.id)})`, { sub: frmDueTxt(t) }));
+  data.formTpl.filter(t => frmDue(t) === 'due').forEach(t => add('th', t.id, (t.no ? t.no + ' ' : '') + t.title + ' eintragen', t.freq === 'tag' ? td : t.freq === 'woche' ? isoDate(new Date(Date.now() + (6 - ((new Date().getDay() + 6) % 7)) * 86400000)) : isoDate(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)), `thOpen('');frmFill(${jsq(t.id)})`, { sub: frmDueTxt(t).replace('ausgefüllt', 'eingetragen') }));
+  thDlItems(add);
   const nOpen = who ? openReadsOf(who.id).length : openReadCount();
   if (nOpen) add('reads', 'open', nOpen + ' offene Lesebestätigung' + (nOpen === 1 ? '' : 'en') + (who ? ' für ' + who.name : ' (alle Mitarbeiter)'), '', "setView('reads');setTimeout(()=>document.getElementById('lesebest')?.scrollIntoView(),50)", { sub: 'Kapitel lesen und bestätigen' });
   return out.filter(i => !MOD_AREA[i.area] || modOn(MOD_AREA[i.area])).sort((a, b) => (a.days == null ? (dlKind(a) === 'over' ? -9999 : 99999) : a.days) - (b.days == null ? (dlKind(b) === 'over' ? -9999 : 99999) : b.days) || a.title.localeCompare(b.title, 'de'));
@@ -5217,7 +5140,7 @@ function renderDl(){
   const who = dlWho(), all = dlItems(who), areas = dlAreas(), items = all.filter(i => areas.includes(i.area)), shown = items.filter(i => !dlArea || i.area === dlArea), c = dlCounts(items);
   const grp = [['over', '🔴 Überfällig', i => dlKind(i) === 'over'], ['soon', '🟠 In den nächsten 7 Tagen', i => dlKind(i) === 'soon'], ['m', '🟢 Innerhalb von 30 Tagen', i => dlKind(i) === 'ok' && i.days <= 30], ['later', '⚪ Später', i => dlKind(i) === 'ok' && i.days > 30], ['open', '📌 Offen (ohne Termin)', i => dlKind(i) === 'open']];
   app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">⏰ Fristen &amp; Erinnerungen ${helpBtn('dl')}</h2>${canEdit() ? '<button class="btn ghost small" onclick="dlPdf()">📄 Als PDF</button>' : ''}<button class="btn ghost small" onclick="setView('settings');setTimeout(()=>document.getElementById('remindCard')?.scrollIntoView(),60)">🔔 Erinnerungen einstellen</button></div>
-    <p class="muted" style="margin-bottom:8px">Alles, was <b>fällig oder offen</b> ist, an einer Stelle – aus Handbuch, Maßnahmen, Audits, Schulungen, Meldungen und Anleitungen. Ein Klick auf „Öffnen“ führt direkt zur Aufgabe.</p>
+    <p class="muted" style="margin-bottom:8px">Alles, was <b>fällig oder offen</b> ist, an einer Stelle – aus Handbuch, Maßnahmen, Audits, Schulungen, Meldungen, Temperatur- und Hygieneplänen. Ein Klick auf „Öffnen“ führt direkt zur Aufgabe.</p>
     <div class="row"><span class="badge ${c.over ? 'red' : 'green'}">${c.over} überfällig</span><span class="badge ${c.soon ? 'draft' : 'green'}">${c.soon} in 7 Tagen</span><span class="badge grey">${c.all} insgesamt</span>
       <label class="nw" style="margin-left:auto">Für: <select id="dlWho" data-nokeep="1" style="width:auto;font-size:14px;padding:6px 10px" onchange="dlPerson=this.value;render()"><option value="">ganze Apotheke</option>${activePeople().map(p => `<option value="${esc(p.id)}" ${who === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
     <div class="ftabs" style="margin-top:10px"><button class="${dlArea ? '' : 'on'}" onclick="dlArea='';render()">Alle <span class="n">${items.length}</span></button>${areas.map(k => { const n = items.filter(i => i.area === k).length; return `<button class="${dlArea === k ? 'on' : ''}" onclick="dlArea='${k}';render()">${DL_ICON[k]} ${esc(DL_AREA[k])} <span class="n">${n}</span></button>`; }).join('')}</div></div>
@@ -5251,7 +5174,7 @@ function s3Tiles(tile){
 function rmGet(){
   let o = {}; try { o = JSON.parse(lsGet('remind') || '{}') || {}; } catch(e){}
   const def = canEdit() ? dlAreas() : DL_TEAM;
-  return { on: o.on == null ? 1 : +!!o.on, sys: +!!o.sys, lead: [3, 7, 14, 30].includes(+o.lead) ? +o.lead : 7, person: o.person || '', areas: Array.isArray(o.areas) ? (o.v >= 2 || !canEdit() ? o.areas : [...o.areas, 'dev', 'sup']) : def,   /* v 2: Geräte und Lieferanten (3.1) sind bei älteren Einstellungen erst einmal an */
+  return { on: o.on == null ? 1 : +!!o.on, sys: +!!o.sys, lead: [3, 7, 14, 30].includes(+o.lead) ? +o.lead : 7, person: o.person || '', areas: Array.isArray(o.areas) ? [...new Set([...o.areas, ...(o.v >= 2 || !canEdit() ? [] : ['dev', 'sup']), ...(o.v >= 3 || !o.areas.length ? [] : ['th'])])] : def,   /* v 2: Geräte und Lieferanten (3.1), v 3: Temperatur & Hygiene (3.2) sind bei älteren Einstellungen erst einmal an */
      last: o.last || '', sig: o.sig || '' };
 }
 function rmPut(o){ lsSet('remind', JSON.stringify(o)); }
@@ -5308,7 +5231,7 @@ function remindCardHtml(){
     <div class="row" style="margin-top:10px">${perm === 'default' ? '<button class="btn ghost small" onclick="rmPerm()">🔓 Erlaubnis erteilen</button>' : ''}<button class="btn ghost small" id="rmTest" onclick="rmTest()">🔔 Test-Erinnerung jetzt zeigen</button><button class="btn ghost small" onclick="setView('dl')">⏰ Zur Fristen-Übersicht</button></div></div>`;
 }
 function rmSave(){
-  const o = { ...JSON.parse(lsGet('remind') || '{}'), on: document.getElementById('rmOn').checked ? 1 : 0, sys: document.getElementById('rmSys').checked ? 1 : 0, lead: +document.getElementById('rmLead').value, person: document.getElementById('rmWho').value, areas: [...document.querySelectorAll('.rmA:checked')].map(x => x.value), v: canEdit() ? 2 : undefined, last: '', sig: '' };
+  const o = { ...JSON.parse(lsGet('remind') || '{}'), on: document.getElementById('rmOn').checked ? 1 : 0, sys: document.getElementById('rmSys').checked ? 1 : 0, lead: +document.getElementById('rmLead').value, person: document.getElementById('rmWho').value, areas: [...document.querySelectorAll('.rmA:checked')].map(x => x.value), v: 3, last: '', sig: '' };
   rmPut(o); flash('✓ Gespeichert'); if (o.sys && 'Notification' in window && Notification.permission === 'default') rmPerm(); else render();
 }
 async function rmPerm(){ try { await Notification.requestPermission(); } catch(e){} render(); }
@@ -5322,10 +5245,10 @@ async function rmTest(){
 
 /* ---------- Hilfe, Darstellung ---------- */
 Object.assign(HELP, {
-  dl: ['Fristen und Erinnerungen', `<p style="margin-top:0">Unter <b>⏰ Fristen</b> steht alles, was <b>fällig oder offen</b> ist – aus Handbuch (Überprüfung), Maßnahmen, Selbstinspektion, Audits, Schulungen, Meldungen, Anleitungen, Lesebestätigungen und Managementbewertung.</p>
+  dl: ['Fristen und Erinnerungen', `<p style="margin-top:0">Unter <b>⏰ Fristen</b> steht alles, was <b>fällig oder offen</b> ist – aus Handbuch (Überprüfung), Maßnahmen, Selbstinspektion, Audits, Schulungen, Meldungen, Temperatur- und Hygieneplänen, Lesebestätigungen und Managementbewertung.</p>
     <ul><li><b>🔴 Überfällig</b>, <b>🟠 in 7 Tagen</b>, <b>🟢 in 30 Tagen</b>, <b>⚪ später</b>, <b>📌 ohne Termin</b>.</li><li><b>Bereich wählen</b> (Knöpfe oben) oder <b>„Für“ eine Person</b> – dann sehen Sie nur deren offene Schulungen und Lesebestätigungen.</li><li><b>Öffnen</b> führt direkt zur Aufgabe. <b>📄 Als PDF</b> druckt die Liste.</li></ul>
     <p><b>Erinnerungen einstellen</b> (⚙️ Einstellungen → 🔔 Erinnerungen): Jeder Arbeitsplatz wählt für sich, woran er erinnert wird, wie viele Tage vorher und ob zusätzlich eine <b>Windows-Benachrichtigung</b> kommen soll (Edge fragt einmal nach der Erlaubnis).</p>
-    <p class="small muted">Das Programm erinnert, <b>solange es geöffnet ist</b> – beim Öffnen und danach höchstens einmal täglich mit demselben Stand. Mitarbeiter sehen nur Schulungen, Anleitungen und Lesebestätigungen; die Leitung alles.</p>`]
+    <p class="small muted">Das Programm erinnert, <b>solange es geöffnet ist</b> – beim Öffnen und danach höchstens einmal täglich mit demselben Stand. Mitarbeiter sehen nur Schulungen, Temperatur &amp; Hygiene und Lesebestätigungen; die Leitung alles.</p>`]
 });
 HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'dl');
 (function(){
@@ -5339,7 +5262,7 @@ HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'dl');
 /* ============================================================
    🧭 MANAGEMENTBEWERTUNG (seit 2.8) – jährliche Bewertung des QM-Systems durch die Apothekenleitung
    Das Programm trägt die Zahlen des Zeitraums automatisch zusammen (Audits, Selbstinspektion, Maßnahmen, Fehler & Beschwerden,
-   Schulungen, Lesebestätigungen, Anleitungen, Handbuch); die Leitung bewertet, legt Ziele/Entscheidungen fest und schließt ab.
+   Schulungen, Lesebestätigungen, Temperatur- und Hygienepläne, Handbuch); die Leitung bewertet, legt Ziele/Entscheidungen fest und schließt ab.
    Daten: data.mgmt:[{id,date,people,status:'entwurf'|'zu',snap,snapAt,prevGoals:[{t,res,note}],goals:[t],wirk,aend,res,entsch,
      closedAt,closedBy,createdAt,createdBy}]   Verknüpfung zu Maßnahmen: measures[].mgmt = Bewertungs-ID (Anlass „mgmt“)
    Rhythmus: settings.mgmtMonths (6|12|24, Standard 12)
@@ -5363,14 +5286,14 @@ function mgmtSnap(){
   const msNew = data.measures.filter(m => inP(ts(m.created))), msOpen = data.measures.filter(m => m.status === 'offen');
   const inc = data.incidents.filter(x => inP(x.date)), cl = inc.filter(x => x.status === 'zu');
   const trs = data.trainings.filter(t => inP(t.date) || inP(ts(t.createdAt)) || !t.closedAt); let tn = 0, td = 0; trs.forEach(t => { const s = trStats(t); tn += s.total; td += s.done; });
-  const fr = data.formRec.filter(r => inP(r.date));
-  return { from, to, people: ppl.length, eq: eqSnap(from, to),
+  const fr = data.formRec.filter(r => inP(r.date) && !frmInTh(frmById(r.tpl)));
+  return { from, to, people: ppl.length, eq: eqSnap(from, to), th: thSnap(from, to),
     hb: { kap: rel.filter(x => x.kind === 'kap').length, sop: rel.filter(x => x.kind === 'sop').length, over: rel.filter(x => reviewState(x) === 'over').length, drafts: docs.filter(x => x.draft || !x.v).length, changed: rel.filter(x => inP(ts(x.relAt)) && x.v > 1).length },
     reads: { pairs, done, pct: pairs ? Math.round(done * 100 / pairs) : 100 }, aud, si,
     ms: { neu: msNew.length, open: msOpen.length, over: msOpen.filter(msOver).length, eff: data.measures.filter(m => m.status === 'wirksam' && inP(ts(m.effAt))).length, pending: data.measures.filter(m => m.status === 'erledigt').length },
     inc: { n: inc.length, fehler: inc.filter(x => x.kind === 'fehler').length, beinahe: inc.filter(x => x.kind === 'beinahe').length, besch: inc.filter(x => x.kind === 'besch').length, amk: inc.filter(x => x.kind === 'amk').length, open: data.incidents.filter(incOpen).length, avg: cl.length ? Math.round(cl.reduce((s, x) => s + incAge(x), 0) / cl.length) : 0 },
     tr: { n: trs.length, pct: tn ? Math.round(td * 100 / tn) : 100, open: data.trainings.filter(t => !t.closedAt).length },
-    fr: { n: fr.length, abw: fr.filter(r => frmFlags(r.fields, r.vals).length).length, tpl: data.formTpl.filter(t => !t.off).length } };
+    fr: { n: fr.length, abw: fr.filter(r => frmFlags(r.fields, r.vals).length).length, tpl: data.formTpl.filter(t => !t.off && !frmInTh(t)).length } };
 }
 function mgmtSnapRows(s){
   const sc = s.si.length ? s.si.map(x => fmtDate(x.d) + ': Erfüllungsgrad ' + x.score + ' % (' + x.done + ' von ' + x.total + ' Fragen' + (x.nein ? ', ' + x.nein + ' × Nein' : '') + ')').join('; ') : 'keine Selbstinspektion im Zeitraum';
@@ -5382,8 +5305,8 @@ function mgmtSnapRows(s){
     ['Maßnahmen', s.ms.neu + ' neu angelegt · ' + s.ms.eff + ' als wirksam abgeschlossen · ' + s.ms.open + ' offen (' + s.ms.over + ' überfällig) · ' + s.ms.pending + ' warten auf Wirksamkeitsprüfung'],
     ['Fehler, Beinahe-Fehler, Beschwerden', s.inc.n + ' Meldungen (' + s.inc.fehler + ' Fehler, ' + s.inc.beinahe + ' Beinahe-Fehler, ' + s.inc.besch + ' Beschwerden, ' + s.inc.amk + ' Arzneimittelrisiko) · ' + s.inc.open + ' noch offen' + (s.inc.avg ? ' · Bearbeitung durchschnittlich ' + s.inc.avg + ' Tage' : '')],
     ['Schulungen', s.tr.n + ' Schulungen · Teilnahmequote ' + s.tr.pct + ' % · ' + s.tr.open + ' noch offen'],
-    ['Anleitungen / Protokolle', s.fr.n + ' Einträge in ' + s.fr.tpl + ' Vorlagen · ' + s.fr.abw + ' mit Abweichung'],
-    ...eqSnapRows(s.eq)
+    ...(s.fr && s.fr.n ? [['Anleitungen / Protokolle (früher)', s.fr.n + ' Einträge in ' + s.fr.tpl + ' Vorlagen · ' + s.fr.abw + ' mit Abweichung']] : []),
+    ...thSnapRows(s.th), ...eqSnapRows(s.eq)
   ];
 }
 
@@ -5480,7 +5403,7 @@ function mgmtSection(){
 }
 Object.assign(HELP, {
   mgmt: ['Managementbewertung', `<p style="margin-top:0">Einmal im Jahr bewertet die Apothekenleitung, ob das QM-System <b>funktioniert</b> – das fordern QM-Normen und prüft gern die Behörde. Das Programm erledigt die Fleißarbeit.</p>
-    <ol class="steps"><li>Reiter <b>🧭 Managementbewertung</b> → <b>➕ Neue Managementbewertung</b>. Die <b>Zahlen</b> (Audits, Selbstinspektion, Maßnahmen, Meldungen, Schulungen, Lesebestätigungen, Anleitungen) stehen automatisch da.</li>
+    <ol class="steps"><li>Reiter <b>🧭 Managementbewertung</b> → <b>➕ Neue Managementbewertung</b>. Die <b>Zahlen</b> (Audits, Selbstinspektion, Maßnahmen, Meldungen, Schulungen, Lesebestätigungen, Temperatur- und Hygienepläne) stehen automatisch da.</li>
     <li>Sie tragen ein: Teilnehmer, ob die <b>Ziele der letzten Bewertung</b> erreicht wurden, Ihre <b>Bewertung</b>, Verbesserungsbedarf, Ressourcen, Entscheidungen und <b>neue Qualitätsziele</b>.</li>
     <li>Folgt aus der Bewertung etwas zu tun, legen Sie mit <b>🛠️ Maßnahme</b> eine Maßnahme an (Frist, Verantwortlicher).</li>
     <li><b>✅ Abschließen</b> hält die Zahlen fest. Danach <b>🖨️ Bericht (PDF)</b> drucken und <b>unterschreiben</b>. Die nächste Bewertung wird rechtzeitig angezeigt (⏰ Fristen).</li></ol>
@@ -5499,13 +5422,13 @@ const MODS = {
   ah:    { ic: '🧰', t: 'Arbeitshilfen', d: 'Einzelne Abläufe Schritt für Schritt erklärt – auch von Mitarbeitern selbst geschrieben.' },
   train: { ic: '🎓', t: 'Schulungen', d: 'Schulungen und Unterweisungen mit Nachweis und Quiz.' },
   inc:   { ic: '📝', t: 'Fehler & Beschwerden', d: 'Meldungen von Fehlern, Beinahe-Fehlern und Beschwerden.' },
-  forms: { ic: '📄', t: 'Anleitungen', d: 'Ausfüllbare Anleitungen (z. B. Temperaturprotokoll).' },
+  th:    { ic: '🌡️', t: 'Temperatur & Hygiene', d: 'Temperatur- und Hygienepläne mit Monatsübersicht, Lücken und Kurve.' },
   dev:   { ic: '🔧', t: 'Geräte & Prüfmittel', d: 'Wartung, Kalibrierung und Eichung mit Terminen und Nachweisen.' },
   sup:   { ic: '🚚', t: 'Lieferanten', d: 'Lieferanten mit Bewertung und Reklamationen.' },
   mgmt:  { ic: '🧭', t: 'Managementbewertung', d: 'Jährliche Bewertung des QM durch die Leitung.' }
 };
-const MOD_VIEW = { dev: 'dev', sup: 'sup', dfl: 'dfl', ah: 'ah', train: 'train', inc: 'inc', forms: 'forms', mgmt: 'mgmt' };
-const MOD_AREA = { dev: 'dev', sup: 'sup', train: 'train', inc: 'inc', forms: 'forms', mgmt: 'mgmt' };   // Bereich in der Fristen-Übersicht → Schlüssel
+const MOD_VIEW = { th: 'th', dev: 'dev', sup: 'sup', dfl: 'dfl', ah: 'ah', train: 'train', inc: 'inc', mgmt: 'mgmt' };
+const MOD_AREA = { th: 'th', dev: 'dev', sup: 'sup', train: 'train', inc: 'inc', mgmt: 'mgmt' };   // Bereich in der Fristen-Übersicht → Schlüssel
 function modOn(k){ const m = S().mods; return !(m && typeof m === 'object' && m[k] === 0) ; }
 function modSet(k, on){
   if (!lead()) return;
@@ -5526,7 +5449,7 @@ const SET_SECS = [
   ['hb', '📘 Handbuch', 'Reiter: Handbuch · Arbeitshilfen · Links · Archiv', 'lead'],
   ['dl', '⏰ Fristen', 'Reiter: Fristen (und die Erinnerungen oben im Programm)', 'all'],
   ['q', '✅ Qualität', 'Reiter: Interne Audits · Selbstinspektion · Maßnahmen · Fehler & Beschwerden · Managementbewertung', 'lead'],
-  ['al', '🏪 Alltag', 'Reiter: Formulare · Anleitungen · Schulungen · Geräte · Lieferanten', 'lead'],
+  ['al', '🏪 Alltag', 'Reiter: Formulare · Temperatur & Hygiene · Schulungen · Geräte · Lieferanten', 'lead'],
   ['allg', '⚙️ Allgemein', 'Mitarbeiter, Rechte, Sicherung, dieser PC, App', 'all']
 ];
 function setRhythmCard(){
@@ -5545,7 +5468,7 @@ function setSecHtml(k){
   if (k === 'hb') return setCardApo() + setCardGroups() + setCardVarch() + modsCardHtml(['ah']);
   if (k === 'dl') return (typeof remindCardHtml === 'function' ? remindCardHtml() : '');
   if (k === 'q') return setRhythmCard() + modsCardHtml(['inc', 'mgmt']) + '<div class="card"><p class="small muted" style="margin:0">💡 Die eigenen Fragen der Selbstinspektion und die Auditfragen ändern Sie direkt in den Reitern <b>Selbstinspektion</b> bzw. <b>Interne Audits</b>.</p></div>';
-  if (k === 'al') return `<div class="card"><h2>⏱️ Bewertung der Lieferanten</h2><div class="row"><span>Lieferanten bewerten:</span><select id="stSup" data-nokeep="1" style="width:auto" onchange="setSupMonths(this.value)">${[6, 12, 24, 36].map(m => `<option value="${m}" ${supMonths() === m ? 'selected' : ''}>alle ${m} Monate</option>`).join('')}</select></div><p class="small muted" style="margin-bottom:0">Reiter 🏪 Alltag › Lieferanten. Gilt für alle Lieferanten, bei denen nichts anderes eingetragen ist. Die Abstände für Geräte stellen Sie direkt beim Gerät ein.</p></div>` + modsCardHtml(['dfl', 'forms', 'train', 'dev', 'sup']) + '<div class="card"><p class="small muted" style="margin:0">💡 Vorlagen für Anleitungen legen Sie im Reiter <b>Anleitungen</b> an, Kategorien für Formulare im Reiter <b>Formulare</b> („📁 Neue Kategorie“).</p></div>';
+  if (k === 'al') return `<div class="card"><h2>⏱️ Bewertung der Lieferanten</h2><div class="row"><span>Lieferanten bewerten:</span><select id="stSup" data-nokeep="1" style="width:auto" onchange="setSupMonths(this.value)">${[6, 12, 24, 36].map(m => `<option value="${m}" ${supMonths() === m ? 'selected' : ''}>alle ${m} Monate</option>`).join('')}</select></div><p class="small muted" style="margin-bottom:0">Reiter 🏪 Alltag › Lieferanten. Gilt für alle Lieferanten, bei denen nichts anderes eingetragen ist. Die Abstände für Geräte stellen Sie direkt beim Gerät ein.</p></div>` + modsCardHtml(['dfl', 'th', 'train', 'dev', 'sup']) + thSetCard() + thOldCard() + '<div class="card"><p class="small muted" style="margin:0">💡 Temperatur- und Hygienepläne legen Sie im Reiter <b>Temperatur &amp; Hygiene</b> an, Kategorien für Formulare im Reiter <b>Formulare</b> („📁 Neue Kategorie“).</p></div>';
   return (L ? setCardPeople() + setCardPin() + setCardBackup() : '') + setCardPc() + installCard() + (!L ? loginCard() : '');
 }
 function renderSettings(){
@@ -5556,7 +5479,7 @@ function renderSettings(){
 }
 
 /* ---------- Reiter in Gruppen ---------- */
-const TAB_GROUPS = [['g_hb', '📘 Handbuch', ['hb', 'ah', 'links', 'archiv']], ['g_dl', '⏰ Fristen', ['dl']], ['g_q', '✅ Qualität', ['reads', 'si', 'mass', 'inc', 'mgmt']], ['g_al', '🏪 Alltag', ['dfl', 'forms', 'train', 'dev', 'sup']], ['g_h', '⚙️ Hilfe & Einstellungen', ['hilfe', 'settings']]];
+const TAB_GROUPS = [['g_hb', '📘 Handbuch', ['hb', 'ah', 'links', 'archiv']], ['g_dl', '⏰ Fristen', ['dl']], ['g_q', '✅ Qualität', ['reads', 'si', 'mass', 'inc', 'mgmt']], ['g_al', '🏪 Alltag', ['dfl', 'th', 'train', 'dev', 'sup']], ['g_h', '⚙️ Hilfe & Einstellungen', ['hilfe', 'settings']]];
 function viewOk(v){
   const e = VIEWS.find(x => x[0] === v); if (!e) return false;
   for (const [m, vv] of Object.entries(MOD_VIEW)) if (vv === v && !modOn(m)) return false;
@@ -5690,12 +5613,12 @@ HELP_ORDER.push('mods');
    Dateien liegen im Unterordner „Formulare“ des QM-Ordners (wie „Originale“), in den Daten nur Verzeichnis + Suchtext.
    dfCats:[{id,name,parent}]  (Unterordner beliebig verschachtelt, bis Tiefe 4)
    dfiles:[{id,title,fname,path,size,ext,cat,note,text,at,by,updatedAt,updatedBy}]   text = Suchtext (nur .docx/.txt/.csv)
-   Gemeinsame Suche (Name / Inhalt / beides) auch für Arbeitshilfen und Anleitungen: SM, smBar, smMatch
+   Gemeinsame Suche (Name / Inhalt / beides) auch für Arbeitshilfen: SM, smBar, smMatch
    ============================================================ */
 const DF_DIR = 'Formulare', DF_MAX = 30 * 1024 * 1024, DF_DEPTH = 4;
 const DF_BLOCK = ['exe', 'bat', 'cmd', 'com', 'msi', 'ps1', 'vbs', 'js', 'jar', 'scr', 'lnk', 'html', 'htm', 'hta', 'dll'];
 let dfCur = '', dfBusy = false;
-const SM = { dfl: 'both', forms: 'both', ah: 'both' }, SQ = { dfl: '', forms: '' };
+const SM = { dfl: 'both', ah: 'both' }, SQ = { dfl: '' };
 
 /* ---------- gemeinsame Suche ---------- */
 function smBar(key, ph, onInput, onChange, val){
@@ -5888,7 +5811,7 @@ HELP.dfl = ['Formulare (Dateien ablegen und drucken)', `<p style="margin-top:0">
   <li><b>Drucken:</b> „🖨️ Drucken“. Bei Word-Dateien wird der Inhalt für den Druck umgesetzt – das Aussehen kann leicht vom Original abweichen. Für einen <b>originalgetreuen</b> Ausdruck: „⬇️ Öffnen“ und in Word drucken. PDF-Dateien öffnen sich zum Drucken in einem neuen Fenster.</li>
   <li><b>Suchen:</b> Suchfeld oben; daneben wählen Sie „in Name und Inhalt“, „nur im Namen“ oder „nur im Inhalt“. Der Inhalt ist bei <b>Word-Dateien (.docx)</b> und Textdateien durchsuchbar, bei PDF nur Name und Beschreibung.</li></ul>
   <p class="small muted">Nicht erlaubt sind Programmdateien (z. B. .exe). Bitte keine Patientendaten ablegen.</p>`];
-HELP_ORDER.splice(HELP_ORDER.indexOf('forms'), 0, 'dfl');
+HELP_ORDER.splice(HELP_ORDER.indexOf('inc') + 1, 0, 'dfl');
 
 (function(){
   const st = document.createElement('style');
@@ -6233,6 +6156,7 @@ function eqDlItems(add){
   });
 }
 function s4Badge(k){
+  if (k === 'th') { const n = thDueCount(); return n ? ` <span class="count red" title="jetzt einzutragen">${n}</span>` : ''; }
   if (k === 'dev') { const n = data.devices.filter(x => ['defekt', 'over'].includes(devState(x))).length; return n ? ` <span class="count red" title="defekt oder Prüfung überfällig">${n}</span>` : ''; }
   if (k === 'sup' && canEdit()) { const n = data.suppliers.filter(x => !x.off && ((supNext(x) && supNext(x) < today()) || (x.permitUntil && x.permitUntil < today()))).length; return n ? ` <span class="count red" title="Bewertung oder Erlaubnis überfällig">${n}</span>` : ''; }
   return '';
@@ -6241,7 +6165,7 @@ function s4Badge(k){
 function s4Tiles(tile){
   const dv = data.devices.filter(x => !x.off), bad = dv.filter(x => ['defekt', 'over'].includes(devState(x))).length, soon = dv.filter(x => devState(x) === 'soon').length;
   const sp = data.suppliers.filter(x => !x.off), so = sp.filter(x => supNext(x) && supNext(x) < today()).length, sn = sp.filter(x => !x.evals.length).length;
-  return (dv.length && modOn('dev') ? tile('🔧', 'Geräte', bad || soon, bad ? 'defekt oder überfällig' : soon ? 'Prüfung in 30 Tagen' : 'alles in Ordnung', bad ? 'bad' : soon ? 'mid' : 'good', "devOpen('')") : '')
+  return thTile(tile) + (dv.length && modOn('dev') ? tile('🔧', 'Geräte', bad || soon, bad ? 'defekt oder überfällig' : soon ? 'Prüfung in 30 Tagen' : 'alles in Ordnung', bad ? 'bad' : soon ? 'mid' : 'good', "devOpen('')") : '')
     + (sp.length && modOn('sup') ? tile('🚚', 'Lieferanten', so || sn, so ? 'Bewertung überfällig' : sn ? 'noch nicht bewertet' : 'alle bewertet', so ? 'bad' : sn ? 'mid' : 'good', "supOpen('')") : '');
 }
 function eqSnap(from, to){
@@ -6272,7 +6196,345 @@ HELP.sup = ['Lieferanten', `<p style="margin-top:0">Liste Ihrer Lieferanten und 
   <li><b>Reklamation:</b> kann jede/r eintragen. Bei der nächsten Bewertung sehen Sie, wie viele es gab.</li>
   <li><b>Erlaubnis / Zertifikat:</b> Mit „gültig bis“ werden Sie rechtzeitig erinnert.</li></ul>
   <p>Wie oft bewertet wird, stellen Sie unter ⚙️ Einstellungen → <b>🏪 Alltag</b> ein; für einzelne Lieferanten auch direkt beim Lieferanten.</p>`];
-HELP_ORDER.splice(HELP_ORDER.indexOf('forms') + 1, 0, 'dev', 'sup');
+HELP_ORDER.splice(HELP_ORDER.indexOf('dfl') + 1, 0, 'dev', 'sup');
+
+/* ============================================================
+   🌡️ TEMPERATUR- & HYGIENEPLÄNE (seit 3.2)
+   Baut auf Vorlagen und Einträgen (p12) auf: Ein Plan ist eine Vorlage in data.formTpl mit th:'temp'|'hyg', die Einträge liegen in data.formRec.
+   Zusätzliche Felder der Vorlage: days:[0..6] (Wochentage, 0 = Sonntag), thSince (ab wann Lücken zählen),
+   gaps:{JJJJ-MM-TT:{note,by,at}} (Grund einer Lücke; Schlüssel = erster Tag des Zeitraums).
+   settings.thClosed:{JJJJ-MM-TT:Grund} = geschlossene Tage (Feiertag, Betriebsferien) – gelten für alle Pläne.
+   Lücken werden nie automatisch gefüllt. Eintragen und Grund notieren: alle. Geschlossene Tage: canEdit(). Pläne anlegen/ändern: canRelease().
+   Ausgeschaltet (settings.mods.th = 0): die Pläne ruhen, alle Daten bleiben erhalten.
+   ============================================================ */
+const TH_KIND = { temp: ['🌡️', 'Temperaturplan', 'Temperatur'], hyg: ['🧽', 'Hygieneplan', 'Hygiene'] };
+const TH_WD = [[1, 'Mo'], [2, 'Di'], [3, 'Mi'], [4, 'Do'], [5, 'Fr'], [6, 'Sa'], [0, 'So']];
+const TH_MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const TH_COL = ['#1f7a4d', '#2a78d6', '#a9812f'];   // geprüft: unterscheidbar auch bei Farbfehlsichtigkeit, Kontrast ≥ 3:1
+/* allgemeine Beispiele ohne Gewähr – Sollbereiche und Aufgaben prüft die Apotheke selbst */
+const TH_MT = [['Arzneimittel-Kühlschrank', 2, 8, 1, 0], ['Lagerraum / Offizin', 15, 25, 0, 0], ['Rezeptur', 15, 25, 0, 1], ['Tiefkühlschrank', -25, -15, 1, 0]];
+const TH_MH = [
+  ['Rezeptur – täglich', 'tag', ['Arbeitsflächen – reinigen und desinfizieren', 'Waage und Geräte – reinigen', 'Waschbecken und Armaturen – reinigen', 'Abfall – entsorgen', 'Seife, Desinfektionsmittel, Handtücher – auffüllen']],
+  ['Rezeptur – wöchentlich', 'woche', ['Schränke und Regale außen – abwischen', 'Fußboden – gründlich reinigen', 'Türgriffe und Schalter – desinfizieren', 'Kittel – wechseln']],
+  ['Offizin – täglich', 'tag', ['Handverkaufstische – reinigen', 'Kartenterminals und Kontaktflächen – desinfizieren', 'Fußboden – reinigen']],
+  ['Kühlschrank und Lager – monatlich', 'monat', ['Kühlschrank innen – auswischen', 'Türdichtung – prüfen und reinigen', 'Lagerregale – entstauben']]
+];
+let thCur = '', thRef = '', thSpan = 0, thN = null, thCh = {}, thArch = false;
+
+/* ---------- Grundlagen ---------- */
+function frmInTh(t){ return !!(t && t.th); }     // Plan (im Unterschied zu einer früheren Anleitung)
+function thPlans(off){ return frmList(off).filter(t => t.th).sort((a, b) => (a.th === b.th ? 0 : a.th === 'temp' ? -1 : 1)); }
+function thD(iso, n){ const [y, m, d] = iso.split('-').map(Number); return isoDate(new Date(y, m - 1, d + n)); }
+function thDow(iso){ const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getDay(); }
+function thMonday(iso){ return thD(iso, -((thDow(iso) + 6) % 7)); }
+function thKW(iso){ const th = thD(thMonday(iso), 3), y = +th.slice(0, 4), [, m, d] = th.split('-').map(Number); return Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000 / 7) + 1; }
+function thClosed(){ const c = S().thClosed; return c && typeof c === 'object' ? c : {}; }
+function thDays(t){ return Array.isArray(t.days) && t.days.length ? t.days : [1, 2, 3, 4, 5, 6]; }
+function thDaysTxt(t){ const d = thDays(t); return d.length === 7 ? 'jeden Tag' : TH_WD.filter(x => d.includes(x[0])).map(x => x[1]).join(', '); }
+function thOpenDay(t, iso){ return thDays(t).includes(thDow(iso)) && !(iso in thClosed()); }
+function thSince(t){ return t.thSince || isoDate(new Date(t.createdAt || Date.now())); }
+/* Wird in diesem Zeitraum ein Eintrag erwartet? */
+function thExpect(t, from, to){
+  if (!t.freq || to < thSince(t)) return false;
+  for (let x = from; x <= to; x = thD(x, 1)) if (thOpenDay(t, x)) return true;
+  return false;
+}
+function thBadF(r){ return new Set(frmFlags(r.fields, r.vals).map(x => x.f.id)); }
+/* Spalten (Tage, Wochen oder Monate), deren erster Tag zwischen a und b liegt */
+function thCols(t, a, b){
+  const td = today(), by = {}, out = []; frmRecs(t.id).forEach(r => (by[r.date] = by[r.date] || []).push(r));
+  let x = t.freq === 'woche' ? (thMonday(a) < a ? thD(thMonday(a), 7) : a) : t.freq === 'monat' ? (a.slice(8) === '01' ? a : addMonths(a.slice(0, 8) + '01', 1)) : a;
+  while (x <= b) {
+    const to = t.freq === 'woche' ? thD(x, 6) : t.freq === 'monat' ? thD(addMonths(x, 1), -1) : x, recs = [];
+    for (let d = x; d <= to; d = thD(d, 1)) if (by[d]) recs.push(...by[d].sort((p, q) => (p.createdAt || 0) - (q.createdAt || 0)));
+    const exp = thExpect(t, x, to), g = t.gaps && t.gaps[x];
+    let st;
+    if (recs.length) { const checks = [...new Set(recs.flatMap(r => r.fields.filter(f => f.t === 'check').map(f => f.id)))]; st = recs.some(r => frmFlags(r.fields, r.vals).length) ? 'bad' : t.th === 'hyg' && checks.some(id => !recs.some(r => r.vals[id])) ? 'part' : 'ok'; }
+    else st = x > td ? 'future' : !exp ? (to < thSince(t) ? 'pre' : 'closed') : to >= td ? 'due' : g ? 'why' : 'gap';
+    out.push({ from: x, to, recs, exp, st, why: g || null, lab: t.freq === 'woche' ? 'KW ' + thKW(x) : t.freq === 'monat' ? TH_MON[+x.slice(5, 7) - 1].slice(0, 3) : String(+x.slice(8)), sub: t.freq === 'woche' ? x.slice(8) + '.' + x.slice(5, 7) + '.' : t.freq === 'monat' ? x.slice(0, 4) : TH_WD.find(w => w[0] === thDow(x))[1] });
+    x = thD(to, 1);
+  }
+  return out;
+}
+const TH_ST = { ok: 'erledigt', bad: 'Abweichung', part: 'teilweise erledigt', gap: 'Lücke – kein Eintrag', why: 'Lücke mit Begründung', due: 'jetzt fällig', closed: 'kein Eintrag nötig', pre: 'vor Beginn des Plans', future: '' };
+const TH_SY = { ok: '✓', bad: '⚠', part: '½', gap: '!', why: '✎', due: '…', closed: '', pre: '', future: '' };
+function thPer(t, ref){   // Zeitraum der Ansicht: Tagesplan = Monat, Wochenplan = Quartal, Monatsplan = Jahr
+  const y = +ref.slice(0, 4), m = +ref.slice(5, 7);
+  if (t.freq === 'woche') { const q = Math.floor((m - 1) / 3), a = y + '-' + pad(q * 3 + 1) + '-01'; return { a, b: thD(addMonths(a, 3), -1), n: 3, t: (q + 1) + '. Quartal ' + y }; }
+  if (t.freq === 'monat') return { a: y + '-01-01', b: y + '-12-31', n: 12, t: 'Jahr ' + y };
+  const a = y + '-' + pad(m) + '-01'; return { a, b: thD(addMonths(a, 1), -1), n: 1, t: TH_MON[m - 1] + ' ' + y };
+}
+function thStats(t, cols){
+  const e = cols.filter(c => c.exp && !['due', 'future'].includes(c.st)), rs = cols.flatMap(c => c.recs), first = t.fields.find(f => f.t === 'num');
+  const v = t.th === 'temp' && first ? rs.flatMap(r => r.fields.filter(f => f.t === 'num' && (f.unit || '') === (first.unit || '') && frmIsNum(r.vals[f.id])).map(f => +r.vals[f.id])) : [];
+  return { need: e.length, done: e.filter(c => c.recs.length).length, gaps: e.filter(c => c.st === 'gap').length, why: e.filter(c => c.st === 'why').length, bad: rs.filter(r => frmFlags(r.fields, r.vals).length).length, part: cols.filter(c => c.st === 'part').length, n: rs.length,
+    min: v.length ? Math.min(...v) : null, max: v.length ? Math.max(...v) : null, unit: first ? first.unit || '' : '' };
+}
+function thPct(s){ return s.need ? Math.floor(s.done * 100 / s.need) + ' %' : '–'; }
+/* offene Lücken der letzten Zeit (für Fristen und Startseite) */
+function thGaps(t){ return thCols(t, thD(today(), t.freq === 'monat' ? -62 : -30), today()).filter(c => c.st === 'gap'); }
+
+/* ---------- Aufbereiten geladener Daten (aus normData) ---------- */
+function thNorm(d){
+  const iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v), obj = v => v && typeof v === 'object' && !Array.isArray(v);
+  d.formTpl.forEach(t => {
+    if (t.th && !TH_KIND[t.th]) delete t.th; if (!t.th) return;
+    t.days = Array.isArray(t.days) ? [...new Set(t.days.filter(n => Number.isInteger(n) && n >= 0 && n <= 6))] : []; if (!t.days.length) t.days = [1, 2, 3, 4, 5, 6];
+    if (!FRM_FREQ[t.freq]) t.freq = ''; if (!iso(t.thSince)) t.thSince = isoDate(new Date(t.createdAt || Date.now()));
+    const g = {}; if (obj(t.gaps)) for (const [k, v] of Object.entries(t.gaps)) if (iso(k) && obj(v)) g[k] = { note: String(v.note || ''), by: String(v.by || ''), at: +v.at || 0 }; t.gaps = g;
+  });
+  if (d.settings.thClosed !== undefined) { const c = {}; if (obj(d.settings.thClosed)) for (const [k, v] of Object.entries(d.settings.thClosed)) if (iso(k)) c[k] = String(v || ''); d.settings.thClosed = c; }
+}
+
+/* ---------- Reiter ---------- */
+function thOpen(id){ thCur = id; thRef = today(); thSpan = 0; view = 'th'; render(); window.scrollTo(0, 0); }
+function thBadge(t){
+  if (t.off) return '<span class="badge grey">archiviert</span>';
+  const d = frmDue(t), g = thGaps(t).length;
+  return (d === 'due' ? `<span class="badge draft">${esc(frmDueTxt(t).replace('ausgefüllt', 'eingetragen'))}</span>` : d === 'ok' ? '<span class="badge green">✓ aktuell</span>' : t.freq ? '<span class="badge grey">heute kein Eintrag nötig</span>' : '') + (g ? ` <span class="badge red">${g} Lücke${g === 1 ? '' : 'n'} in letzter Zeit</span>` : '');
+}
+function thClick(t, c){
+  if (c.recs.length === 1) return `frmRecDlg(${jsq(c.recs[0].id)})`;
+  if (c.recs.length) return `thDayDlg(${jsq(t.id)},${jsq(c.from)})`;
+  if (t.off) return ''; if (c.st === 'due') return `frmFill(${jsq(t.id)})`;
+  return ['gap', 'why'].includes(c.st) ? `thGapDlg(${jsq(t.id)},${jsq(c.from)})` : '';
+}
+function thTip(t, c){ return (c.from === c.to ? fmtDate(c.from) : fmtDate(c.from) + ' – ' + fmtDate(c.to)) + (TH_ST[c.st] ? ': ' + (c.st === 'closed' && thClosed()[c.from] ? 'geschlossen (' + thClosed()[c.from] + ')' : TH_ST[c.st]) : '') + (c.why ? ' (' + c.why.note + ')' : '') + (c.recs.length ? ' – ' + c.recs.map(r => r.by).join(', ') : ''); }
+function thCell(t, c, txt){ const k = thClick(t, c); return `<button class="thc ${c.st}" ${k ? `onclick="${k}"` : 'disabled'} title="${esc(thTip(t, c))}" aria-label="${esc(thTip(t, c))}">${txt != null ? txt : TH_SY[c.st]}</button>`; }
+function thLegend(){ return `<div class="small muted thleg">${['ok', 'part', 'bad', 'gap', 'why', 'due', 'closed'].map(k => `<span><i class="thc ${k}">${TH_SY[k]}</i> ${TH_ST[k]}</span>`).join('')}</div>`; }
+function renderTh(){
+  const t = thCur ? frmById(thCur) : null; if (thCur && (!t || !t.th || (t.off && !canRelease()))) thCur = '';
+  if (thCur) return renderThDetail(t);
+  const R = canRelease(), ps = thPlans(false), ar = R ? thPlans(true) : [];
+  const card = x => { const back = x.freq === 'woche' ? 55 : x.freq === 'monat' ? 240 : 13, cs = thCols(x, thD(today(), -back), today());
+    return `<div class="card frm ${frmDue(x) === 'due' ? 'thdue' : ''}" id="th_${esc(x.id)}"><div class="row"><div style="flex:1;min-width:240px;cursor:pointer" onclick="thOpen(${jsq(x.id)})"><b style="font-size:17px">${x.no ? `<span style="color:var(--gold)">${esc(x.no)}</span> ` : ''}${esc(x.title)}</b> ${thBadge(x)}
+      <div class="small muted">${esc(FRM_FREQ[x.freq] || '')}${x.freq === 'tag' ? ' (' + esc(thDaysTxt(x)) + ')' : ''}${x.th === 'temp' ? x.fields.filter(f => f.t === 'num' && frmRange(f)).slice(0, 1).map(f => ' · ' + esc(frmRange(f))).join('') : ' · ' + x.fields.filter(f => f.t === 'check').length + ' Aufgaben'}</div></div>
+      <div class="row"><button class="btn gold" onclick="frmFill(${jsq(x.id)})">✏️ Eintragen</button><button class="btn ghost small" onclick="thOpen(${jsq(x.id)})">📊 Übersicht ›</button></div></div>
+      <div class="thstrip"><span class="small muted">${{ woche: 'Letzte Wochen', monat: 'Letzte Monate' }[x.freq] || 'Letzte 14 Tage'}:</span>${cs.map(c => `<span class="thsc">${thCell(x, c)}<small>${esc(x.freq === 'tag' || !x.freq ? c.sub : c.lab)}</small></span>`).join('')}</div></div>`; };
+  app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">🌡️ Temperatur &amp; Hygiene ${helpBtn('th')}</h2>${ps.length ? '<button class="btn ghost small" onclick="thReportDlg()">📄 Monatsbericht (PDF)</button>' : ''}${canEdit() ? '<button class="btn ghost small" onclick="thClosedDlg()">🚪 Geschlossene Tage</button>' : ''}
+      ${R ? `<button class="btn gold" onclick="thNewDlg('temp')">➕ Temperaturplan</button><button class="btn gold" onclick="thNewDlg('hyg')">➕ Hygieneplan</button>` : ''}</div>
+    <p class="small muted" style="margin-bottom:0">Hier tragen alle ein, was regelmäßig <b>gemessen oder gereinigt</b> wird. Das Programm zeigt sofort, wo ein Eintrag fehlt. Die Werte werden <b>von Hand</b> eingetragen.</p>${ps.length ? thLegend() : ''}</div>
+    ${['temp', 'hyg'].map(k => { const l = ps.filter(x => x.th === k); return l.length ? `<h3 style="margin:14px 0 8px">${TH_KIND[k][0]} ${TH_KIND[k][2]}</h3>${l.map(card).join('')}` : ''; }).join('')}
+    ${!ps.length ? `<div class="card"><p class="empty">Noch keine Pläne.${R ? ' Klicken Sie oben auf „➕ Temperaturplan“ oder „➕ Hygieneplan“.' : ' Neue Pläne legt die Leitung an.'}</p></div>` : ''}
+    ${R && thOld().length ? `<div class="card"><p class="small" style="margin:0">💡 Es gibt noch <b>${thOld().length} frühere Anleitung${thOld().length === 1 ? '' : 'en'}</b> aus dem entfernten Reiter „Anleitungen“. <button class="btn ghost small" onclick="setSec='al';setView('settings');setTimeout(()=>document.getElementById('thOld')?.scrollIntoView(),60)">Ansehen oder übernehmen →</button></p></div>` : ''}
+    ${ar.length ? `<div class="card"><details id="thArchD"><summary><b>🗄️ Archivierte Pläne (${ar.length})</b></summary>${ar.map(x => `<div class="dfrow"><div style="flex:1">${esc((x.no ? x.no + ' ' : '') + x.title)}</div><button class="btn ghost small" onclick="thOpen(${jsq(x.id)})">Öffnen ›</button></div>`).join('')}</details></div>` : ''}`;
+}
+/* Wert einer Zeile in einer Spalte (mehrere Einträge am selben Tag werden zusammengefasst) */
+function thVal(f, c){
+  const rs = c.recs.filter(r => r.fields.some(x => x.id === f.id)); if (!rs.length) return { v: '', bad: false };
+  const bad = rs.find(r => thBadF(r).has(f.id)), r = bad || rs[rs.length - 1], fo = r.fields.find(x => x.id === f.id), v = r.vals[f.id];
+  if (f.t === 'check') return { v: rs.some(z => z.vals[f.id]) ? '✓' : '–', bad: false };
+  if (f.t === 'yn') return { v: v === 'ja' ? '✓' : v === 'nein' ? 'Nein' : v === 'na' ? 'entf.' : '', bad: !!bad };
+  if (f.t === 'num') return { v: v === '' || v == null ? '' : frmNum(v), bad: !!bad, n: rs.length };
+  const x = frmValTxt(fo, v); return { v: x, bad: false, txt: 1 };
+}
+function thRows(t, cols){   // aktuelle Felder + frühere Felder, zu denen es im Zeitraum Werte gibt
+  const out = t.fields.filter(f => f.t !== 'area'), ids = new Set(t.fields.map(f => f.id));
+  cols.forEach(c => c.recs.forEach(r => r.fields.forEach(f => { if (!ids.has(f.id) && !['area', 'head'].includes(f.t)) { ids.add(f.id); out.push({ ...f, label: f.label + ' (früher)' }); } })));
+  return out;
+}
+function thGrid(t, cols, print){
+  const short = s => s.length > 9 ? s.slice(0, 8) + '…' : s;
+  return `<table class="${print ? 's2 thp' : 'thg'}"><thead><tr><th class="l"></th>${cols.map(c => `<th class="${c.st === 'closed' ? 'c' : ''}">${esc(c.lab)}<br><small>${esc(c.sub)}</small></th>`).join('')}</tr></thead><tbody>
+    <tr><td class="l"><b>Stand</b></td>${cols.map(c => print ? `<td class="${c.st}">${TH_SY[c.st]}</td>` : `<td>${thCell(t, c)}</td>`).join('')}</tr>
+    ${thRows(t, cols).map(f => f.t === 'head' ? `<tr><td class="l h" colspan="${cols.length + 1}"><b>${esc(f.label)}</b></td></tr>` : `<tr><td class="l">${esc(f.label)}${f.unit ? ' (' + esc(f.unit) + ')' : ''}${frmRange(f) ? `<br><small>${esc(frmRange(f))}</small>` : ''}</td>${cols.map(c => { const v = thVal(f, c); return `<td class="${v.bad ? 'x' : c.st === 'closed' || c.st === 'pre' ? 'c' : ''}" ${v.txt ? `title="${esc(v.v)}"` : ''}>${esc(v.txt ? short(v.v) : v.v)}${v.n > 1 ? `<sup title="${v.n} Einträge">${v.n}×</sup>` : ''}</td>`; }).join('')}</tr>`).join('')}
+    <tr><td class="l">Eingetragen von</td>${cols.map(c => `<td class="w">${esc([...new Set(c.recs.map(r => { const p = data.people.find(z => z.name === r.by); return p && p.short ? p.short : String(r.by || '').split(/\s+/).map(w => w[0] || '').join(''); }))].join(', '))}</td>`).join('')}</tr></tbody></table>`;
+}
+function thTiles(t, s){
+  const tl = (v, l, c) => `<div class="thtile ${c || ''}"><b>${v}</b><span>${l}</span></div>`;
+  return `<div class="thtiles">${tl(s.done + ' von ' + s.need, 'erfasst (' + thPct(s) + ')')}${tl((s.gaps ? '⚠ ' : '') + (s.gaps + s.why), 'Lücken' + (s.why ? ' (' + s.why + ' begründet)' : ''), s.gaps ? 'bad' : '')}${tl((s.bad ? '⚠ ' : '') + s.bad, 'Einträge mit Abweichung', s.bad ? 'bad' : '')}${t.th === 'temp' ? (s.min != null ? tl(frmNum(s.min) + ' bis ' + frmNum(s.max) + ' ' + esc(s.unit), 'kleinster und größter Wert') : '') : tl(s.part, 'nur teilweise erledigt')}</div>`;
+}
+function renderThDetail(t){
+  const R = canRelease(), p = thPer(t, thRef = thRef || today()), cols = thCols(t, p.a, p.b), s = thStats(t, cols), open = t.counter ? cols.flatMap(c => c.recs).filter(r => !r.counter) : [];
+  const span = thSpan || (t.freq === 'woche' ? 3 : t.freq === 'monat' ? 12 : 1), ca = addMonths(addMonths(p.a, p.n), -span) < p.a ? addMonths(addMonths(p.a, p.n), -span) : p.a;
+  app().innerHTML = `<div class="card"><div class="row"><button class="btn ghost small" onclick="thOpen('')">‹ Alle Pläne</button><span style="flex:1"></span>${!t.off ? `<button class="btn gold" onclick="frmFill(${jsq(t.id)})">✏️ Eintragen</button>` : ''}</div>
+      <h2 style="margin:14px 0 6px">${TH_KIND[t.th][0]} ${t.no ? esc(t.no) + ' ' : ''}${esc(t.title)} ${thBadge(t)}</h2>${t.descr ? `<p class="small" style="margin:0 0 8px">${nl2br(t.descr)}</p>` : ''}
+      <div class="row"><button class="btn ghost small" title="früher" aria-label="früherer Zeitraum" onclick="thRef=${jsq(addMonths(p.a, -p.n))};render()">‹</button><b style="min-width:150px;text-align:center">${p.t}</b><button class="btn ghost small" title="später" aria-label="späterer Zeitraum" ${p.b >= today() ? 'disabled' : ''} onclick="thRef=${jsq(addMonths(p.a, p.n))};render()">›</button>
+        <span style="flex:1"></span><button class="btn ghost small" onclick="thPdf([${jsq(t.id)}],${jsq(p.a)})">📄 Bericht als PDF</button><button class="btn ghost small" onclick="frmBlankPdf(${jsq(t.id)},true)">🖨️ Leeres Blatt (Papier)</button>${canEdit() && open.length ? `<button class="btn green small" onclick="frmCounterAll(${jsq(t.id)},${esc(JSON.stringify(open.map(r => r.id)))})">✍️ ${open.length} gegenzeichnen</button>` : ''}</div>
+      ${thTiles(t, s)}</div>
+    <div class="card"><h2>🗓️ Übersicht ${p.t}</h2><div style="overflow:auto">${thGrid(t, cols)}</div>${thLegend()}<p class="small muted" style="margin-bottom:0">Klicken Sie in der Zeile „Stand“ auf ein Feld, um den Eintrag anzusehen oder eine Lücke zu klären.</p></div>
+    ${t.th === 'temp' ? `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📈 Verlauf</h2><label class="nw small">Zeitraum: <select id="thSpanS" data-nokeep="1" style="width:auto;font-size:14px;padding:6px 10px" onchange="thSpan=+this.value;render()">${[[1, '1 Monat'], [3, '3 Monate'], [12, '12 Monate']].filter(o => o[0] >= p.n).map(o => `<option value="${o[0]}" ${span === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label></div>${thChart(t, ca, p.b)}</div>` : ''}
+    ${R ? `<div class="row"><button class="btn ghost small" onclick="frmTplDlg(${jsq(t.id)})">⚙️ Plan ändern</button><button class="btn ghost small" onclick="frmArchive(${jsq(t.id)},${!t.off})">${t.off ? '↩ Wiederherstellen' : '🗄️ Archivieren'}</button>${lead() && !frmRecs(t.id).length ? `<button class="btn danger small" onclick="frmTplDel(${jsq(t.id)})">🗑️ Löschen</button>` : ''}</div>` : ''}`;
+}
+
+/* ---------- Kurve (Felder mit gleicher Einheit und gleichem Sollbereich zusammen, höchstens 3 je Bild) ---------- */
+function thTicks(lo, hi){ const raw = (hi - lo) / 5, p = Math.pow(10, Math.floor(Math.log10(raw))), st = [1, 2, 5, 10].map(k => k * p).find(k => k >= raw), out = []; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) out.push(Math.round(v * 1000) / 1000); return out; }
+function thChart(t, a, b, print){
+  const recs = frmRecs(t.id).filter(r => r.date >= a && r.date <= b).sort((x, y) => x.date.localeCompare(y.date) || (x.createdAt || 0) - (y.createdAt || 0)), gr = {};
+  t.fields.filter(f => f.t === 'num').forEach(f => { const k = [f.unit, f.min, f.max].join('|'); (gr[k] = gr[k] || []).push(f); });
+  const sets = Object.values(gr).flatMap(l => Array.from({ length: Math.ceil(l.length / 3) }, (_, i) => l.slice(i * 3, i * 3 + 3)));
+  const miss = thCols(t, a, b).filter(c => c.st === 'gap' || c.st === 'why').map(c => c.from), nd = Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 86400000) || 1;
+  const html = sets.map((fs, gi) => {
+    const W = 1100, H = 250, L = 46, Rr = 14, T = 12, B = 26, dx = iso => Math.round((new Date(iso + 'T12:00') - new Date(a + 'T12:00')) / 86400000);
+    const X = iso => L + dx(iso) / nd * (W - L - Rr), pts = fs.map(f => recs.filter(r => frmIsNum(r.vals[f.id])).map(r => ({ d: r.date, v: +r.vals[f.id], bad: thBadF(r).has(f.id), by: r.by }))), all = pts.flat();
+    if (!all.length) return ''; const f0 = fs[0], mn = f0.min === '' || f0.min == null ? null : +f0.min, mx = f0.max === '' || f0.max == null ? null : +f0.max;
+    const vs = [...all.map(q => q.v), ...[mn, mx].filter(v => v != null)]; let lo = Math.min(...vs), hi = Math.max(...vs); const pd = (hi - lo || 2) * .12; lo -= pd; hi += pd;
+    const Y = v => T + (hi - v) / (hi - lo) * (H - T - B), id = 'thc' + gi, unit = esc(f0.unit || '');
+    if (!print) thCh[id] = { X: {}, rows: {}, n: fs.map(f => f.label), unit: f0.unit || '' };
+    const lines = pts.map((ps, i) => { let d = '', pv = null; ps.forEach(q => { const cut = pv && miss.some(m => m > pv.d && m < q.d); d += (pv && !cut ? 'L' : 'M') + X(q.d).toFixed(1) + ' ' + Y(q.v).toFixed(1); pv = q; if (!print) { const c = thCh[id]; c.X[q.d] = X(q.d); (c.rows[q.d] = c.rows[q.d] || []).push([i, q.v, q.bad]); } }); return `<path d="${d}" fill="none" stroke="${TH_COL[i]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`; }).join('');
+    const dots = pts.map((ps, i) => ps.length > 45 ? '' : ps.filter(q => !q.bad).map(q => `<circle cx="${X(q.d).toFixed(1)}" cy="${Y(q.v).toFixed(1)}" r="4" fill="${TH_COL[i]}" stroke="#fff" stroke-width="1.5"/>`).join('')).join('');
+    const bad = all.filter(q => q.bad); let lx = -99;
+    const reds = bad.map(q => { const x = X(q.d), y = Y(q.v), up = mx != null && q.v > mx, lb = x - lx > 34; if (lb) lx = x; return `<path d="M${(x - 6).toFixed(1)} ${y.toFixed(1)}l6 -6l6 6l-6 6z" fill="#b42318" stroke="#fff" stroke-width="1.5"/>${lb ? `<text x="${Math.min(Math.max(x, L + 14), W - 22).toFixed(1)}" y="${(up ? (y - 10 < 12 ? y + 20 : y - 10) : (y + 20 > H - B ? y - 10 : y + 20)).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2433">${frmNum(q.v)}</text>` : ''}`; }).join('');
+    const mon = nd > 45, xt = []; if (mon) { for (let m = a.slice(0, 8) + '01'; m <= b; m = addMonths(m, 1)) if (m >= a) xt.push([m, TH_MON[+m.slice(5, 7) - 1].slice(0, 3) + (m.slice(5, 7) === '01' || m === a ? ' ' + m.slice(2, 4) : '')]); } else for (let m = a; m <= b; m = thD(m, 1)) { const n = +m.slice(8); if (n === 1 || n % 5 === 0) xt.push([m, n + '.' + (+m.slice(5, 7)) + '.']); }
+    const bt = mx != null ? Math.max(Y(mx), T) : T, bb = mn != null ? Math.min(Y(mn), H - B) : H - B;
+    return `<div class="thchart"><div class="small thcl"><b>${fs.length > 1 ? unit || 'Werte' : esc(f0.label) + (unit ? ' (' + unit + ')' : '')}</b>${fs.length > 1 ? fs.map((f, i) => `<span><svg width="18" height="10" aria-hidden="true"><path d="M0 5H18" stroke="${TH_COL[i]}" stroke-width="2"/><circle cx="9" cy="5" r="4" fill="${TH_COL[i]}"/></svg> ${esc(f.label)}</span>`).join('') : ''}${bad.length ? '<span><svg width="14" height="14" aria-hidden="true"><path d="M1 7l6 -6l6 6l-6 6z" fill="#b42318"/></svg> außerhalb des Sollbereichs</span>' : ''}${frmRange(f0) ? `<span><svg width="16" height="12" aria-hidden="true"><rect width="16" height="12" fill="#dcefe3"/></svg> ${esc(frmRange(f0))}</span>` : ''}</div>
+      <div style="position:relative"><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Verlauf ${esc(fs.map(f => f.label).join(', '))}" ${print ? '' : `onpointermove="thHover(event,'${id}')" onpointerleave="thHoverOff('${id}')"`}>
+        ${mn != null || mx != null ? `<rect x="${L}" y="${bt.toFixed(1)}" width="${W - L - Rr}" height="${Math.max(0, bb - bt).toFixed(1)}" fill="#dcefe3"/>` : ''}
+        ${thTicks(lo, hi).map(v => `<path d="M${L} ${Y(v).toFixed(1)}H${W - Rr}" stroke="#dbe3dd"/><text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" font-size="12" fill="#6b7280">${frmNum(v)}</text>`).join('')}
+        ${xt.map(([m, l]) => `<text x="${X(m).toFixed(1)}" y="${H - 7}" text-anchor="${X(m) < L + 8 ? 'start' : 'middle'}" font-size="12" fill="#6b7280">${l}</text>`).join('')}
+        ${print ? '' : `<path id="${id}_x" d="" stroke="#6b7280" stroke-width="1"/>`}${lines}${dots}${reds}</svg>${print ? '' : `<div class="thtip" id="${id}_t" hidden></div>`}</div></div>`;
+  }).join('');
+  return html || '<p class="empty">In diesem Zeitraum gibt es noch keine Messwerte.</p>';
+}
+function thHover(ev, id){
+  const c = thCh[id], sv = ev.currentTarget, b = sv.getBoundingClientRect(), x = (ev.clientX - b.left) / b.width * 1100; if (!c) return;
+  const d = Object.keys(c.X).sort((p, q) => Math.abs(c.X[p] - x) - Math.abs(c.X[q] - x))[0], tip = document.getElementById(id + '_t'); if (!d || !tip) return;
+  document.getElementById(id + '_x').setAttribute('d', 'M' + c.X[d].toFixed(1) + ' 12V224');
+  tip.innerHTML = '<b>' + fmtDate(d) + '</b>' + c.rows[d].map(([i, v, bad]) => `<div><i style="background:${TH_COL[i]}"></i>${esc(c.n[i])}: <b>${frmNum(v)} ${esc(c.unit)}</b>${bad ? ' ⚠️' : ''}</div>`).join('');
+  tip.hidden = false; const px = c.X[d] / 1100 * b.width; tip.style.left = (px > b.width / 2 ? px - tip.offsetWidth - 12 : px + 12) + 'px';
+}
+function thHoverOff(id){ const t = document.getElementById(id + '_t'), x = document.getElementById(id + '_x'); if (t) t.hidden = true; if (x) x.setAttribute('d', ''); }
+
+/* ---------- Lücken klären, geschlossene Tage ---------- */
+function thWhoSel(id){
+  const ppl = activePeople(), who = lsGet('frmBy') || '';
+  return ppl.length ? `<select id="${id}"><option value="">– bitte Namen wählen –</option>${ppl.map(p => `<option value="${esc(p.name)}" ${who === p.name ? 'selected' : ''}>${esc(pplLabel(p))}</option>`).join('')}</select>` : `<input id="${id}" maxlength="80" value="${esc(who)}" placeholder="Name">`;
+}
+function thDayDlg(tid, from){
+  const t = frmById(tid), c = t && thCols(t, from, from)[0]; if (!c) return;
+  dialog('📋 ' + t.title, c.recs.map(r => `<div class="dfrow"><div style="flex:1">${fmtDate(r.date)} · ${esc(r.by || '')} <span class="small muted">${fmtTsT(r.createdAt)}</span>${frmFlags(r.fields, r.vals).length ? ' <span class="badge red">Abweichung</span>' : ''}</div><button class="btn ghost small" onclick="closeDlg();frmRecDlg(${jsq(r.id)})">Öffnen ›</button></div>`).join(''), [['Schließen', 'gold', closeDlg]]);
+}
+function thGapDlg(tid, from){
+  const t = frmById(tid), c = t && thCols(t, from, from)[0]; if (!c || c.recs.length) return;
+  dialog('❗ Hier fehlt ein Eintrag', `<p style="margin-top:0"><b>${esc(t.title)}</b> – ${c.from === c.to ? fmtDate(c.from) : fmtDate(c.from) + ' bis ' + fmtDate(c.to)}</p>${c.why ? `<div class="hint small">Bisherige Begründung: <b>${esc(c.why.note)}</b>${c.why.by ? ' (' + esc(c.why.by) + ')' : ''}</div>` : ''}
+    <div class="card" style="margin:8px 0"><b>Es wurde gemacht und z. B. auf Papier notiert?</b><p class="small muted" style="margin:4px 0 8px">Bitte nur Werte nachtragen, die wirklich gemessen wurden. Der Zeitpunkt des Nachtrags wird gespeichert.</p><button class="btn ghost" onclick="closeDlg();frmFill(${jsq(tid)},'',${jsq(c.from)})">✏️ Nachtragen</button></div>
+    ${canEdit() && c.from === c.to ? `<div class="card" style="margin:8px 0"><b>Die Apotheke war geschlossen?</b><p class="small muted" style="margin:4px 0 8px">Gilt für alle Pläne. An diesem Tag wird dann nichts erwartet.</p><button class="btn ghost" onclick="closeDlg();thClosedDlg(${jsq(c.from)})">🚪 Als geschlossen eintragen</button></div>` : ''}
+    <div class="card" style="margin:8px 0"><b>Es wurde nicht gemacht?</b><p class="small muted" style="margin:4px 0 8px">Dann bitte den Grund notieren. Die Lücke bleibt sichtbar, ist aber geklärt.</p><label>Grund</label><input id="tgN" maxlength="200" value="${esc(c.why ? c.why.note : '')}" placeholder="z. B. vergessen, Thermometer defekt"><label style="margin-top:8px">Name</label>${thWhoSel('tgW')}</div>`,
+    [['Abbrechen', 'ghost', closeDlg], ['💾 Grund speichern', 'gold', () => {
+      const note = document.getElementById('tgN').value.trim(), by = document.getElementById('tgW').value.trim(); if (!note) return flash('Bitte einen Grund eintragen'); if (!by) return flash('Bitte Ihren Namen wählen');
+      lsSet('frmBy', by); closeDlg(); mutate(d => { const y = d.formTpl.find(z => z.id === tid); if (!y) return false; y.gaps = { ...(y.gaps || {}), [from]: { note, by, at: Date.now() } }; logAdd(d, 'Lücke begründet: ' + y.title + ' ' + fmtDate(from)); }).then(() => { if (lastSaveOk) flash('✓ Grund gespeichert'); }); }]]);
+}
+function thClosedList(){   // zusammenhängende Tage zusammenfassen
+  const c = thClosed(), out = []; Object.keys(c).sort().forEach(k => { const l = out[out.length - 1]; if (l && thD(l.b, 1) === k && l.n === c[k]) l.b = k; else out.push({ a: k, b: k, n: c[k] }); }); return out.reverse();
+}
+function thClosedRows(){ const l = thClosedList(); return l.length ? `<table class="lst"><tbody>${l.map(x => `<tr><td class="nw">${fmtDate(x.a)}${x.b !== x.a ? ' – ' + fmtDate(x.b) : ''}</td><td>${esc(x.n)}</td><td style="text-align:right"><button class="btn ghost small" title="Entfernen" onclick="thClosedDel(${jsq(x.a)},${jsq(x.b)})">🗑️</button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted">Noch keine Tage eingetragen.</p>'; }
+function thClosedDlg(day){
+  if (!canEdit()) return;
+  dialog('🚪 Geschlossene Tage', `<p style="margin-top:0">Feiertage und Betriebsferien: An diesen Tagen erwartet das Programm <b>keinen Eintrag</b> (gilt für alle Pläne). Die normalen Wochentage stellen Sie direkt beim Plan ein.</p>
+    <div class="grid g2"><div><label>Von *</label><input type="date" id="tcA" value="${esc(day || '')}"></div><div><label>Bis (leer = nur ein Tag)</label><input type="date" id="tcB"></div></div><label style="margin-top:8px">Grund</label><input id="tcN" maxlength="80" placeholder="z. B. Feiertag, Betriebsferien"><h3>Schon eingetragen</h3><div id="tcL">${thClosedRows()}</div>`,
+    [['Schließen', 'ghost', closeDlg], ['💾 Eintragen', 'gold', () => {
+      const a = document.getElementById('tcA').value, b = document.getElementById('tcB').value || a, n = document.getElementById('tcN').value.trim() || 'geschlossen';
+      if (!a) return flash('Bitte ein Datum wählen'); if (b < a) return flash('„Bis“ liegt vor „Von“'); if (thD(a, 60) < b) return flash('Bitte höchstens 60 Tage auf einmal');
+      closeDlg(); mutate(d => { const c = d.settings.thClosed = { ...(d.settings.thClosed || {}) }; for (let x = a; x <= b; x = thD(x, 1)) c[x] = n; logAdd(d, 'Geschlossene Tage eingetragen: ' + fmtDate(a) + (b !== a ? ' – ' + fmtDate(b) : '')); }).then(() => { if (lastSaveOk) flash('✓ Eingetragen'); }); }]], true);
+}
+function thClosedDel(a, b){
+  if (!canEdit()) return;
+  mutate(d => { const c = { ...(d.settings.thClosed || {}) }; for (let x = a; x <= b; x = thD(x, 1)) delete c[x]; d.settings.thClosed = c; logAdd(d, 'Geschlossene Tage entfernt: ' + fmtDate(a)); }).then(() => { const l = document.getElementById('tcL'); if (l) l.innerHTML = thClosedRows(); if (lastSaveOk) flash('✓ Entfernt'); });
+}
+function thSetCard(){ return `<div class="card" id="thSet"><h2>🚪 Geschlossene Tage (Temperatur &amp; Hygiene)</h2><p class="small muted" style="margin-top:0">An Feiertagen und in Betriebsferien wird kein Eintrag erwartet. Die Wochentage und den Rhythmus stellen Sie beim einzelnen Plan ein („⚙️ Plan ändern“).</p>${thClosedRows()}<button class="btn ghost small" onclick="thClosedDlg()">➕ Tage eintragen</button></div>`; }
+
+/* ---------- Pläne anlegen, übernehmen ---------- */
+function thDaysHtml(days){ return `<div class="row">${TH_WD.map(([n, l]) => `<label class="chk" style="margin:0 6px 0 0"><input type="checkbox" class="thD" value="${n}" ${days.includes(n) ? 'checked' : ''}> <span>${l}</span></label>`).join('')}</div>`; }
+function thDaysGet(){ return [...document.querySelectorAll('.thD:checked')].map(x => +x.value); }
+function thNextNo(k){ const p = k === 'temp' ? 'T' : 'H'; let mx = 0; data.formTpl.forEach(t => { const m = String(t.no || '').match(new RegExp('^' + p + '\\s?(\\d+)$', 'i')); if (m) mx = Math.max(mx, +m[1]); }); return p + ' ' + (mx + 1); }
+function thNewDlg(kind){
+  if (!canRelease()) return; thN = kind;
+  dialog('➕ Neuer ' + TH_KIND[kind][1], `<label>Vorschlag übernehmen</label><div class="row">${(kind === 'temp' ? TH_MT : TH_MH).map((m, i) => `<button class="btn ghost small" onclick="thPreset(${i})">${esc(m[0])}</button>`).join('')}</div>
+    <label style="margin-top:12px">Name des Plans *</label><input id="tnT" maxlength="120" placeholder="${kind === 'temp' ? 'z. B. Kühlschrank Lager' : 'z. B. Rezeptur – täglich'}">
+    ${kind === 'temp' ? `<div class="grid g2" style="margin-top:10px"><div><label>Sollbereich von (°C)</label><input id="tnA" inputmode="decimal"></div><div><label>bis (°C)</label><input id="tnB" inputmode="decimal"></div></div>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="tnM"> <span>Auch <b>kleinsten und größten Wert</b> seit der letzten Kontrolle eintragen (Min/Max-Thermometer)</span></label><label class="chk"><input type="checkbox" id="tnH"> <span>Auch <b>Luftfeuchte</b> eintragen (Soll bis 60 %)</span></label>`
+    : `<label style="margin-top:10px">Aufgaben – eine pro Zeile *</label><textarea id="tnL" rows="7" placeholder="Arbeitsflächen – reinigen und desinfizieren"></textarea><p class="small muted" style="margin:2px 0 0">Tipp: gleich dazuschreiben, womit und wie, z. B. „Arbeitsflächen – Flächendesinfektion, Einwirkzeit beachten“.</p>`}
+    <div class="grid g2" style="margin-top:10px"><div><label>Wie oft?</label><select id="tnF" onchange="document.getElementById('tnDW').style.display=this.value==='tag'?'':'none'">${['tag', 'woche', 'monat'].map(k => `<option value="${k}">${FRM_FREQ[k]}</option>`).join('')}</select></div><div id="tnDW"><label>An welchen Tagen?</label>${thDaysHtml([1, 2, 3, 4, 5, 6])}</div></div>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="tnG"> <span>Einträge werden von der <b>Leitung gegengezeichnet</b></span></label>
+    <p class="small muted" style="margin-bottom:0">Die Vorschläge sind allgemeine Beispiele. Bitte prüfen Sie Sollbereich und Aufgaben für Ihre Apotheke. Alles lässt sich später ändern.</p>`, [['Abbrechen', 'ghost', closeDlg], ['💾 Plan anlegen', 'gold', thCreate]], true);
+}
+function thPreset(i){
+  const g = id => document.getElementById(id), m = (thN === 'temp' ? TH_MT : TH_MH)[i]; g('tnT').value = m[0];
+  if (thN === 'temp') { g('tnA').value = m[1]; g('tnB').value = m[2]; g('tnM').checked = !!m[3]; g('tnH').checked = !!m[4]; g('tnF').value = 'tag'; } else { g('tnF').value = m[1]; g('tnL').value = m[2].join('\n'); }
+  g('tnF').onchange();
+}
+function thCreate(){
+  const g = id => document.getElementById(id), kind = thN, title = g('tnT').value.trim(), freq = g('tnF').value, days = thDaysGet(); let raw;
+  if (!title) { flash('Bitte einen Namen eintragen'); return g('tnT').focus(); }
+  if (freq === 'tag' && !days.length) return flash('Bitte mindestens einen Wochentag wählen');
+  if (kind === 'temp') {
+    const a = g('tnA').value.trim().replace(',', '.'), b = g('tnB').value.trim().replace(',', '.');
+    if ((a && !frmIsNum(a)) || (b && !frmIsNum(b)) || (!a && !b)) return flash('Bitte einen Sollbereich als Zahl eintragen (z. B. 2 bis 8)');
+    if (a && b && +a > +b) return flash('„von“ ist größer als „bis“');
+    const n = (label, req) => ({ t: 'num', label, unit: '°C', min: a, max: b, req });
+    raw = [n('Aktuelle Temperatur', 1), ...(g('tnM').checked ? [n('Kleinster Wert (Min)', 0), n('Größter Wert (Max)', 0)] : []), ...(g('tnH').checked ? [{ t: 'num', label: 'Luftfeuchte', unit: '%', min: '', max: 60, req: 1 }] : [])];
+  } else { raw = g('tnL').value.split(/\r?\n/).map(s => s.replace(/^\s*[-*•]\s*/, '').trim()).filter(Boolean).map(label => ({ t: 'check', label })); if (!raw.length) return flash('Bitte mindestens eine Aufgabe eintragen'); if (raw.length > 40) return flash('Mehr als 40 Aufgaben sind nicht möglich – bitte auf zwei Pläne aufteilen'); }
+  const t = { id: uid('ft'), th: kind, no: thNextNo(kind), title, descr: '', docId: '', freq, days: days.length ? days : [1, 2, 3, 4, 5, 6], counter: g('tnG').checked, fields: frmCleanFields(raw), gaps: {}, thSince: today(), off: false, createdAt: Date.now(), createdBy: whoAmI() };
+  closeDlg(); mutate(d => { d.formTpl.push(t); logAdd(d, TH_KIND[kind][1] + ' angelegt: ' + title); }).then(() => { if (lastSaveOk) flash('✓ Plan angelegt'); });
+}
+/* Reste des bis 3.1 vorhandenen Reiters „Anleitungen“: Einträge sind Nachweise und bleiben erreichbar */
+function thOld(){ return data.formTpl.filter(t => !t.th); }
+function thOldCard(){
+  const l = thOld(); if (!l.length || !canRelease()) return '';
+  return `<div class="card" id="thOld"><h2>📄 Frühere Anleitungen</h2><p class="small muted" style="margin-top:0">Den Reiter „Anleitungen“ gibt es nicht mehr. Ihre alten Einträge sind noch da: als PDF ansehen oder die Anleitung mit allen Einträgen als Plan nach <b>🌡️ Temperatur &amp; Hygiene</b> übernehmen. Lücken zählen erst ab dem Tag der Übernahme.</p>
+    ${l.map(t => { const n = frmRecs(t.id).length; return `<div class="dfrow"><div style="flex:1;min-width:200px"><b>${esc(t.title)}</b><div class="small muted">${n} Einträge</div></div>${n ? `<button class="btn ghost small" onclick="frmTablePdf(${jsq(t.id)},'')">📄 Einträge als PDF</button>` : ''}<button class="btn small ghost" onclick="thAdopt(${jsq(t.id)},'temp')">🌡️ als Temperaturplan</button><button class="btn small ghost" onclick="thAdopt(${jsq(t.id)},'hyg')">🧽 als Hygieneplan</button>${!n && lead() ? `<button class="btn danger small" onclick="frmTplDel(${jsq(t.id)})">🗑️</button>` : ''}</div>`; }).join('')}</div>`;
+}
+function thAdopt(id, kind){ if (!canRelease()) return; closeDlg(); mutate(d => { const t = d.formTpl.find(x => x.id === id); if (!t || t.th) return false; Object.assign(t, { th: kind, off: false, freq: t.freq || 'tag', thSince: today(), days: t.days && t.days.length ? t.days : [1, 2, 3, 4, 5, 6], gaps: t.gaps || {} }); logAdd(d, 'Frühere Anleitung als ' + TH_KIND[kind][1] + ' übernommen: ' + t.title); }).then(() => { if (lastSaveOk) flash('✓ Übernommen'); }); }
+
+/* ---------- PDF ---------- */
+function thReportDlg(){
+  const ps = thPlans(false), ms = Array.from({ length: 13 }, (_, i) => addMonths(today().slice(0, 8) + '01', -i));
+  dialog('📄 Monatsbericht', `<label>Monat</label><select id="trM">${ms.map((m, i) => `<option value="${m}" ${i === (+today().slice(8) < 8 ? 1 : 0) ? 'selected' : ''}>${TH_MON[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}</option>`).join('')}</select><label style="margin-top:12px">Welche Pläne?</label>${ps.map(t => `<label class="chk"><input type="checkbox" class="trP" value="${esc(t.id)}" checked> <span>${TH_KIND[t.th][0]} ${esc(t.title)}</span></label>`).join('')}<p class="small muted">Wochenpläne werden mit dem ganzen Quartal gedruckt, Monatspläne mit dem ganzen Jahr.</p>`,
+    [['Abbrechen', 'ghost', closeDlg], ['📄 PDF erstellen', 'gold', () => { const ids = [...document.querySelectorAll('.trP:checked')].map(x => x.value), m = document.getElementById('trM').value; if (!ids.length) return flash('Bitte mindestens einen Plan wählen'); closeDlg(); thPdf(ids, m); }]]);
+}
+function thIssues(t, cols){   // Abweichungen und Lücken als Zeilen [Datum, Art, Einzelheit, Name]
+  const out = [];
+  cols.forEach(c => { const d = c.from === c.to ? fmtDate(c.from) : c.lab + ' (' + fmtDate(c.from) + ' – ' + fmtDate(c.to) + ')';
+    c.recs.forEach(r => { const fl = frmFlags(r.fields, r.vals); if (fl.length) { const cm = r.fields.filter(f => f.t === 'area' && r.vals[f.id]).map(f => r.vals[f.id]), inc = data.incidents.filter(i => i.form === r.id).map(i => 'Meldung ' + i.no); out.push([fmtDate(r.date), 'Abweichung', fl.map(x => x.f.label + ': ' + frmValTxt(x.f, r.vals[x.f.id]) + ' (' + x.why + ')').concat(r.note || [], cm, inc).join('; '), r.by || '']); } });
+    if (c.st === 'gap') out.push([d, 'Lücke', 'kein Eintrag, kein Grund angegeben', '']); if (c.st === 'why') out.push([d, 'Lücke', c.why.note, c.why.by]); });
+  return out;
+}
+function thPdf(ids, ref){
+  const css = `<style>.body table.thp{width:100%;font-size:7.5pt;table-layout:fixed}.body table.thp td,.body table.thp th{padding:2px 1px;text-align:center;overflow-wrap:anywhere}.body table.thp .l{width:42mm;text-align:left;padding-left:4px}.body table.thp td.h{background:#e9f1eb}.thp td.c,.thp th.c,.thp td.closed,.thp td.pre{background:#ececec}.thp td.x,.thp td.bad{color:#b42318;font-weight:700;background:#fdecea}.thp td.gap{color:#b42318;font-weight:700;border:1.5px solid #b42318}.thp td.w{font-size:6.5pt}.thcl span{margin-left:10px}.thchart{break-inside:avoid;margin:6px 0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}</style>`;
+  const body = ids.map(frmById).filter(Boolean).map((t, i) => { const p = thPer(t, ref), cols = thCols(t, p.a, p.b), s = thStats(t, cols), is = thIssues(t, cols);
+    return `<section class="doc ${i ? '' : 'first'} land"><h1 class="dt">${esc(t.title)}</h1>${metaTable([['Apotheke', apoName()], ['Zeitraum', p.t + ' · ' + FRM_FREQ[t.freq] + (t.freq === 'tag' ? ' (' + thDaysTxt(t) + ')' : '')], ['Ergebnis', s.done + ' von ' + s.need + ' erfasst (' + thPct(s) + ') · ' + s.bad + ' mit Abweichung · ' + (s.gaps + s.why) + ' Lücken' + (s.min != null ? ' · Werte ' + frmNum(s.min) + ' bis ' + frmNum(s.max) + ' ' + s.unit : '')], ['Stand', fmtTsT(Date.now())]])}
+      <div class="body">${thGrid(t, cols, true)}<p class="s2note">✓ erledigt · ½ teilweise · ⚠ Abweichung · ! Lücke · ✎ Lücke begründet · … noch fällig · grau = kein Eintrag nötig</p>${t.th === 'temp' && s.n ? thChart(t, p.a, p.b, true) : ''}
+      ${is.length ? `<h2>Abweichungen und Lücken</h2>${htmlTable(['Datum', 'Art', 'Einzelheiten', 'Name'], is)}` : ''}<div class="sigrow"><div>Datum, Unterschrift Apothekenleitung</div></div></div></section>`; }).join('');
+  pdfHint(() => doPrint(fileSafe('Temperatur und Hygiene ' + ref.slice(0, 7)), S2_PCSS + AUD_PCSS + css + body));
+}
+
+/* ---------- Anbindung: Fristen, Zähler, Kachel, Managementbewertung, Amtsapotheker-Paket ---------- */
+function thDlItems(add){ if (canEdit()) data.formTpl.filter(t => t.th && !t.off).forEach(t => { const n = thGaps(t).length; if (n) add('th', t.id + 'g', n + ' Lücke' + (n === 1 ? '' : 'n') + ' klären: ' + t.title, '', `thOpen(${jsq(t.id)})`, { sub: 'nachtragen, geschlossen oder Grund notieren' }); }); }
+function thDueCount(){ return data.formTpl.filter(t => frmDue(t) === 'due').length; }
+function thTile(tile){
+  const ps = data.formTpl.filter(t => t.th && !t.off); if (!ps.length || !modOn('th')) return ''; const n = thDueCount(), g = canEdit() ? ps.reduce((s, t) => s + thGaps(t).length, 0) : 0;
+  return tile('🌡️', 'Temperatur & Hygiene', n || g, n ? 'jetzt einzutragen' : g ? 'Lücken klären' : 'alles aktuell', n || g ? 'mid' : 'good', "thOpen('')");
+}
+function thSnap(from, to){
+  const o = { tpl: 0, n: 0, need: 0, done: 0, gaps: 0, bad: 0 }; data.formTpl.filter(t => t.th).forEach(t => { const s = thStats(t, thCols(t, from, to).filter(c => !t.off || c.recs.length)); if (!t.off) o.tpl++; o.n += s.n; o.need += s.need; o.done += s.done; o.gaps += s.gaps + s.why; o.bad += s.bad; }); return o;
+}
+function thSnapRows(q){ return q && typeof q === 'object' && (q.tpl || q.n) ? [['Temperatur- und Hygienepläne', q.tpl + ' Pläne · ' + q.done + ' von ' + q.need + ' Kontrollen erfasst (' + thPct(q) + ') · ' + q.bad + ' mit Abweichung · ' + q.gaps + ' Lücken']] : []; }
+function thSection(){
+  const ps = modOn('th') ? [...thPlans(false), ...thPlans(true)].filter(t => !t.off || frmRecs(t.id).length) : []; if (!ps.length) return null; const m0 = addMonths(today().slice(0, 8) + '01', -11);
+  return { title: 'Temperatur- und Hygienepläne', meta: [['Apotheke', apoName()], ['Zeitraum', fmtDate(m0) + ' bis ' + fmtDate(today())], ['Stand', fmtTsT(Date.now())]], html: ps.map(t => {
+    const rows = [], is = []; for (let m = m0; m <= today(); m = addMonths(m, 1)) { const cs = thCols(t, m, thD(addMonths(m, 1), -1)).filter(c => !t.off || c.recs.length), s = thStats(t, cs); if (!s.n && !s.need) continue; rows.push([TH_MON[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4), s.done + ' von ' + s.need, String(s.bad), String(s.gaps + s.why), ...(t.th === 'temp' ? [s.min != null ? frmNum(s.min) + ' bis ' + frmNum(s.max) + ' ' + s.unit : '–'] : [])]); is.push(...thIssues(t, cs)); }
+    return `<h2>${esc((t.no ? t.no + ' ' : '') + t.title)}${t.off ? ' (archiviert)' : ''}</h2><p>${esc(FRM_FREQ[t.freq])}${t.freq === 'tag' ? ' (' + esc(thDaysTxt(t)) + ')' : ''}. ${t.fields.filter(f => f.t !== 'head').map(f => esc(f.label) + (frmRange(f) ? ' (' + esc(frmRange(f)) + ')' : '')).join('; ')}</p>` + (rows.length ? htmlTable(['Monat', 'Erfasst', 'Mit Abweichung', 'Lücken', ...(t.th === 'temp' ? ['Werte'] : [])], rows) : '<p>Noch keine Einträge.</p>') + (is.length ? '<h3>Abweichungen und Lücken</h3>' + htmlTable(['Datum', 'Art', 'Einzelheiten', 'Name'], is) : '');
+  }).join('') };
+}
+
+HELP.th = ['Temperatur- und Hygienepläne', `<p style="margin-top:0">Hier wird eingetragen, was regelmäßig <b>gemessen</b> (Kühlschrank, Lager, Rezeptur) oder <b>gereinigt</b> wird. Alles wird von Hand eingetragen, es ist kein Messgerät angeschlossen.</p>
+  <p><b>Für alle:</b></p><ol class="steps"><li>Beim Plan auf <b>✏️ Eintragen</b> klicken, Namen wählen, Werte eintragen oder Aufgaben abhaken, <b>Speichern</b>.</li><li>Liegt ein Wert außerhalb des Sollbereichs, fragt das Programm, ob Sie das gleich melden möchten.</li>
+  <li><b>Lücke</b> (rotes „!“): darauf klicken und <b>nachtragen</b> (nur wirklich gemessene Werte) oder den <b>Grund</b> notieren.</li></ol>
+  <p><b>Für die Leitung:</b></p><ul><li><b>➕ Temperaturplan / ➕ Hygieneplan</b>: Vorschlag anklicken, anpassen, anlegen. Später: Plan öffnen → <b>⚙️ Plan ändern</b>.</li><li><b>🚪 Geschlossene Tage</b>: Feiertage und Betriebsferien eintragen, dann zählen sie nicht als Lücke.</li>
+  <li><b>📊 Übersicht</b>: Tabelle für den Monat (Wochenpläne: Quartal, Monatspläne: Jahr) und bei Temperaturen die <b>Kurve</b>. Der grüne Streifen ist der Sollbereich, rote Rauten liegen außerhalb.</li><li><b>📄 Monatsbericht</b>: alle Pläne eines Monats als PDF zum Abheften und Unterschreiben.</li></ul>
+  <p>Gefällt Ihnen der Bereich nicht? ⚙️ Einstellungen → <b>🏪 Alltag</b> → <b>Ausschalten</b>. Die Einträge bleiben erhalten. Einzelne Pläne können Sie <b>archivieren</b>.</p><p class="small muted">Die Vorschläge sind allgemeine Beispiele. Sollbereiche und Aufgaben legt die Apotheke fest.</p>`];
+HELP_ORDER.splice(HELP_ORDER.indexOf('dfl') + 1, 0, 'th');
+
+(function(){
+  const st = document.createElement('style');
+  st.textContent = `.thc{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 3px;border-radius:5px;border:1px solid var(--line);background:#fff;font:700 13px "Segoe UI",Arial,sans-serif;color:var(--text);font-style:normal}button.thc:not(:disabled){cursor:pointer}button.thc:not(:disabled):hover,button.thc:focus-visible{outline:2px solid var(--navy2);outline-offset:1px}
+  .thc.ok{background:var(--green-l);color:#14532d}.thc.bad{background:var(--red);border-color:var(--red);color:#fff}.thc.part{background:var(--orange-l);color:var(--orange);border-color:#e9c48b}.thc.gap{border:2px solid var(--red);color:var(--red)}.thc.why{border:1px dashed var(--red);color:var(--red)}.thc.due{background:var(--gold-l);border-color:var(--gold)}.thc.closed{background:#e8eae8}.thc.pre,.thc.future{background:#fafbfa;border-color:#eef1ee}
+  .thleg{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:10px}.thleg span{display:inline-flex;align-items:center;gap:5px}.thleg .thc{min-width:20px;height:20px;font-size:11px}.thstrip{display:flex;gap:5px;align-items:flex-start;flex-wrap:wrap;margin-top:10px}.thstrip>.small{padding-top:4px;margin-right:4px}.thsc{display:flex;flex-direction:column;align-items:center}.thsc small{font-size:11px;color:var(--muted)}.card.thdue{border-left:4px solid var(--gold)}
+  .thg{border-collapse:collapse;font-size:13px;width:100%}.thg th,.thg td{padding:3px 2px;text-align:center;border-bottom:1px solid var(--line)}.thg th{font-weight:600;color:var(--muted)}.thg th small{font-weight:400}.thg .l{text-align:left;min-width:170px;padding-right:8px;position:sticky;left:0;background:#fff}.thg .l small{color:var(--muted)}.thg td.h{background:#f2f6f2}.thg td.x{color:var(--red);font-weight:700;background:#fdecea}.thg td.c{background:#f3f4f3}.thg .w{font-size:11px;color:var(--muted)}
+  .thtiles{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.thtile{flex:1;min-width:150px;border:1px solid var(--line);border-radius:10px;padding:10px 14px}.thtile b{display:block;font-size:20px;color:var(--navy)}.thtile.bad b{color:var(--red)}.thtile span{font-size:13px;color:var(--muted)}
+  .thchart{margin-top:12px}.thcl{display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center}.thcl span{display:inline-flex;align-items:center;gap:5px;color:var(--muted)}.thtip{position:absolute;top:8px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 3px 12px rgba(0,0,0,.15);pointer-events:none;white-space:nowrap}.thtip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}`;
+  document.head.appendChild(st);
+})();
 
 /* ============================================================
    STANDARD-LINKS (werden beim ersten Start einmal angelegt, danach frei änderbar)

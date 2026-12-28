@@ -9,13 +9,13 @@ const MODS = {
   ah:    { ic: '🧰', t: 'Arbeitshilfen', d: 'Einzelne Abläufe Schritt für Schritt erklärt – auch von Mitarbeitern selbst geschrieben.' },
   train: { ic: '🎓', t: 'Schulungen', d: 'Schulungen und Unterweisungen mit Nachweis und Quiz.' },
   inc:   { ic: '📝', t: 'Fehler & Beschwerden', d: 'Meldungen von Fehlern, Beinahe-Fehlern und Beschwerden.' },
-  forms: { ic: '📄', t: 'Anleitungen', d: 'Ausfüllbare Anleitungen (z. B. Temperaturprotokoll).' },
+  th:    { ic: '🌡️', t: 'Temperatur & Hygiene', d: 'Temperatur- und Hygienepläne mit Monatsübersicht, Lücken und Kurve.' },
   dev:   { ic: '🔧', t: 'Geräte & Prüfmittel', d: 'Wartung, Kalibrierung und Eichung mit Terminen und Nachweisen.' },
   sup:   { ic: '🚚', t: 'Lieferanten', d: 'Lieferanten mit Bewertung und Reklamationen.' },
   mgmt:  { ic: '🧭', t: 'Managementbewertung', d: 'Jährliche Bewertung des QM durch die Leitung.' }
 };
-const MOD_VIEW = { dev: 'dev', sup: 'sup', dfl: 'dfl', ah: 'ah', train: 'train', inc: 'inc', forms: 'forms', mgmt: 'mgmt' };
-const MOD_AREA = { dev: 'dev', sup: 'sup', train: 'train', inc: 'inc', forms: 'forms', mgmt: 'mgmt' };   // Bereich in der Fristen-Übersicht → Schlüssel
+const MOD_VIEW = { th: 'th', dev: 'dev', sup: 'sup', dfl: 'dfl', ah: 'ah', train: 'train', inc: 'inc', mgmt: 'mgmt' };
+const MOD_AREA = { th: 'th', dev: 'dev', sup: 'sup', train: 'train', inc: 'inc', mgmt: 'mgmt' };   // Bereich in der Fristen-Übersicht → Schlüssel
 function modOn(k){ const m = S().mods; return !(m && typeof m === 'object' && m[k] === 0) ; }
 function modSet(k, on){
   if (!lead()) return;
@@ -36,7 +36,7 @@ const SET_SECS = [
   ['hb', '📘 Handbuch', 'Reiter: Handbuch · Arbeitshilfen · Links · Archiv', 'lead'],
   ['dl', '⏰ Fristen', 'Reiter: Fristen (und die Erinnerungen oben im Programm)', 'all'],
   ['q', '✅ Qualität', 'Reiter: Interne Audits · Selbstinspektion · Maßnahmen · Fehler & Beschwerden · Managementbewertung', 'lead'],
-  ['al', '🏪 Alltag', 'Reiter: Formulare · Anleitungen · Schulungen · Geräte · Lieferanten', 'lead'],
+  ['al', '🏪 Alltag', 'Reiter: Formulare · Temperatur & Hygiene · Schulungen · Geräte · Lieferanten', 'lead'],
   ['allg', '⚙️ Allgemein', 'Mitarbeiter, Rechte, Sicherung, dieser PC, App', 'all']
 ];
 function setRhythmCard(){
@@ -55,7 +55,7 @@ function setSecHtml(k){
   if (k === 'hb') return setCardApo() + setCardGroups() + setCardVarch() + modsCardHtml(['ah']);
   if (k === 'dl') return (typeof remindCardHtml === 'function' ? remindCardHtml() : '');
   if (k === 'q') return setRhythmCard() + modsCardHtml(['inc', 'mgmt']) + '<div class="card"><p class="small muted" style="margin:0">💡 Die eigenen Fragen der Selbstinspektion und die Auditfragen ändern Sie direkt in den Reitern <b>Selbstinspektion</b> bzw. <b>Interne Audits</b>.</p></div>';
-  if (k === 'al') return `<div class="card"><h2>⏱️ Bewertung der Lieferanten</h2><div class="row"><span>Lieferanten bewerten:</span><select id="stSup" data-nokeep="1" style="width:auto" onchange="setSupMonths(this.value)">${[6, 12, 24, 36].map(m => `<option value="${m}" ${supMonths() === m ? 'selected' : ''}>alle ${m} Monate</option>`).join('')}</select></div><p class="small muted" style="margin-bottom:0">Reiter 🏪 Alltag › Lieferanten. Gilt für alle Lieferanten, bei denen nichts anderes eingetragen ist. Die Abstände für Geräte stellen Sie direkt beim Gerät ein.</p></div>` + modsCardHtml(['dfl', 'forms', 'train', 'dev', 'sup']) + '<div class="card"><p class="small muted" style="margin:0">💡 Vorlagen für Anleitungen legen Sie im Reiter <b>Anleitungen</b> an, Kategorien für Formulare im Reiter <b>Formulare</b> („📁 Neue Kategorie“).</p></div>';
+  if (k === 'al') return `<div class="card"><h2>⏱️ Bewertung der Lieferanten</h2><div class="row"><span>Lieferanten bewerten:</span><select id="stSup" data-nokeep="1" style="width:auto" onchange="setSupMonths(this.value)">${[6, 12, 24, 36].map(m => `<option value="${m}" ${supMonths() === m ? 'selected' : ''}>alle ${m} Monate</option>`).join('')}</select></div><p class="small muted" style="margin-bottom:0">Reiter 🏪 Alltag › Lieferanten. Gilt für alle Lieferanten, bei denen nichts anderes eingetragen ist. Die Abstände für Geräte stellen Sie direkt beim Gerät ein.</p></div>` + modsCardHtml(['dfl', 'th', 'train', 'dev', 'sup']) + thSetCard() + thOldCard() + '<div class="card"><p class="small muted" style="margin:0">💡 Temperatur- und Hygienepläne legen Sie im Reiter <b>Temperatur &amp; Hygiene</b> an, Kategorien für Formulare im Reiter <b>Formulare</b> („📁 Neue Kategorie“).</p></div>';
   return (L ? setCardPeople() + setCardPin() + setCardBackup() : '') + setCardPc() + installCard() + (!L ? loginCard() : '');
 }
 function renderSettings(){
@@ -66,7 +66,7 @@ function renderSettings(){
 }
 
 /* ---------- Reiter in Gruppen ---------- */
-const TAB_GROUPS = [['g_hb', '📘 Handbuch', ['hb', 'ah', 'links', 'archiv']], ['g_dl', '⏰ Fristen', ['dl']], ['g_q', '✅ Qualität', ['reads', 'si', 'mass', 'inc', 'mgmt']], ['g_al', '🏪 Alltag', ['dfl', 'forms', 'train', 'dev', 'sup']], ['g_h', '⚙️ Hilfe & Einstellungen', ['hilfe', 'settings']]];
+const TAB_GROUPS = [['g_hb', '📘 Handbuch', ['hb', 'ah', 'links', 'archiv']], ['g_dl', '⏰ Fristen', ['dl']], ['g_q', '✅ Qualität', ['reads', 'si', 'mass', 'inc', 'mgmt']], ['g_al', '🏪 Alltag', ['dfl', 'th', 'train', 'dev', 'sup']], ['g_h', '⚙️ Hilfe & Einstellungen', ['hilfe', 'settings']]];
 function viewOk(v){
   const e = VIEWS.find(x => x[0] === v); if (!e) return false;
   for (const [m, vv] of Object.entries(MOD_VIEW)) if (vv === v && !modOn(m)) return false;

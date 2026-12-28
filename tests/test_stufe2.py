@@ -30,7 +30,7 @@ async def main():
         })""")
         await sync(L, T)
         check(await L.locator(".tab[data-view=train]").count() == 1 and await T.locator(".tab[data-view=train]").count() == 1, "Reiter Schulungen für Leitung und Mitarbeiter")
-        check(await T.locator(".tab[data-view=inc]").count() == 1 and await T.locator(".tab[data-view=forms]").count() == 1, "Reiter Fehler & Beschwerden und Formulare auch für Mitarbeiter")
+        check(await T.locator(".tab[data-view=inc]").count() == 1 and await T.locator(".tab[data-view=th]").count() == 1, "Reiter Fehler & Beschwerden und Temperatur & Hygiene auch für Mitarbeiter")
         check('Fehler & Beschwerden' in await T.text_content('#tabs'), "Reiterbeschriftung lesbar")
 
         # ================= SCHULUNGEN =================
@@ -192,21 +192,16 @@ async def main():
         await T.evaluate(f"incDel({json.dumps(V1)})"); await T.wait_for_timeout(200); check(len((await raw(T))['incidents']) == 2 and not await dlg_open(T), "Mitarbeiter können nicht löschen")
 
         # ================= FORMULARE =================
-        await L.evaluate("setView('forms')"); await L.wait_for_timeout(250)
-        await L.click('#frmMuster'); await L.wait_for_timeout(250); check(await L.locator("#dlgB .btn:has-text('Übernehmen')").count() == 6, "6 Mustervorlagen angeboten")
-        await L.click("#dlgB .btn:has-text('Übernehmen') >> nth=0"); await L.wait_for_timeout(300)
-        check('Kühlschrank' in await L.input_value('#ftT') and await L.input_value('#ftN') == 'F 1' and await L.input_value('#ftF') == 'tag', "Mustervorlage Kühlschrank geöffnet (Nummer F 1, täglich)")
-        await L.select_option('#ftD', 'dK1'); await btn(L, 'Speichern'); await L.wait_for_timeout(400)
-        r = await raw(L); f1 = r['formTpl'][0]; F1 = f1['id']; fld = f1['fields']
-        check(len(r['formTpl']) == 1 and len(fld) == 5 and fld[0]['t'] == 'num' and fld[0]['min'] == 2 and fld[0]['max'] == 8 and fld[0]['req'] and f1['counter'] and f1['docId'] == 'dK1', "Vorlage gespeichert: 5 Felder, Sollbereich 2–8, Pflicht, Gegenzeichnung")
-        n_ok = await L.evaluate("FRM_MUSTER.every(m => frmCleanFields(m.fields.map(f => ({...f, opts: f.opts}))).length === m.fields.length)"); check(n_ok, "Alle Mustervorlagen sind in sich gültig")
+        await L.evaluate("""mutate(d => { d.formTpl.push({id:'ftA', th:'temp', days:[0,1,2,3,4,5,6], no:'T 1', title:'Kühlschrank-Temperaturkontrolle', freq:'tag', counter:true, docId:'dK1', descr:'Sollbereich 2–8 °C.', createdAt:Date.now(), fields: frmCleanFields([
+          {t:'num', label:'Aktuelle Temperatur', unit:'°C', min:2, max:8, req:1}, {t:'num', label:'Minimum', unit:'°C', min:2, max:8}, {t:'num', label:'Maximum', unit:'°C', min:2, max:8}, {t:'yn', label:'Tür schließt dicht', req:1}, {t:'area', label:'Bemerkung / getroffene Maßnahme'}])}); })"""); await L.wait_for_timeout(400)
+        r = await raw(L); f1 = r['formTpl'][0]; F1 = f1['id']; fld = f1['fields']; NOW = iso(TODAY)
+        check(await L.locator('.tab[data-view=forms]').count() == 0 and await L.evaluate("typeof renderForms") == 'undefined', "Reiter „Anleitungen“ ist entfernt")
         # Mitarbeiter füllt aus
-        await sync(L, T); await T.evaluate("setView('forms')"); await T.wait_for_timeout(250)
-        sunday = await T.evaluate("new Date().getDay() === 0")
-        check(sunday or 'heute noch nicht ausgefüllt' in await app_text(T), "Täglich-Formular: Hinweis „heute noch nicht ausgefüllt“")
-        check(sunday or await T.locator('.tab[data-view=forms] .count.red').count() == 1, "Roter Zähler am Reiter Formulare")
-        check(await T.locator('#frmNew').count() == 0 and await T.locator("button:has-text('Vorlage')").count() == 0, "Mitarbeiter sehen keine Vorlagen-Knöpfe")
-        await T.click(f"#frm_{F1} button:has-text('Ausfüllen')"); await T.wait_for_timeout(300)
+        await sync(L, T); await T.evaluate("thOpen('')"); await T.wait_for_timeout(250)
+        check('heute noch nicht eingetragen' in await app_text(T), "Täglich-Formular: Hinweis „heute noch nicht ausgefüllt“")
+        check(await T.locator('.tab[data-view=th] .count.red').count() == 1, "Roter Zähler am Reiter Formulare")
+        check(await T.locator("button:has-text('➕')").count() == 0 and await T.locator("button:has-text('Plan ändern')").count() == 0, "Mitarbeiter sehen keine Vorlagen-Knöpfe")
+        await T.click(f"#th_{F1} button:has-text('Eintragen')"); await T.wait_for_timeout(300)
         await btn(T, 'Speichern'); check(await dlg_open(T) and 'Namen' in await flash_txt(T), "Ohne Namen kein Eintrag")
         await T.select_option('#fvWho', 'Anna Muster'); await btn(T, 'Speichern'); check(await dlg_open(T) and 'ausfüllen' in (await flash_txt(T)).lower(), "Pflichtfeld Temperatur muss gefüllt sein")
         fid = fld[0]['id']; yid = fld[3]['id']
@@ -214,9 +209,9 @@ async def main():
         await T.fill(f'#fv_{fid}', '4,5'); await T.click(f'[name="fv_{yid}"][value="ja"]'); await btn(T, 'Speichern'); await T.wait_for_timeout(400)
         r = await raw(T); rec = r['formRec'][0] if r['formRec'] else {}
         check(len(r['formRec']) == 1 and rec['vals'][fid] == '4.5' and rec['by'] == 'Anna Muster' and rec['date'] == iso(TODAY) and rec['tplTitle'].startswith('Kühlschrank') and not await dlg_open(T), "Eintrag gespeichert (4,5 → 4.5), kein Abweichungs-Fenster")
-        check(sunday or 'noch nicht ausgefüllt' not in await app_text(T), "Danach „aktuell“")
+        check('noch nicht eingetragen' not in await app_text(T), "Danach „aktuell“")
         # Abweichung
-        await T.click(f"#frm_{F1} button:has-text('Ausfüllen')"); await T.wait_for_timeout(250); await T.select_option('#fvWho', 'Bert Beispiel')
+        await T.click(f"#th_{F1} button:has-text('Eintragen')"); await T.wait_for_timeout(250); await T.select_option('#fvWho', 'Bert Beispiel')
         await T.fill(f'#fv_{fid}', '9,5'); check('außerhalb' in await T.inner_text(f'#fv_{fid}_w') or 'über' in await T.inner_text(f'#fv_{fid}_w'), "Live-Warnung bei 9,5 °C"); await T.click(f'[name="fv_{yid}"][value="nein"]')
         await btn(T, 'Speichern'); await T.wait_for_timeout(400)
         check('Abweichung festgestellt' in await T.inner_text('#dlgH') and 'über 8' in await dlg_text(T) and 'Nein' in await dlg_text(T), "Abweichung: Fenster nennt Temperatur und Nein-Antwort")
@@ -226,35 +221,35 @@ async def main():
         await btn(T, 'Speichern'); await T.wait_for_timeout(400); inc = (await raw(T))['incidents']
         check(len(inc) == 3 and inc[2].get('form') == rec2['id'] and inc[2]['docId'] == 'dK1', "Meldung verknüpft mit Formular-Eintrag und Kapitel")
         # Tabelle, Gegenzeichnen, Korrektur
-        await T.evaluate("setView('forms')"); await T.click(f"#frm_{F1} button:has-text('Einträge')"); await T.wait_for_timeout(300)
-        check(await T.locator('tr.frmbad').count() == 1 and await T.locator('td.frmx').count() >= 1, "Tabelle: Abweichung rot markiert")
+        await T.evaluate("thOpen('')"); await T.click(f"#th_{F1} button:has-text('Übersicht')"); await T.wait_for_timeout(300)
+        check(await T.locator('.thg .thc.bad').count() == 1 and await T.locator('.thg td.x').count() >= 1, "Tabelle: Abweichung rot markiert")
         check(await T.locator("button:has-text('gegenzeichnen')").count() == 0, "Mitarbeiter können nicht gegenzeichnen")
         await T.evaluate(f"frmFill({json.dumps(F1)}, {json.dumps(rec['id'])})"); await T.wait_for_timeout(200); check(not await dlg_open(T), "Mitarbeiter können keine Einträge korrigieren")
-        await sync(L, T); await L.evaluate("setView('forms')"); await L.click(f"#frm_{F1} button:has-text('Einträge')"); await L.wait_for_timeout(300)
+        await sync(L, T); await L.evaluate("thOpen('')"); await L.click(f"#th_{F1} button:has-text('Übersicht')"); await L.wait_for_timeout(300)
         await L.click("button:has-text('gegenzeichnen')"); await L.wait_for_timeout(250); check('Abweichung' in await dlg_text(L), "Gegenzeichnen warnt vor Abweichungen"); await btn(L, 'Gegenzeichnen'); await L.wait_for_timeout(400)
         r = await raw(L); check(all(x.get('counter') and x['counter']['at'] for x in r['formRec']), "Alle Einträge gegengezeichnet (Zeitpunkt + Name)")
-        await L.click('tr.frmbad'); await L.wait_for_timeout(250); check('Gegengezeichnet' in await dlg_text(L) and '9,5 °C' in await dlg_text(L), "Einzelansicht zeigt Wert und Gegenzeichnung"); await btn(L, 'Korrigieren'); await L.wait_for_timeout(300)
+        await L.evaluate(f"frmRecDlg({json.dumps(rec2['id'])})"); await L.wait_for_timeout(250); check('Gegengezeichnet' in await dlg_text(L) and '9,5 °C' in await dlg_text(L), "Einzelansicht zeigt Wert und Gegenzeichnung"); await btn(L, 'Korrigieren'); await L.wait_for_timeout(300)
         await L.fill(f'#fv_{fid}', '7,5'); await L.click(f'[name="fv_{yid}"][value="ja"]'); await btn(L, 'Speichern'); await L.wait_for_timeout(400)
         r = await raw(L); x = [y for y in r['formRec'] if y['id'] == rec2['id']][0]
         check(x['vals'][fid] == '7.5' and len(x['edits']) == 1 and x['counter'] is None, "Korrektur: Wert geändert, protokolliert, Gegenzeichnung zurückgesetzt")
-        check(await L.locator('tr.frmbad').count() == 0, "Nach Korrektur keine Abweichung mehr")
+        check(await L.locator('.thg td.x').count() == 0, "Nach Korrektur keine Abweichung mehr")
         # PDFs
         await L.evaluate(f"frmTablePdf({json.dumps(F1)}, '')"); await L.wait_for_timeout(300); h = await last_print(L); check('Kühlschrank' in h and '4,5' in h and '7,5' in h and 'Anna Muster' in h and 'land' in h, "Tabelle als PDF (quer) mit Werten")
         await L.evaluate(f"frmRecPdf({json.dumps(rec['id'])})"); await L.wait_for_timeout(300); h = await last_print(L); check('Gegengezeichnet' in h and '4,5 °C' in h and 'Soll:' in h, "Einzel-PDF mit Gegenzeichnung und Sollbereich")
         await L.evaluate(f"frmBlankPdf({json.dumps(F1)})"); await L.wait_for_timeout(300); h = await last_print(L); check('s2cb' in h and 'Ausgefüllt von' in h and '4,5' not in h, "Leeres Formular zum Ausdrucken")
         await L.evaluate(f"frmBlankPdf({json.dumps(F1)}, true)"); await L.wait_for_timeout(300); h = await last_print(L); check(h.count('height:8mm') >= 20, "Leeres Tabellenblatt mit Zeilen")
         # Vorlage ändern: Altdaten bleiben, Validierung
-        await L.click("button:has-text('Vorlage bearbeiten')"); await L.wait_for_timeout(300)
+        await L.click("button:has-text('Plan ändern')"); await L.wait_for_timeout(300)
         await L.click("text=➕ Feld hinzufügen"); await L.wait_for_timeout(150); n = await L.locator('[id^=ff_][id$=_t]').count()
         await L.select_option(f'#ff_{n-1}_t', 'sel'); await L.wait_for_timeout(150); await L.fill(f'#ff_{n-1}_l', 'Standort'); await L.fill(f'#ff_{n-1}_o', 'Nur eins'); await btn(L, 'Speichern')
         check(await dlg_open(L) and '2 Auswahl' in await flash_txt(L), "Auswahlfeld braucht mindestens 2 Möglichkeiten"); await L.fill(f'#ff_{n-1}_o', 'Offizin; Rezeptur'); await btn(L, 'Speichern'); await L.wait_for_timeout(400)
         r = await raw(L); check(len(r['formTpl'][0]['fields']) == 6 and len(r['formRec'][0]['fields']) == 5, "Neues Feld in der Vorlage, alte Einträge behalten ihre 5 Felder")
         # Archivieren
         await L.evaluate(f"frmArchive({json.dumps(F1)}, true)"); await L.wait_for_timeout(300); check((await raw(L))['formTpl'][0]['off'] is True, "Vorlage archiviert (Einträge bleiben)")
-        await sync(L, T); await T.evaluate("setView('forms')"); await T.wait_for_timeout(250); check('Kühlschrank' not in await app_text(T), "Archivierte Vorlage ist für Mitarbeiter ausgeblendet")
+        await sync(L, T); await T.evaluate("thOpen('')"); await T.wait_for_timeout(250); check('Kühlschrank' not in await app_text(T), "Archivierte Vorlage ist für Mitarbeiter ausgeblendet")
         await L.evaluate(f"frmArchive({json.dumps(F1)}, false)"); await L.wait_for_timeout(300)
         # Zweite Vorlage von Hand mit allen Feldtypen
-        await L.evaluate("frmSel=''; setView('forms')"); await L.click('#frmNew'); await L.wait_for_timeout(300)
+        await L.evaluate("mutate(d => { d.formTpl.push({id:'ftB', th:'temp', days:[0,1,2,3,4,5,6], no:'T 2', title:'x', freq:'', fields:[{id:'q0', t:'text', label:'Kurztext'}], createdAt:Date.now()}); })"); await L.wait_for_timeout(300); await L.evaluate("thOpen(''); frmTplDlg('ftB')"); await L.wait_for_timeout(300)
         await L.fill('#ftT', 'Alle Typen'); await L.select_option('#ff_0_t', 'text'); await L.fill('#ff_0_l', 'Kurztext')
         for typ in ['area', 'num', 'date', 'yn', 'check', 'sel', 'head']:
             await L.click("text=➕ Feld hinzufügen"); await L.wait_for_timeout(100); n = await L.locator('[id^=ff_][id$=_t]').count(); await L.select_option(f'#ff_{n-1}_t', typ); await L.wait_for_timeout(100); await L.fill(f'#ff_{n-1}_l', 'F-' + typ)
@@ -262,8 +257,8 @@ async def main():
             if typ == 'num': await L.fill(f'#ff_{n-1}_u', 'mg'); await L.fill(f'#ff_{n-1}_a', '1,5'); await L.fill(f'#ff_{n-1}_b', '0,5')
         await btn(L, 'Speichern'); check(await dlg_open(L) and 'größer' in await flash_txt(L), "Sollbereich „von > bis“ wird abgelehnt")
         n = await L.locator('[id^=ff_][id$=_t]').count(); idx = [i for i in range(n) if await L.input_value(f'#ff_{i}_l') == 'F-num'][0]; await L.fill(f'#ff_{idx}_b', '3'); await btn(L, 'Speichern'); await L.wait_for_timeout(400)
-        r = await raw(L); f2 = r['formTpl'][1]; check(len(r['formTpl']) == 2 and f2['no'] == 'F 2' and [f['t'] for f in f2['fields']] == ['text', 'area', 'num', 'date', 'yn', 'check', 'sel', 'head'] and f2['fields'][2]['min'] == 1.5 and f2['fields'][2]['max'] == 3, "Eigene Vorlage mit allen 8 Feldtypen, Nummer F 2")
-        await L.click(f"#frm_{f2['id']} button:has-text('Ausfüllen')"); await L.wait_for_timeout(300); await L.select_option('#fvWho', 'Dora Probe'); await L.fill(f"#fv_{f2['fields'][0]['id']}", 'Hallo'); await L.fill(f"#fv_{f2['fields'][2]['id']}", '2')
+        r = await raw(L); f2 = r['formTpl'][1]; check(len(r['formTpl']) == 2 and f2['no'] == 'T 2' and [f['t'] for f in f2['fields']] == ['text', 'area', 'num', 'date', 'yn', 'check', 'sel', 'head'] and f2['fields'][2]['min'] == 1.5 and f2['fields'][2]['max'] == 3, "Eigene Vorlage mit allen 8 Feldtypen, Nummer T 2")
+        await L.click(f"#th_{f2['id']} button:has-text('Eintragen')"); await L.wait_for_timeout(300); await L.select_option('#fvWho', 'Dora Probe'); await L.fill(f"#fv_{f2['fields'][0]['id']}", 'Hallo'); await L.fill(f"#fv_{f2['fields'][2]['id']}", '2')
         await L.fill(f"#fv_{f2['fields'][3]['id']}", iso(TODAY)); await L.check(f"#fv_{f2['fields'][5]['id']}"); await L.select_option(f"#fv_{f2['fields'][6]['id']}", 'zwei'); await btn(L, 'Speichern'); await L.wait_for_timeout(400)
         rr = [y for y in (await raw(L))['formRec'] if y['tpl'] == f2['id']]; check(len(rr) == 1 and rr[0]['vals'][f2['fields'][5]['id']] is True and rr[0]['vals'][f2['fields'][6]['id']] == 'zwei' and rr[0]['vals'][f2['fields'][4]['id']] == '', "Eintrag mit allen Feldtypen gespeichert")
         await L.evaluate(f"frmRecPdf({json.dumps(rr[0]['id'])})"); await L.wait_for_timeout(250); check('Hallo' in await last_print(L), "Einzel-PDF mit Text")
@@ -272,7 +267,7 @@ async def main():
         await L.evaluate("frmTplDel('ftX')"); await L.wait_for_timeout(250); await btn(L, 'Löschen'); await L.wait_for_timeout(300); check(not any(t['id'] == 'ftX' for t in (await raw(L))['formTpl']), "Leere Vorlage gelöscht")
         await L.evaluate(f"frmTplDel({json.dumps(F1)})"); await L.wait_for_timeout(200); check(not await dlg_open(L), "Vorlage mit Einträgen lässt sich nicht löschen")
         # Verknüpfung im Kapitel
-        await L.evaluate("frmSel=''; openDoc('dK1')"); await L.wait_for_timeout(300)
+        await L.evaluate("openDoc('dK1')"); await L.wait_for_timeout(300)
         check(await L.locator('#doclinks').count() == 1 and 'Kühlschrank' in await L.inner_text('#doclinks') and 'Hygieneschulung' in await L.inner_text('#doclinks'), "Kapitel zeigt zugehörige Formulare und offene Schulungen")
 
         # ================= DATEN & EXPORT =================
@@ -300,19 +295,19 @@ async def main():
         # Anzeige ohne „undefined“, Kacheln, Hilfe
         await L.evaluate("cur=''; setView('hb')"); await L.wait_for_timeout(250)
         await L.screenshot(path=os.path.join(HERE, 'screenshot_s2_l_start.png'), full_page=True)
-        tx = await app_text(L); check(all(x in tx for x in ['Schulungen', 'Fehler & Beschwerden', 'Anleitungen']), "Startseite: Kacheln für die drei neuen Bereiche")
+        tx = await app_text(L); check(all(x in tx for x in ['Schulungen', 'Fehler & Beschwerden', 'Temperatur & Hygiene']), "Startseite: Kacheln für die drei neuen Bereiche")
         for pg, nm in ((L, 'Leitung'), (T, 'Mitarbeiter')):
-            for v in ['train', 'inc', 'forms', 'hilfe']:
-                await pg.evaluate(f"frmSel=''; setView('{v}')"); await pg.wait_for_timeout(150)
+            for v in ['train', 'inc', 'th', 'hilfe']:
+                await pg.evaluate(f"setView('{v}')"); await pg.wait_for_timeout(150)
                 check('undefined' not in await pg.evaluate("document.getElementById('app').innerHTML") and 'NaN' not in await app_text(pg), f"{nm}: {v} ohne „undefined“/„NaN“")
-        await L.evaluate("setView('hilfe')"); await L.wait_for_timeout(200); check(await L.locator('#hl_train').count() == 1 and await L.locator('#hl_inc').count() == 1 and await L.locator('#hl_forms').count() == 1, "Anleitung: drei neue Themen")
-        await L.evaluate("showHelp('forms')"); await L.wait_for_timeout(200); check('Sollbereich' in await dlg_text(L), "?-Hilfe Formulare"); await btn(L, 'Schließen') if await L.locator("#dlgF button:has-text('Schließen')").count() else None
+        await L.evaluate("setView('hilfe')"); await L.wait_for_timeout(200); check(await L.locator('#hl_train').count() == 1 and await L.locator('#hl_inc').count() == 1 and await L.locator('#hl_th').count() == 1, "Anleitung: drei neue Themen")
+        await L.evaluate("showHelp('th')"); await L.wait_for_timeout(200); check('Sollbereich' in await dlg_text(L), "?-Hilfe Formulare"); await btn(L, 'Schließen') if await L.locator("#dlgF button:has-text('Schließen')").count() else None
         await L.evaluate("closeDlg()")
         # Bilder zur Sichtkontrolle
         for pg, nm in ((L, 'l'), (T, 't')):
-            for v in ['train', 'inc', 'forms']:
-                await pg.evaluate(f"frmSel=''; setView('{v}')"); await pg.wait_for_timeout(200); await pg.screenshot(path=os.path.join(HERE, f'screenshot_s2_{nm}_{v}.png'), full_page=True)
-        await L.evaluate(f"frmSel={json.dumps(F1)}; setView('forms')"); await L.wait_for_timeout(200); await L.screenshot(path=os.path.join(HERE, 'screenshot_s2_l_forms_tab.png'), full_page=True)
+            for v in ['train', 'inc', 'th']:
+                await pg.evaluate(f"setView('{v}')"); await pg.wait_for_timeout(200); await pg.screenshot(path=os.path.join(HERE, f'screenshot_s2_{nm}_{v}.png'), full_page=True)
+        await L.evaluate(f"thOpen({json.dumps(F1)})"); await L.wait_for_timeout(200); await L.screenshot(path=os.path.join(HERE, 'screenshot_s2_l_forms_tab.png'), full_page=True)
         check(not errs, f"Keine JavaScript-Fehler {errs}")
         await b.close()
     print('\nERGEBNIS: ' + ('FEHLER gefunden' if check.failed else 'alles OK'))

@@ -2,14 +2,14 @@
    ⏰ FRISTEN-ÜBERSICHT & 🔔 ERINNERUNGEN (seit 2.8)
    Sammelt alle Termine und offenen Aufgaben aus dem ganzen Programm an einer Stelle (nur lesen, keine eigenen Daten):
    Kapitel-Überprüfung, Maßnahmen (+ Wirksamkeitsprüfung), Selbstinspektion, interne Audits, Schulungen, Fehler & Beschwerden,
-   Anleitungen, Lesebestätigungen, Managementbewertung.
+   Temperatur- und Hygienepläne, Lesebestätigungen, Managementbewertung.
    Erinnerungen: je Arbeitsplatz (localStorage qm_remind) – Hinweis oben im Programm (beim Öffnen und einmal täglich) und
    optional Windows-Benachrichtigung; Bereiche, Vorlauf und Person frei wählbar. Das Programm erinnert, solange es geöffnet ist.
    ============================================================ */
-const DL_AREA = { review: 'Kapitel-Überprüfung', mass: 'Maßnahmen', si: 'Selbstinspektion', audit: 'Interne Audits', train: 'Schulungen', inc: 'Fehler & Beschwerden', forms: 'Anleitungen', reads: 'Lesebestätigungen', mgmt: 'Managementbewertung', dev: 'Geräte & Prüfmittel', sup: 'Lieferanten' };
-const DL_ICON = { review: '⏰', mass: '🛠️', si: '🔍', audit: '📋', train: '🎓', inc: '📝', forms: '📄', reads: '✅', mgmt: '🧭', dev: '🔧', sup: '🚚' };
-const DL_TEAM = ['train', 'forms', 'reads'];           // Bereiche, die auch Mitarbeiter ohne Rechte sehen
-const DL_VIEW = { review: 'hb', mass: 'mass', si: 'si', audit: 'reads', train: 'train', inc: 'inc', forms: 'forms', reads: 'reads', mgmt: 'mgmt', dev: 'dev', sup: 'sup' };
+const DL_AREA = { review: 'Kapitel-Überprüfung', mass: 'Maßnahmen', si: 'Selbstinspektion', audit: 'Interne Audits', train: 'Schulungen', inc: 'Fehler & Beschwerden', reads: 'Lesebestätigungen', mgmt: 'Managementbewertung', th: 'Temperatur & Hygiene', dev: 'Geräte & Prüfmittel', sup: 'Lieferanten' };
+const DL_ICON = { review: '⏰', mass: '🛠️', si: '🔍', audit: '📋', train: '🎓', inc: '📝', reads: '✅', mgmt: '🧭', th: '🌡️', dev: '🔧', sup: '🚚' };
+const DL_TEAM = ['train', 'th', 'reads'];           // Bereiche, die auch Mitarbeiter ohne Rechte sehen
+const DL_VIEW = { review: 'hb', mass: 'mass', si: 'si', audit: 'reads', train: 'train', inc: 'inc', reads: 'reads', mgmt: 'mgmt', th: 'th', dev: 'dev', sup: 'sup' };
 let dlArea = '', dlPerson = null;                      // dlPerson: null = Einstellung dieses Arbeitsplatzes, '' = alle
 
 /* ---------- Termine einsammeln ---------- */
@@ -50,7 +50,8 @@ function dlItems(person){
     const s = trStats(t), mine = who ? trTargets(t).some(p => p.id === who.id) && !trDone(t, who.id) : s.done < s.total;
     if (mine) add('train', t.id, t.title, t.due, "setView('train')", { sub: who ? 'bitte Teilnahme bestätigen' : s.done + ' von ' + s.total + ' erledigt' });
   });
-  data.formTpl.filter(t => frmDue(t) === 'due').forEach(t => add('forms', t.id, (t.no ? t.no + ' ' : '') + t.title + ' ausfüllen', t.freq === 'tag' ? td : t.freq === 'woche' ? isoDate(new Date(Date.now() + (6 - ((new Date().getDay() + 6) % 7)) * 86400000)) : isoDate(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)), `setView('forms');frmFill(${jsq(t.id)})`, { sub: frmDueTxt(t) }));
+  data.formTpl.filter(t => frmDue(t) === 'due').forEach(t => add('th', t.id, (t.no ? t.no + ' ' : '') + t.title + ' eintragen', t.freq === 'tag' ? td : t.freq === 'woche' ? isoDate(new Date(Date.now() + (6 - ((new Date().getDay() + 6) % 7)) * 86400000)) : isoDate(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)), `thOpen('');frmFill(${jsq(t.id)})`, { sub: frmDueTxt(t).replace('ausgefüllt', 'eingetragen') }));
+  thDlItems(add);
   const nOpen = who ? openReadsOf(who.id).length : openReadCount();
   if (nOpen) add('reads', 'open', nOpen + ' offene Lesebestätigung' + (nOpen === 1 ? '' : 'en') + (who ? ' für ' + who.name : ' (alle Mitarbeiter)'), '', "setView('reads');setTimeout(()=>document.getElementById('lesebest')?.scrollIntoView(),50)", { sub: 'Kapitel lesen und bestätigen' });
   return out.filter(i => !MOD_AREA[i.area] || modOn(MOD_AREA[i.area])).sort((a, b) => (a.days == null ? (dlKind(a) === 'over' ? -9999 : 99999) : a.days) - (b.days == null ? (dlKind(b) === 'over' ? -9999 : 99999) : b.days) || a.title.localeCompare(b.title, 'de'));
@@ -62,7 +63,7 @@ function renderDl(){
   const who = dlWho(), all = dlItems(who), areas = dlAreas(), items = all.filter(i => areas.includes(i.area)), shown = items.filter(i => !dlArea || i.area === dlArea), c = dlCounts(items);
   const grp = [['over', '🔴 Überfällig', i => dlKind(i) === 'over'], ['soon', '🟠 In den nächsten 7 Tagen', i => dlKind(i) === 'soon'], ['m', '🟢 Innerhalb von 30 Tagen', i => dlKind(i) === 'ok' && i.days <= 30], ['later', '⚪ Später', i => dlKind(i) === 'ok' && i.days > 30], ['open', '📌 Offen (ohne Termin)', i => dlKind(i) === 'open']];
   app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">⏰ Fristen &amp; Erinnerungen ${helpBtn('dl')}</h2>${canEdit() ? '<button class="btn ghost small" onclick="dlPdf()">📄 Als PDF</button>' : ''}<button class="btn ghost small" onclick="setView('settings');setTimeout(()=>document.getElementById('remindCard')?.scrollIntoView(),60)">🔔 Erinnerungen einstellen</button></div>
-    <p class="muted" style="margin-bottom:8px">Alles, was <b>fällig oder offen</b> ist, an einer Stelle – aus Handbuch, Maßnahmen, Audits, Schulungen, Meldungen und Anleitungen. Ein Klick auf „Öffnen“ führt direkt zur Aufgabe.</p>
+    <p class="muted" style="margin-bottom:8px">Alles, was <b>fällig oder offen</b> ist, an einer Stelle – aus Handbuch, Maßnahmen, Audits, Schulungen, Meldungen, Temperatur- und Hygieneplänen. Ein Klick auf „Öffnen“ führt direkt zur Aufgabe.</p>
     <div class="row"><span class="badge ${c.over ? 'red' : 'green'}">${c.over} überfällig</span><span class="badge ${c.soon ? 'draft' : 'green'}">${c.soon} in 7 Tagen</span><span class="badge grey">${c.all} insgesamt</span>
       <label class="nw" style="margin-left:auto">Für: <select id="dlWho" data-nokeep="1" style="width:auto;font-size:14px;padding:6px 10px" onchange="dlPerson=this.value;render()"><option value="">ganze Apotheke</option>${activePeople().map(p => `<option value="${esc(p.id)}" ${who === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
     <div class="ftabs" style="margin-top:10px"><button class="${dlArea ? '' : 'on'}" onclick="dlArea='';render()">Alle <span class="n">${items.length}</span></button>${areas.map(k => { const n = items.filter(i => i.area === k).length; return `<button class="${dlArea === k ? 'on' : ''}" onclick="dlArea='${k}';render()">${DL_ICON[k]} ${esc(DL_AREA[k])} <span class="n">${n}</span></button>`; }).join('')}</div></div>
@@ -96,7 +97,7 @@ function s3Tiles(tile){
 function rmGet(){
   let o = {}; try { o = JSON.parse(lsGet('remind') || '{}') || {}; } catch(e){}
   const def = canEdit() ? dlAreas() : DL_TEAM;
-  return { on: o.on == null ? 1 : +!!o.on, sys: +!!o.sys, lead: [3, 7, 14, 30].includes(+o.lead) ? +o.lead : 7, person: o.person || '', areas: Array.isArray(o.areas) ? (o.v >= 2 || !canEdit() ? o.areas : [...o.areas, 'dev', 'sup']) : def,   /* v 2: Geräte und Lieferanten (3.1) sind bei älteren Einstellungen erst einmal an */
+  return { on: o.on == null ? 1 : +!!o.on, sys: +!!o.sys, lead: [3, 7, 14, 30].includes(+o.lead) ? +o.lead : 7, person: o.person || '', areas: Array.isArray(o.areas) ? [...new Set([...o.areas, ...(o.v >= 2 || !canEdit() ? [] : ['dev', 'sup']), ...(o.v >= 3 || !o.areas.length ? [] : ['th'])])] : def,   /* v 2: Geräte und Lieferanten (3.1), v 3: Temperatur & Hygiene (3.2) sind bei älteren Einstellungen erst einmal an */
      last: o.last || '', sig: o.sig || '' };
 }
 function rmPut(o){ lsSet('remind', JSON.stringify(o)); }
@@ -153,7 +154,7 @@ function remindCardHtml(){
     <div class="row" style="margin-top:10px">${perm === 'default' ? '<button class="btn ghost small" onclick="rmPerm()">🔓 Erlaubnis erteilen</button>' : ''}<button class="btn ghost small" id="rmTest" onclick="rmTest()">🔔 Test-Erinnerung jetzt zeigen</button><button class="btn ghost small" onclick="setView('dl')">⏰ Zur Fristen-Übersicht</button></div></div>`;
 }
 function rmSave(){
-  const o = { ...JSON.parse(lsGet('remind') || '{}'), on: document.getElementById('rmOn').checked ? 1 : 0, sys: document.getElementById('rmSys').checked ? 1 : 0, lead: +document.getElementById('rmLead').value, person: document.getElementById('rmWho').value, areas: [...document.querySelectorAll('.rmA:checked')].map(x => x.value), v: canEdit() ? 2 : undefined, last: '', sig: '' };
+  const o = { ...JSON.parse(lsGet('remind') || '{}'), on: document.getElementById('rmOn').checked ? 1 : 0, sys: document.getElementById('rmSys').checked ? 1 : 0, lead: +document.getElementById('rmLead').value, person: document.getElementById('rmWho').value, areas: [...document.querySelectorAll('.rmA:checked')].map(x => x.value), v: 3, last: '', sig: '' };
   rmPut(o); flash('✓ Gespeichert'); if (o.sys && 'Notification' in window && Notification.permission === 'default') rmPerm(); else render();
 }
 async function rmPerm(){ try { await Notification.requestPermission(); } catch(e){} render(); }
@@ -167,10 +168,10 @@ async function rmTest(){
 
 /* ---------- Hilfe, Darstellung ---------- */
 Object.assign(HELP, {
-  dl: ['Fristen und Erinnerungen', `<p style="margin-top:0">Unter <b>⏰ Fristen</b> steht alles, was <b>fällig oder offen</b> ist – aus Handbuch (Überprüfung), Maßnahmen, Selbstinspektion, Audits, Schulungen, Meldungen, Anleitungen, Lesebestätigungen und Managementbewertung.</p>
+  dl: ['Fristen und Erinnerungen', `<p style="margin-top:0">Unter <b>⏰ Fristen</b> steht alles, was <b>fällig oder offen</b> ist – aus Handbuch (Überprüfung), Maßnahmen, Selbstinspektion, Audits, Schulungen, Meldungen, Temperatur- und Hygieneplänen, Lesebestätigungen und Managementbewertung.</p>
     <ul><li><b>🔴 Überfällig</b>, <b>🟠 in 7 Tagen</b>, <b>🟢 in 30 Tagen</b>, <b>⚪ später</b>, <b>📌 ohne Termin</b>.</li><li><b>Bereich wählen</b> (Knöpfe oben) oder <b>„Für“ eine Person</b> – dann sehen Sie nur deren offene Schulungen und Lesebestätigungen.</li><li><b>Öffnen</b> führt direkt zur Aufgabe. <b>📄 Als PDF</b> druckt die Liste.</li></ul>
     <p><b>Erinnerungen einstellen</b> (⚙️ Einstellungen → 🔔 Erinnerungen): Jeder Arbeitsplatz wählt für sich, woran er erinnert wird, wie viele Tage vorher und ob zusätzlich eine <b>Windows-Benachrichtigung</b> kommen soll (Edge fragt einmal nach der Erlaubnis).</p>
-    <p class="small muted">Das Programm erinnert, <b>solange es geöffnet ist</b> – beim Öffnen und danach höchstens einmal täglich mit demselben Stand. Mitarbeiter sehen nur Schulungen, Anleitungen und Lesebestätigungen; die Leitung alles.</p>`]
+    <p class="small muted">Das Programm erinnert, <b>solange es geöffnet ist</b> – beim Öffnen und danach höchstens einmal täglich mit demselben Stand. Mitarbeiter sehen nur Schulungen, Temperatur &amp; Hygiene und Lesebestätigungen; die Leitung alles.</p>`]
 });
 HELP_ORDER.splice(HELP_ORDER.indexOf('si'), 0, 'dl');
 (function(){

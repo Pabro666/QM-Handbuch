@@ -460,7 +460,7 @@ async def main():
         nd = await L.evaluate("orderedDocs(visible).filter(x => x.draft || !x.v).length")
         check(await L.locator(".toc .it").count() == nd, f"Inhaltsverzeichnis-Filter 'Entwürfe' ({nd})")
         await L.select_option("#tocF", "alle"); await L.evaluate("cur=''; render()"); await L.wait_for_timeout(150)
-        check(await L.locator(".tiles .tile").count() == 11, "Startseite: Übersicht mit 11 Kacheln (seit 2.8)")
+        check(await L.locator(".tiles .tile").count() == 10, "Startseite: Übersicht mit 10 Kacheln (seit 3.2 ohne Anleitungen)")
         check(await T.locator(".tab[data-view=si]").count() == 0 and await T.locator(".tab[data-view=mass]").count() == 0 and await T.locator(".tab[data-view=hilfe]").count() == 1, "Mitarbeiter: keine Selbstinspektion/Maßnahmen, aber Anleitung")
 
         # ---------- 2.0: Selbstinspektion

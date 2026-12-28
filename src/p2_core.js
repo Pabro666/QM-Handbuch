@@ -7,7 +7,7 @@
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '3.1';
+const APP_VERSION = '3.2';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -65,7 +65,7 @@ function normData(d){
   d.audits.forEach(r => { if (!Array.isArray(r.chapters)) r.chapters = []; if (!Array.isArray(r.people)) r.people = []; r.ticks = r.ticks && typeof r.ticks === 'object' ? r.ticks : {}; });
   d.auditQ = d.auditQ.filter(q => q && typeof q.q === 'string');
   if (!Array.isArray(d.settings.groups)) d.settings.groups = [];
-  /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Anleitungen */
+  /* Stufe 2 (seit 2.7): Schulungen, Fehler & Beschwerden, Vorlagen und Einträge */
   for (const k of ['trainings', 'incidents', 'formTpl', 'formRec']) if (!Array.isArray(d[k])) d[k] = [];
   eqNorm(d);   /* seit 3.1: Geräte, Lieferanten */
   if (!Array.isArray(d.dfCats)) d.dfCats = [];   /* seit 3.0: Formulare (Dateiablage) */
@@ -90,6 +90,7 @@ function normData(d){
   d.formTpl.forEach(t => { t.fields = frmCleanFields(t.fields); });
   d.formRec = d.formRec.filter(r => r && typeof r === 'object' && r.id && r.tpl);
   d.formRec.forEach(r => { r.fields = frmCleanFields(r.fields); r.vals = r.vals && typeof r.vals === 'object' ? r.vals : {}; if (!r.date) r.date = isoDate(new Date(r.createdAt || Date.now())); });
+  thNorm(d);   /* seit 3.2: Temperatur- und Hygienepläne */
   d.docs.forEach(x => { x.hist ||= []; x.files ||= []; x.status ||= 'aktiv'; if (x.v == null) x.v = 0; if (x.readV == null) x.readV = x.v; });
   return d;
 }
@@ -286,12 +287,12 @@ function welcome(){
   dialog('Willkommen im QM-Handbuch', lead() ? `<p style="margin-top:0">Hier pflegen Sie das QM-Handbuch der Apotheke:</p>
     <ul><li><b>📘 Handbuch</b>: Kapitel und SOPs lesen, bearbeiten und freigeben. Jede Freigabe bekommt eine neue Version; alte Versionen bleiben erhalten.</li>
     <li><b>📋 Interne Audits</b>: oben die internen Audits, darunter die Lesebestätigungen (wer welches Kapitel gelesen hat).</li>
-    <li><b>🎓 Schulungen</b>, <b>📝 Fehler &amp; Beschwerden</b> und <b>📄 Anleitungen</b>: Teilnahme bestätigen, Meldungen erfassen, Protokolle am PC ausfüllen.</li>
+    <li><b>🎓 Schulungen</b>, <b>📝 Fehler &amp; Beschwerden</b> und <b>🌡️ Temperatur &amp; Hygiene</b>: Teilnahme bestätigen, Meldungen erfassen, Temperaturen und Reinigung eintragen.</li>
     <li><b>⬇️ Herunterladen</b>: einzelne Kapitel oder das ganze Handbuch als Word oder PDF – auch als Paket für den Amtsapotheker.</li>
     <li><b>🗄️ Archiv</b>: Nicht mehr benötigte Kapitel werden archiviert, nicht gelöscht.</li></ul>
     ${S().pinHash ? '' : '<div class="hint">Tipp: Legen Sie unter ⚙️ Einstellungen eine <b>PIN</b> fest, damit nur die Leitung bearbeiten kann. Einzelnen Mitarbeitern können Sie dort ebenfalls Rechte zum Bearbeiten oder Freigeben geben.</div>'}`
     : `<p style="margin-top:0">Hier lesen Sie das QM-Handbuch der Apotheke. Am Ende jedes Kapitels bestätigen Sie mit einem Klick auf Ihren Namen, dass Sie es <b>gelesen und verstanden</b> haben.</p>
-    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten. Unter <b>🎓 Schulungen</b> bestätigen Sie Ihre Teilnahme, unter <b>📝 Fehler &amp; Beschwerden</b> melden Sie, was nicht gut gelaufen ist (auch anonym), und unter <b>📄 Anleitungen</b> füllen Sie Protokolle aus.</p>`,
+    <p>Unter <b>📋 Interne Audits</b> sehen Sie Ihre Audit-Kapitel und weiter unten, was Sie noch lesen sollten. Unter <b>🎓 Schulungen</b> bestätigen Sie Ihre Teilnahme, unter <b>📝 Fehler &amp; Beschwerden</b> melden Sie, was nicht gut gelaufen ist (auch anonym), und unter <b>🌡️ Temperatur &amp; Hygiene</b> tragen Sie Messwerte und Reinigung ein.</p>`,
     [['Los geht’s', 'gold', closeDlg]]);
 }
 

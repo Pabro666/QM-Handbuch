@@ -1,7 +1,7 @@
 /* ============================================================
    🧭 MANAGEMENTBEWERTUNG (seit 2.8) – jährliche Bewertung des QM-Systems durch die Apothekenleitung
    Das Programm trägt die Zahlen des Zeitraums automatisch zusammen (Audits, Selbstinspektion, Maßnahmen, Fehler & Beschwerden,
-   Schulungen, Lesebestätigungen, Anleitungen, Handbuch); die Leitung bewertet, legt Ziele/Entscheidungen fest und schließt ab.
+   Schulungen, Lesebestätigungen, Temperatur- und Hygienepläne, Handbuch); die Leitung bewertet, legt Ziele/Entscheidungen fest und schließt ab.
    Daten: data.mgmt:[{id,date,people,status:'entwurf'|'zu',snap,snapAt,prevGoals:[{t,res,note}],goals:[t],wirk,aend,res,entsch,
      closedAt,closedBy,createdAt,createdBy}]   Verknüpfung zu Maßnahmen: measures[].mgmt = Bewertungs-ID (Anlass „mgmt“)
    Rhythmus: settings.mgmtMonths (6|12|24, Standard 12)
@@ -25,14 +25,14 @@ function mgmtSnap(){
   const msNew = data.measures.filter(m => inP(ts(m.created))), msOpen = data.measures.filter(m => m.status === 'offen');
   const inc = data.incidents.filter(x => inP(x.date)), cl = inc.filter(x => x.status === 'zu');
   const trs = data.trainings.filter(t => inP(t.date) || inP(ts(t.createdAt)) || !t.closedAt); let tn = 0, td = 0; trs.forEach(t => { const s = trStats(t); tn += s.total; td += s.done; });
-  const fr = data.formRec.filter(r => inP(r.date));
-  return { from, to, people: ppl.length, eq: eqSnap(from, to),
+  const fr = data.formRec.filter(r => inP(r.date) && !frmInTh(frmById(r.tpl)));
+  return { from, to, people: ppl.length, eq: eqSnap(from, to), th: thSnap(from, to),
     hb: { kap: rel.filter(x => x.kind === 'kap').length, sop: rel.filter(x => x.kind === 'sop').length, over: rel.filter(x => reviewState(x) === 'over').length, drafts: docs.filter(x => x.draft || !x.v).length, changed: rel.filter(x => inP(ts(x.relAt)) && x.v > 1).length },
     reads: { pairs, done, pct: pairs ? Math.round(done * 100 / pairs) : 100 }, aud, si,
     ms: { neu: msNew.length, open: msOpen.length, over: msOpen.filter(msOver).length, eff: data.measures.filter(m => m.status === 'wirksam' && inP(ts(m.effAt))).length, pending: data.measures.filter(m => m.status === 'erledigt').length },
     inc: { n: inc.length, fehler: inc.filter(x => x.kind === 'fehler').length, beinahe: inc.filter(x => x.kind === 'beinahe').length, besch: inc.filter(x => x.kind === 'besch').length, amk: inc.filter(x => x.kind === 'amk').length, open: data.incidents.filter(incOpen).length, avg: cl.length ? Math.round(cl.reduce((s, x) => s + incAge(x), 0) / cl.length) : 0 },
     tr: { n: trs.length, pct: tn ? Math.round(td * 100 / tn) : 100, open: data.trainings.filter(t => !t.closedAt).length },
-    fr: { n: fr.length, abw: fr.filter(r => frmFlags(r.fields, r.vals).length).length, tpl: data.formTpl.filter(t => !t.off).length } };
+    fr: { n: fr.length, abw: fr.filter(r => frmFlags(r.fields, r.vals).length).length, tpl: data.formTpl.filter(t => !t.off && !frmInTh(t)).length } };
 }
 function mgmtSnapRows(s){
   const sc = s.si.length ? s.si.map(x => fmtDate(x.d) + ': Erfüllungsgrad ' + x.score + ' % (' + x.done + ' von ' + x.total + ' Fragen' + (x.nein ? ', ' + x.nein + ' × Nein' : '') + ')').join('; ') : 'keine Selbstinspektion im Zeitraum';
@@ -44,8 +44,8 @@ function mgmtSnapRows(s){
     ['Maßnahmen', s.ms.neu + ' neu angelegt · ' + s.ms.eff + ' als wirksam abgeschlossen · ' + s.ms.open + ' offen (' + s.ms.over + ' überfällig) · ' + s.ms.pending + ' warten auf Wirksamkeitsprüfung'],
     ['Fehler, Beinahe-Fehler, Beschwerden', s.inc.n + ' Meldungen (' + s.inc.fehler + ' Fehler, ' + s.inc.beinahe + ' Beinahe-Fehler, ' + s.inc.besch + ' Beschwerden, ' + s.inc.amk + ' Arzneimittelrisiko) · ' + s.inc.open + ' noch offen' + (s.inc.avg ? ' · Bearbeitung durchschnittlich ' + s.inc.avg + ' Tage' : '')],
     ['Schulungen', s.tr.n + ' Schulungen · Teilnahmequote ' + s.tr.pct + ' % · ' + s.tr.open + ' noch offen'],
-    ['Anleitungen / Protokolle', s.fr.n + ' Einträge in ' + s.fr.tpl + ' Vorlagen · ' + s.fr.abw + ' mit Abweichung'],
-    ...eqSnapRows(s.eq)
+    ...(s.fr && s.fr.n ? [['Anleitungen / Protokolle (früher)', s.fr.n + ' Einträge in ' + s.fr.tpl + ' Vorlagen · ' + s.fr.abw + ' mit Abweichung']] : []),
+    ...thSnapRows(s.th), ...eqSnapRows(s.eq)
   ];
 }
 
@@ -142,7 +142,7 @@ function mgmtSection(){
 }
 Object.assign(HELP, {
   mgmt: ['Managementbewertung', `<p style="margin-top:0">Einmal im Jahr bewertet die Apothekenleitung, ob das QM-System <b>funktioniert</b> – das fordern QM-Normen und prüft gern die Behörde. Das Programm erledigt die Fleißarbeit.</p>
-    <ol class="steps"><li>Reiter <b>🧭 Managementbewertung</b> → <b>➕ Neue Managementbewertung</b>. Die <b>Zahlen</b> (Audits, Selbstinspektion, Maßnahmen, Meldungen, Schulungen, Lesebestätigungen, Anleitungen) stehen automatisch da.</li>
+    <ol class="steps"><li>Reiter <b>🧭 Managementbewertung</b> → <b>➕ Neue Managementbewertung</b>. Die <b>Zahlen</b> (Audits, Selbstinspektion, Maßnahmen, Meldungen, Schulungen, Lesebestätigungen, Temperatur- und Hygienepläne) stehen automatisch da.</li>
     <li>Sie tragen ein: Teilnehmer, ob die <b>Ziele der letzten Bewertung</b> erreicht wurden, Ihre <b>Bewertung</b>, Verbesserungsbedarf, Ressourcen, Entscheidungen und <b>neue Qualitätsziele</b>.</li>
     <li>Folgt aus der Bewertung etwas zu tun, legen Sie mit <b>🛠️ Maßnahme</b> eine Maßnahme an (Frist, Verantwortlicher).</li>
     <li><b>✅ Abschließen</b> hält die Zahlen fest. Danach <b>🖨️ Bericht (PDF)</b> drucken und <b>unterschreiben</b>. Die nächste Bewertung wird rechtzeitig angezeigt (⏰ Fristen).</li></ol>

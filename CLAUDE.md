@@ -2,6 +2,9 @@
 
 ## Der Nutzer
 - Apotheker (Luisen-Apotheke Aachen, Vater und Sohn), **Computer-Laie**. Immer **Deutsch, Sie-Form, Schritt für Schritt**, genau sagen, wo man klickt.
+- **Ausdrücklicher Wunsch (28.12.2026): Zu allem, was neu erstellt oder geändert wird, relevante Fragen zu dieser Verbesserung stellen** – vor allem
+  aktiv auf Überschneidungen mit Vorhandenem hinweisen („gibt es schon etwas Ähnliches? brauchen wir beides?“), möglichst **bevor** gebaut wird, sonst spätestens
+  in der Abschlussnachricht als kurze, nummerierte Fragen mit Empfehlung.
 - Schwesterprogramm: „Aufgaben & Kalender“ (Repo `Pabro666/Kalender`, Daten in `X:\Kalender Büro Wawi`). Der Kalender bekommt später einen Reiter „📘 QM-Handbuch“, der hierher verlinkt.
 
 ## Feste Regeln (nicht verhandelbar)
@@ -135,7 +138,7 @@ Neues Teil `src/p15_mods.js` (in `build.py` nach p14). **Reiter in 5 Gruppen** (
 - **Bereiche ein-/ausschalten** (`MODS`, `modOn(k)`, `modSet`, Karte `modsCardHtml` in ⚙️ Einstellungen, nur `lead()`): `settings.mods = {schluessel: 0}` (fehlt = an), gilt für alle PCs. Ausgeschaltet = kein Reiter, keine Kachel, nicht in Fristen/Erinnerungen (`MOD_AREA`, `MOD_VIEW`); Daten bleiben. Aktuell schaltbar: ah, train, inc, forms, mgmt. **Neue Bereiche (Geräte, Lieferanten, Temperatur/Hygiene …) müssen hier eingetragen werden.**
 - **🧰 Arbeitshilfen** (`helps[]`): `{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,createdBy,updatedAt,updatedBy,hist[≤10]}`. Jeder (auch Team ohne Anmeldung) darf anlegen/ändern; frühere Fassungen im Verlauf (`ahHist`, wiederherstellbar); archivieren `canEdit()`, löschen `lead()`; Suche, Rubriken, PDF, Paket-Abschnitt `helpsSection()` → `3 Nachweise/Arbeitshilfen.docx`. Alles Text (wird immer escaped).
 - Tests: `tests/test_stufe4.py`; Tab-Zahl in test_qm: 14 Unterreiter (`#tabs .tab.sub`).
-- Noch offen aus Stufe 4: Dokumentenlenkung (Schulungsvorschlag), Temperatur-/Hygienepläne (Auswertung), Sicherungs-Hinweise.
+- Noch offen aus Stufe 4: Dokumentenlenkung (Schulungsvorschlag, Änderungsliste), Sicherungs- und Mehrplatz-Hinweise.
 
 ## Seit 3.0 (Stufe 4, Teil 2)
 Neues Teil `src/p16_docs.js` (in `build.py` nach p15). **Umbenennung:** die ausfüllbaren Protokolle (Reiter-Schlüssel `forms`, Daten `formTpl/formRec`) heißen jetzt **„Anleitungen“**; der Reiter „❓ Anleitung“ heißt **„❓ Hilfe“**. Der Name **„Formulare“** gehört jetzt dem neuen Reiter `dfl`.
@@ -151,6 +154,13 @@ Neues Teil `src/p17_equip.js` (in `build.py` nach p16), zwei schaltbare Reiter i
 - Anbindung: `eqDlItems` (Fristen), `s4Badge`, `s4Tiles` (Kacheln nur, wenn es Einträge gibt), `eqSnap`/`eqSnapRows` (Managementbewertung, `snap.eq`, fehlt bei alten Bewertungen), `eqSections` → `3 Nachweise/Geräte und Lieferanten.docx`. `qm_remind.v = 2`: ältere Erinnerungs-Einstellungen bekommen `dev`/`sup` automatisch dazu.
 - **Behobener Fehler (2.7–3.0):** „Sicherung wiederherstellen“ übernahm nur die Bereiche bis 2.6. Jetzt alle Schlüssel aus `emptyData()` – **neue Datenbereiche deshalb immer in `emptyData()` eintragen.** (Die Sicherungsdateien selbst waren immer vollständig. Abgelegte Dateien in `Formulare/`, `Originale/`, `Nachweise Geräte/` stehen nicht in der Sicherungsdatei.)
 - Tests: `tests/test_stufe5.py`; **alle auf einmal: `bash tests/run_all.sh`** (gleichzeitig, eigener Port je Datei über `QMPORT`, ca. 2 Minuten).
+
+## Seit 3.2 (Stufe 4, Teil 4)
+**Reiter „Anleitungen“ entfernt** (Wunsch des Nutzers: Dopplung mit 🧰 Arbeitshilfen; Arbeitshilfen bleiben). Weg sind `renderForms`, Mustervorlagen, Schalter und Fristen-Bereich `forms`; **`p12_forms.js` ist nur noch der Kern** (Felder, Eintragen, Korrigieren, Gegenzeichnen, Drucken) für die Pläne. Alte `formTpl` ohne `th` und ihre Einträge bleiben in den Daten (Nachweise!) und stehen unter ⚙️ Einstellungen → Alltag → „Frühere Anleitungen“ (`thOldCard`: PDF, als Plan übernehmen). Nicht wieder einführen.
+- **🌡️ Temperatur & Hygiene** (`src/p18_th.js`, Reiter/Schalter/Fristen-Bereich `th`, Gruppe Alltag, alle Rollen): Plan = Vorlage in `formTpl` mit `th:'temp'|'hyg'`, dazu `days[]` (Wochentage, 0 = So), `thSince` (ab hier zählen Lücken), `gaps{iso:{note,by,at}}` (Grund; Schlüssel = erster Tag des Zeitraums). `settings.thClosed{iso:Grund}` = geschlossene Tage für alle Pläne.
+- `thCols(t,a,b)` liefert Tage/Wochen/Monate mit Stand `ok|part|bad|gap|why|due|closed|pre|future`; `thPer` = Zeitraum der Ansicht (Monat/Quartal/Jahr); `thStats`, `thGrid`, `thChart` (SVG, je Einheit + Sollbereich ein Bild, max. 3 Linien, Farben `TH_COL` geprüft; Lücken unterbrechen die Linie), `thPdf` (Monatsbericht), `thSection` → `3 Nachweise/Temperatur und Hygiene.docx`, `thSnap` (Managementbewertung `snap.th`).
+- **Lücken werden nie automatisch gefüllt**: nachtragen (Zeitstempel bleibt sichtbar), geschlossen (`canEdit()`) oder Grund notieren (alle, bleibt als Lücke sichtbar). Pläne anlegen/ändern/archivieren `canRelease()`. `qm_remind.v = 3`.
+- Tests: `tests/test_stufe6.py`. Weiterhin 17 Unterreiter, 11 Fristen-Bereiche (Leitung), 10 Kacheln.
 
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
@@ -178,6 +188,7 @@ Seit 2.9: `helps:[{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,creat
 Seit 3.0: `dfCats:[{id,name,parent}]`, `dfiles:[{id,title,fname,path,size,ext,cat,note,text,at,by,updatedAt,updatedBy}]` (Dateien in `Formulare/`).
 Seit 3.1: `devices:[{id,no,name,maker,serial,loc,resp,firm,note,checks:[{id,what,months,due}],status:'ok'|'defekt',off,log:[{id,date,kind:'pruef'|'defekt'|'ok'|'info',check,what,res:'ok'|'maengel'|'nein'|'',by,note,file,at,pc}],createdAt,createdBy}]`,
 `suppliers:[{id,no,name,cat,contact,phone,mail,note,months,permit,permitUntil,status:''|'ja'|'bedingt'|'nein',off,evals:[{id,date,by,sc,avg,res,note,at}],claims:[{id,date,desc,by,done,doneNote,at}],createdAt,createdBy}]`, `settings.supMonths`.
+Seit 3.2: `formTpl[].th/days/thSince/gaps`, `settings.thClosed`.
 Umwandlungen der echten Word-Dateien des Nutzers (.doc → .docx) bleiben ausschließlich im privaten Arbeitsordner, nie im Repository.
 
 Lesestatus: bestätigt, wenn `reads[doc][person].v >= readV`; älter = orange („neu lesen“).
@@ -201,4 +212,4 @@ Der Testserver hält die Dateien nur im Speicher: vor jedem Lauf neu starten.
 ## Ausbaustufen (geplant)
 - Stufe 2: **erledigt in 2.7** (Schulungen mit Quiz, Fehler-/Beschwerdeprotokoll, ausfüllbare Formulare). Denkbar als Feinschliff: Formular-Bilder/Unterschrift, Schulungen aus Kapitel-Änderungen automatisch vorschlagen.
 - Stufe 3: **erledigt in 2.8** (Erinnerungen je Bereich/Arbeitsplatz, Fristen-Übersicht, Managementbewertung).
-- Stufe 4: **Teil 1 in 2.9** (Reiter-Gruppen, Bereiche ausschaltbar, Arbeitshilfen); Teil 2 in 3.0 (Formulare-Ablage, Anleitungen, Einstellungen nach Reitern); Teil 3 in 3.1 (Geräte, Lieferanten); Rest (Temperaturauswertung …) siehe „Seit 2.9“.
+- Stufe 4: **Teil 1 in 2.9** (Reiter-Gruppen, Bereiche ausschaltbar, Arbeitshilfen); Teil 2 in 3.0 (Formulare-Ablage, Anleitungen, Einstellungen nach Reitern); Teil 3 in 3.1 (Geräte, Lieferanten); Teil 4 in 3.2 (Temperatur & Hygiene); Rest siehe „Seit 2.9“.

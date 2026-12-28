@@ -335,6 +335,7 @@ function eqDlItems(add){
   });
 }
 function s4Badge(k){
+  if (k === 'th') { const n = thDueCount(); return n ? ` <span class="count red" title="jetzt einzutragen">${n}</span>` : ''; }
   if (k === 'dev') { const n = data.devices.filter(x => ['defekt', 'over'].includes(devState(x))).length; return n ? ` <span class="count red" title="defekt oder Prüfung überfällig">${n}</span>` : ''; }
   if (k === 'sup' && canEdit()) { const n = data.suppliers.filter(x => !x.off && ((supNext(x) && supNext(x) < today()) || (x.permitUntil && x.permitUntil < today()))).length; return n ? ` <span class="count red" title="Bewertung oder Erlaubnis überfällig">${n}</span>` : ''; }
   return '';
@@ -343,7 +344,7 @@ function s4Badge(k){
 function s4Tiles(tile){
   const dv = data.devices.filter(x => !x.off), bad = dv.filter(x => ['defekt', 'over'].includes(devState(x))).length, soon = dv.filter(x => devState(x) === 'soon').length;
   const sp = data.suppliers.filter(x => !x.off), so = sp.filter(x => supNext(x) && supNext(x) < today()).length, sn = sp.filter(x => !x.evals.length).length;
-  return (dv.length && modOn('dev') ? tile('🔧', 'Geräte', bad || soon, bad ? 'defekt oder überfällig' : soon ? 'Prüfung in 30 Tagen' : 'alles in Ordnung', bad ? 'bad' : soon ? 'mid' : 'good', "devOpen('')") : '')
+  return thTile(tile) + (dv.length && modOn('dev') ? tile('🔧', 'Geräte', bad || soon, bad ? 'defekt oder überfällig' : soon ? 'Prüfung in 30 Tagen' : 'alles in Ordnung', bad ? 'bad' : soon ? 'mid' : 'good', "devOpen('')") : '')
     + (sp.length && modOn('sup') ? tile('🚚', 'Lieferanten', so || sn, so ? 'Bewertung überfällig' : sn ? 'noch nicht bewertet' : 'alle bewertet', so ? 'bad' : sn ? 'mid' : 'good', "supOpen('')") : '');
 }
 function eqSnap(from, to){
@@ -374,4 +375,4 @@ HELP.sup = ['Lieferanten', `<p style="margin-top:0">Liste Ihrer Lieferanten und 
   <li><b>Reklamation:</b> kann jede/r eintragen. Bei der nächsten Bewertung sehen Sie, wie viele es gab.</li>
   <li><b>Erlaubnis / Zertifikat:</b> Mit „gültig bis“ werden Sie rechtzeitig erinnert.</li></ul>
   <p>Wie oft bewertet wird, stellen Sie unter ⚙️ Einstellungen → <b>🏪 Alltag</b> ein; für einzelne Lieferanten auch direkt beim Lieferanten.</p>`];
-HELP_ORDER.splice(HELP_ORDER.indexOf('forms') + 1, 0, 'dev', 'sup');
+HELP_ORDER.splice(HELP_ORDER.indexOf('dfl') + 1, 0, 'dev', 'sup');

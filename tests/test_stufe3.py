@@ -33,7 +33,7 @@ async def main():
                           {{id:'m3', title:'Schild erneuern', src:'sonst', who:'', due:'{d(-30)}', status:'erledigt', effDue:'{d(5)}', created:Date.now()}});
           d.trainings.push({{id:'t1', title:'Brandschutz', kind:'unterweisung', due:'{d(3)}', pos:[], sel:[], docIds:[], att:{{}}, recur:0, quiz:null, createdAt:Date.now()}},
                            {{id:'t2', title:'Datenschutz', kind:'schulung', due:'{d(40)}', pos:[], sel:['pA'], docIds:[], att:{{}}, recur:0, quiz:null, createdAt:Date.now()}});
-          d.formTpl.push({{id:'f1', no:'F 1', title:'Temperatur', freq:'tag', counter:false, fields:[{{id:'a', t:'num', label:'Temp', unit:'°C', min:2, max:8, req:true}}], createdAt:Date.now()}});
+          d.formTpl.push({{id:'f1', th:'temp', days:[0,1,2,3,4,5,6], no:'T 1', title:'Temperatur', freq:'tag', counter:false, fields:[{{id:'a', t:'num', label:'Temp', unit:'°C', min:2, max:8, req:true}}], createdAt:Date.now()}});
           d.incidents.push({{id:'i1', no:'V-{TODAY.year}-001', kind:'fehler', date:'{d(0)}', desc:'Test', status:'neu', createdAt:Date.now()}});
         }})""")
         await sync(L, T)
@@ -46,7 +46,7 @@ async def main():
         check(it['mass:m1'][3] == 'soon' and it['mass:m2'][3] == 'over' and it['mass:m3e'][3] == 'soon', "Maßnahmen: Frist morgen = bald, überschritten = überfällig; Wirksamkeitsprüfung in 5 Tagen")
         check(it['train:t1'][3] == 'soon' and it['train:t2'][3] == 'ok', "Schulungen: in 3 Tagen bald, in 40 Tagen später")
         check(it['si:never'][3] == 'over', "Selbstinspektion noch nie durchgeführt = überfällig (ohne Datum)")
-        check('audit' in {x[0] for x in it.values()} and 'forms' in {x[0] for x in it.values()} and 'inc' in {x[0] for x in it.values()} and 'reads' in {x[0] for x in it.values()}, "Audit, Formular, neue Meldung und Lesebestätigungen erscheinen")
+        check('audit' in {x[0] for x in it.values()} and 'th' in {x[0] for x in it.values()} and 'inc' in {x[0] for x in it.values()} and 'reads' in {x[0] for x in it.values()}, "Audit, Formular, neue Meldung und Lesebestätigungen erscheinen")
         check(it['inc:i1'][2] == 7 and it['inc:i1'][3] == 'soon', "Neue Meldung: 7 Tage Zeit zur Bearbeitung")
         check(it['mgmt:next'][3] == 'over', "Managementbewertung noch nie durchgeführt = überfällig")
         # Grenzen
@@ -66,8 +66,8 @@ async def main():
         await L.evaluate("dlArea=''; setView('dl')"); await L.wait_for_timeout(200)
         await L.click(".dlrow:has-text('Überprüfung') button"); await L.wait_for_timeout(300); check(await L.evaluate("view === 'hb' && cur") == 'dK1', "„Öffnen“ führt zum Kapitel")
         await L.evaluate("dlArea=''; setView('dl')"); await L.wait_for_timeout(200)
-        await L.click(".dlrow:has-text('Temperatur ausfüllen') button"); await L.wait_for_timeout(350)
-        check(await L.evaluate("view") == 'forms' and 'Temperatur' in await dlg_text(L), "„Öffnen“ beim Formular öffnet gleich das Ausfüllen"); await btn(L, 'Abbrechen')
+        await L.click(".dlrow:has-text('Temperatur eintragen') button"); await L.wait_for_timeout(350)
+        check(await L.evaluate("view") == 'th' and 'Temperatur' in await dlg_text(L), "„Öffnen“ beim Formular öffnet gleich das Ausfüllen"); await btn(L, 'Abbrechen')
         # Person
         await L.evaluate("setView('dl')"); await L.select_option('#dlWho', 'pA'); await L.wait_for_timeout(250)
         a = await items(L, 'pA'); check(any(x[1] == 'train:t2' for x in a) and any(x[1] == 'train:t1' for x in a), "Für Anna: beide Schulungen")
@@ -76,7 +76,7 @@ async def main():
         await L.evaluate("dlPerson=''")
         # Mitarbeiter-Sicht
         await T.evaluate("setView('dl')"); await T.wait_for_timeout(250)
-        areas = await T.evaluate("dlAreas()"); check(areas == ['train', 'forms', 'reads'], f"Mitarbeiter: nur Schulungen, Formulare, Lesebestätigungen {areas}")
+        areas = await T.evaluate("dlAreas()"); check(sorted(areas) == ['reads', 'th', 'train'], f"Mitarbeiter: nur Schulungen, Temperatur & Hygiene, Lesebestätigungen {areas}")
         check('Thermometer' not in await app_text(T) and 'Brandschutz' in await app_text(T) and await T.locator("button:has-text('Als PDF')").count() == 0, "Mitarbeiter sehen keine Maßnahmen/Überprüfungen und kein PDF")
         # PDF
         await L.evaluate("setView('dl'); dlPdf()"); await L.wait_for_timeout(400); h = await last_print(L)
@@ -86,7 +86,7 @@ async def main():
         check('Fristen' in tx and 'Managementbewertung' in tx and await L.locator('.tiles .tile').count() == 11, "Startseite: Kacheln Fristen und Managementbewertung")
 
         # ================= ERINNERUNGEN =================
-        check(await L.evaluate("rmGet().areas.length") == 11 and await T.evaluate("rmGet().areas.join()") == 'train,forms,reads', "Standard: Leitung alle Bereiche, Mitarbeiter nur ihre drei")
+        check(await L.evaluate("rmGet().areas.length") == 11 and await T.evaluate("rmGet().areas.join()") == 'train,th,reads', "Standard: Leitung alle Bereiche, Mitarbeiter nur ihre drei")
         await L.evaluate("setSec='dl'; setView('settings')"); await L.wait_for_timeout(250)
         check(await L.locator('#remindCard').count() == 1 and await L.locator('.rmA').count() == 11, "Einstellungen: Erinnerungs-Karte mit 11 Bereichen (Leitung)")
         await T.evaluate("setView('settings')"); await T.wait_for_timeout(250); check(await T.locator('#remindCard').count() == 1 and await T.locator('.rmA').count() == 3, "Mitarbeiter-PC: Erinnerungs-Karte mit 3 Bereichen")
@@ -100,12 +100,12 @@ async def main():
         await L.evaluate("rmCheck(false)"); await L.wait_for_timeout(300); check(await L.locator('#rmBanner').count() == 1, "Neuer Stand (neue überfällige Maßnahme) → erneute Erinnerung")
         await L.evaluate("mutate(d => { d.measures = d.measures.filter(m => m.id !== 'm9'); })")
         # Vorlauf und Bereiche
-        await L.evaluate("lsSet('remind', JSON.stringify({on:1, lead:3, areas:['train']}))")
+        await L.evaluate("lsSet('remind', JSON.stringify({on:1, lead:3, v:3, areas:['train']}))")
         r = await L.evaluate("rmItems().map(i => i.key)"); check(r == ['train:t1'] or sorted(r) == ['train:t1'], f"Vorlauf 3 Tage + nur Schulungen: Brandschutz (in 3 Tagen), nicht Datenschutz {r}")
-        await L.evaluate("lsSet('remind', JSON.stringify({on:1, lead:7, areas:['train'], person:'pB'}))")
+        await L.evaluate("lsSet('remind', JSON.stringify({on:1, lead:7, v:3, areas:['train'], person:'pB'}))")
         check(await L.evaluate("rmItems().map(i => i.key).join()") == 'train:t1', "Person Bert: nur seine Schulungen")
-        await L.evaluate("lsSet('remind', JSON.stringify({on:1, lead:30, areas:['review']}))"); r = await L.evaluate("rmItems().map(i => i.key).join()"); check(r == 'review:dK1', f"Vorlauf 30 Tage, Bereich Überprüfung: nur das überfällige Kapitel {r}")
-        await L.evaluate("lsSet('remind', JSON.stringify({on:1, lead:7, areas:[]}))"); check(await L.evaluate("rmItems().length") == 0, "Kein Bereich gewählt → keine Erinnerung")
+        await L.evaluate("lsSet('remind', JSON.stringify({on:1, lead:30, v:3, areas:['review']}))"); r = await L.evaluate("rmItems().map(i => i.key).join()"); check(r == 'review:dK1', f"Vorlauf 30 Tage, Bereich Überprüfung: nur das überfällige Kapitel {r}")
+        await L.evaluate("lsSet('remind', JSON.stringify({on:1, lead:7, v:3, areas:[]}))"); check(await L.evaluate("rmItems().length") == 0, "Kein Bereich gewählt → keine Erinnerung")
         await L.evaluate("rmBanner(null); rmCheck(true)"); await L.wait_for_timeout(200); check(await L.locator('#rmBanner').count() == 0, "Ohne Punkte kein Hinweis")
         # Einstellungen per Oberfläche
         await L.evaluate("lsSet('remind', null); setSec='dl'; setView('settings')"); await L.wait_for_timeout(250)
@@ -133,7 +133,7 @@ async def main():
         check(len(m) == 1 and m[0]['status'] == 'entwurf' and m[0]['people'] == 'Chef Beispiel, Anna Muster', "Entwurf angelegt, Teilnehmer aus Einstellungen vorbelegt")
         check(s['people'] == 3 and s['hb']['kap'] == 2 and s['hb']['over'] == 1 and s['ms']['open'] == 2 and s['ms']['over'] == 1 and s['ms']['pending'] == 1, f"Zahlen: Mitarbeiter, Kapitel, Maßnahmen stimmen {s['ms']}")
         check(s['inc']['n'] == 2 and s['inc']['fehler'] == 1 and s['inc']['beinahe'] == 1 and s['inc']['open'] == 1 and s['inc']['avg'] == 3, f"Zahlen: Meldungen {s['inc']}")
-        check(s['tr']['n'] == 2 and s['tr']['pct'] == 0 and s['fr']['n'] == 1 and s['fr']['abw'] == 1 and s['reads']['pairs'] == 6 and s['reads']['pct'] == 0, f"Zahlen: Schulungen, Formulare, Lesebestätigungen {s['tr']} {s['fr']} {s['reads']}")
+        check(s['tr']['n'] == 2 and s['tr']['pct'] == 0 and s['th']['n'] == 1 and s['th']['bad'] == 1 and s['fr']['n'] == 0 and s['reads']['pairs'] == 6 and s['reads']['pct'] == 0, f"Zahlen: Schulungen, Formulare, Lesebestätigungen {s['tr']} {s['th']} {s['reads']}")
         check('Zahlen des Zeitraums' in await dlg_text(L) and 'Managementbewertung' in await L.inner_text('#dlgH'), "Bearbeiten-Fenster öffnet sich mit den Zahlen")
         await btn(L, 'Abbrechen'); check(await L.locator('#mgNew').count() == 0, "Nur ein Entwurf gleichzeitig (Neu-Knopf verschwindet)")
         MG1 = m[0]['id']

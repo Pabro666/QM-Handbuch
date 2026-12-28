@@ -3,12 +3,12 @@
    Dateien liegen im Unterordner „Formulare“ des QM-Ordners (wie „Originale“), in den Daten nur Verzeichnis + Suchtext.
    dfCats:[{id,name,parent}]  (Unterordner beliebig verschachtelt, bis Tiefe 4)
    dfiles:[{id,title,fname,path,size,ext,cat,note,text,at,by,updatedAt,updatedBy}]   text = Suchtext (nur .docx/.txt/.csv)
-   Gemeinsame Suche (Name / Inhalt / beides) auch für Arbeitshilfen und Anleitungen: SM, smBar, smMatch
+   Gemeinsame Suche (Name / Inhalt / beides) auch für Arbeitshilfen: SM, smBar, smMatch
    ============================================================ */
 const DF_DIR = 'Formulare', DF_MAX = 30 * 1024 * 1024, DF_DEPTH = 4;
 const DF_BLOCK = ['exe', 'bat', 'cmd', 'com', 'msi', 'ps1', 'vbs', 'js', 'jar', 'scr', 'lnk', 'html', 'htm', 'hta', 'dll'];
 let dfCur = '', dfBusy = false;
-const SM = { dfl: 'both', forms: 'both', ah: 'both' }, SQ = { dfl: '', forms: '' };
+const SM = { dfl: 'both', ah: 'both' }, SQ = { dfl: '' };
 
 /* ---------- gemeinsame Suche ---------- */
 function smBar(key, ph, onInput, onChange, val){
@@ -201,7 +201,7 @@ HELP.dfl = ['Formulare (Dateien ablegen und drucken)', `<p style="margin-top:0">
   <li><b>Drucken:</b> „🖨️ Drucken“. Bei Word-Dateien wird der Inhalt für den Druck umgesetzt – das Aussehen kann leicht vom Original abweichen. Für einen <b>originalgetreuen</b> Ausdruck: „⬇️ Öffnen“ und in Word drucken. PDF-Dateien öffnen sich zum Drucken in einem neuen Fenster.</li>
   <li><b>Suchen:</b> Suchfeld oben; daneben wählen Sie „in Name und Inhalt“, „nur im Namen“ oder „nur im Inhalt“. Der Inhalt ist bei <b>Word-Dateien (.docx)</b> und Textdateien durchsuchbar, bei PDF nur Name und Beschreibung.</li></ul>
   <p class="small muted">Nicht erlaubt sind Programmdateien (z. B. .exe). Bitte keine Patientendaten ablegen.</p>`];
-HELP_ORDER.splice(HELP_ORDER.indexOf('forms'), 0, 'dfl');
+HELP_ORDER.splice(HELP_ORDER.indexOf('inc') + 1, 0, 'dfl');
 
 (function(){
   const st = document.createElement('style');

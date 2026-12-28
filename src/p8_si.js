@@ -503,12 +503,12 @@ const HELP = {
     <li><b>📋 Interne Audits</b> – oben die <b>internen Audits</b> (Mitarbeiter auditieren sich gegenseitig und haken Kapitel ab), darunter die <b>Lesebestätigungen</b> (jede/r bestätigt, dass er/sie die gültige Fassung gelesen hat).</li>
     <li><b>🎓 Schulungen</b> – Schulungen und Unterweisungen: Teilnahme am PC bestätigen oder ein kurzes Quiz machen; Nachweise als PDF.</li>
     <li><b>📝 Fehler &amp; Beschwerden</b> – Fehler, Beinahe-Fehler und Beschwerden melden (auch anonym); die Leitung sucht die Ursache und legt Maßnahmen fest.</li>
-    <li><b>📄 Anleitungen</b> – Protokolle und Checklisten am PC ausfüllen (z. B. Temperaturkontrolle, Reinigung, Wareneingang).</li>
+    <li><b>🌡️ Temperatur &amp; Hygiene</b> – Temperaturen und Reinigung am PC eintragen, fehlende Einträge sofort sehen.</li>
     <li><b>🔍 Selbstinspektion</b> – die jährliche Selbstüberprüfung nach § 2a ApBetrO mit fertigen Fragen und PDF-Protokoll (nur Leitung / Berechtigte).</li>
     <li><b>🛠️ Maßnahmen</b> – was verbessert werden muss, mit Verantwortlichem, Frist und Wirksamkeitsprüfung (nur Leitung / Berechtigte).</li>
     <li><b>🔗 Links</b> – wichtige Internetseiten (ABDA, AMK, Behörden …).</li>
     <li><b>🗄️ Archiv</b> – nicht mehr gültige Kapitel und alte Versionen.</li>
-    <li><b>❓ Anleitung</b> – diese Hilfe. Überall im Programm führt ein <span class="qhelp" style="cursor:default">?</span> direkt zur passenden Erklärung.</li>
+    <li><b>❓ Hilfe</b> – diese Hilfe. Überall im Programm führt ein <span class="qhelp" style="cursor:default">?</span> direkt zur passenden Erklärung.</li>
     <li><b>⚙️ Einstellungen</b> – Mitarbeiter, Rechte, PIN, Sicherung, „Als App installieren“.</li></ul>
     <p>Alles wird <b>sofort und automatisch gespeichert</b> – in der Datei im Ordner auf Laufwerk X:. Alle PCs sehen denselben Stand.</p>`],
   hb: ['Handbuch lesen und suchen', `<ol class="steps" style="margin-top:0"><li>Links im <b>Inhaltsverzeichnis</b> ein Kapitel anklicken. Kapitel sind nach Hauptkapiteln (A, B, C …) geordnet.</li><li>Der kleine Pfeil <b>▸</b> klappt die <b>SOPs</b> eines Kapitels auf. Die SOPs stehen außerdem unten im Kapitel.</li>

@@ -34,3 +34,7 @@ Neu in 2.7 (Stufe 2): **🎓 Schulungen** (Teilnahme per Klick oder Quiz, Präse
 - 🔧 Geräte & Prüfmittel: Wartung, Kalibrierung, Eichung mit Terminen, Verlauf, Zertifikaten und Defektmeldung
 - 🚚 Lieferanten: Bewertung in Schulnoten, Erlaubnis mit Ablaufdatum, Reklamationen
 - Behoben: „Sicherung wiederherstellen“ holt jetzt alle Bereiche zurück
+
+## Neu in 3.2
+- 🌡️ Temperatur- und Hygienepläne: eintragen, Monatsübersicht, Lücken klären, Kurve, Monatsbericht als PDF
+- Reiter „Anleitungen“ entfernt (Dopplung mit den Arbeitshilfen); alte Einträge bleiben unter Einstellungen → Alltag erreichbar
