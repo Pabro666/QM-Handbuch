@@ -178,7 +178,7 @@ async function exportPackage(withOld){
   const au = data.audits.length && typeof auditsSection === 'function' ? await buildDocx([auditsSection()], { title: 'Interne Audits' }) : null;
   const tr = data.trainings.length && typeof trainSection === 'function' ? await buildDocx([trainSection()], { title: 'Schulungen und Unterweisungen' }) : null;
   const inc = data.incidents.length && typeof incSection === 'function' ? await buildDocx([incSection()], { title: 'Fehler, Beinahe-Fehler und Beschwerden' }) : null;
-  const ahS = typeof helpsSection === 'function' ? helpsSection() : null, ah = ahS ? await buildDocx([ahS], { title: 'Arbeitshilfen' }) : null;
+  const ahS = typeof helpsSection === 'function' ? await helpsSection() : null, ah = ahS ? await buildDocx([ahS], { title: 'Arbeitshilfen' }) : null;
   const thS = thSection(), th = thS ? await buildDocx([thS], { title: 'Temperatur- und Hygienepläne' }) : null;
   const eqS = eqSections(), eq = eqS.length ? await buildDocx(eqS, { title: 'Geräte und Lieferanten' }) : null;
   const mg = data.mgmt.some(m => m.status === 'zu') && typeof mgmtSection === 'function' ? await buildDocx([mgmtSection()], { title: 'Managementbewertung' }) : null;

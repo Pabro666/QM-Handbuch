@@ -7,7 +7,7 @@
      Originale/               – die eingelesenen Original-Word-Dateien (nichts geht verloren)
    Dieses Repository ist öffentlich: hier steht nur das Programm, niemals Inhalte des Handbuchs.
    ============================================================ */
-const APP_VERSION = '3.4';
+const APP_VERSION = '3.5';
 const DATA_FILE = 'qm-handbuch-daten.json';
 const BACKUP_DIR = 'Sicherungen';
 const ORIG_DIR = 'Originale';
@@ -77,7 +77,7 @@ function normData(d){
   d.dfiles.forEach(f => { for (const k of ['fname', 'ext', 'note', 'text', 'cat']) f[k] = typeof f[k] === 'string' ? f[k] : ''; f.size = +f.size || 0; if (f.cat && !d.dfCats.some(c => c.id === f.cat)) f.cat = ''; });
   if (!Array.isArray(d.helps)) d.helps = [];   /* seit 2.9: Arbeitshilfen */
   d.helps = d.helps.filter(h => h && typeof h === 'object' && h.id && typeof h.title === 'string' && h.title);
-  d.helps.forEach(h => { h.steps = Array.isArray(h.steps) ? h.steps.map(x => String(x)).filter(Boolean) : []; if (!Array.isArray(h.hist)) h.hist = []; h.hist = h.hist.filter(x => x && typeof x === 'object').slice(-10); h.off = !!h.off; for (const k of ['cat', 'goal', 'who', 'notes', 'docId']) h[k] = typeof h[k] === 'string' ? h[k] : ''; });
+  d.helps.forEach(h => { h.steps = Array.isArray(h.steps) ? h.steps.map(x => String(x)).filter(Boolean) : []; if (!Array.isArray(h.hist)) h.hist = []; h.hist = h.hist.filter(x => x && typeof x === 'object').slice(-10); h.off = !!h.off; for (const k of ['cat', 'goal', 'who', 'notes', 'docId']) h[k] = typeof h[k] === 'string' ? h[k] : ''; [h, ...h.hist].forEach(x => { if (x.file && !(typeof x.file.path === 'string' && x.file.path && !/[\\/]/.test(x.file.path))) delete x.file; if (x.file) { x.file.fname = String(x.file.fname || 'Dokument.docx'); x.file.size = +x.file.size || 0; x.text = typeof x.text === 'string' ? x.text : ''; } }); });   /* file seit 3.5: Word-Dokument */
   if (d.settings.mods && typeof d.settings.mods !== 'object') delete d.settings.mods;
   if (!Array.isArray(d.mgmt)) d.mgmt = [];   /* seit 2.8: Managementbewertung */
   d.mgmt = d.mgmt.filter(m => m && typeof m === 'object' && m.id && m.snap && typeof m.snap === 'object');

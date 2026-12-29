@@ -80,7 +80,7 @@ async def main():
         # ---------- Mitarbeiter anlegen
         await L.evaluate("setSec='allg'; setView('settings')")
         for n, s in [('Anna Muster', 'AM'), ('Bert Beispiel', 'BB'), ('Cleo Test', 'CT')]:
-            await L.click("text=➕ Mitarbeiter"); await L.fill("#pN", n); await L.fill("#pS", s); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(350)
+            await L.click("text=➕ Mitarbeiter"); await L.fill("#pN", n); await L.fill("#pS", s); await L.click("#dlgF >> text=Speichern"); await L.wait_for_function("n => data.people.some(p => p.name === n)", arg=n, timeout=10000); await L.wait_for_timeout(350)
         await L.click("text=➕ Mitarbeiter"); await L.fill("#pN", "anna muster"); await L.click("#dlgF >> text=Speichern"); await L.wait_for_timeout(200)
         check('doppelt' in await L.inner_text("#dlgH"), "Doppelter Name wird abgelehnt"); await L.click("#dlgF >> text=OK")
         check(len((await raw(L))['people']) == 3, "3 Mitarbeiter gespeichert")

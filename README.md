@@ -50,3 +50,6 @@ Neu in 2.7 (Stufe 2): **🎓 Schulungen** (Teilnahme per Klick oder Quiz, Präse
 - Änderungsliste als PDF für einen Zeitraum
 - Interne Audits und Selbstinspektion: Unterschied erklärt
 - Feiertage in NRW gelten bei Temperatur & Hygiene automatisch als geschlossen (abschaltbar)
+
+## Neu in 3.5
+- Arbeitshilfen: Word-Dokumente hochladen, direkt im Programm lesen, durchsuchen und drucken; frühere Fassungen bleiben erhalten

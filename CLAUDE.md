@@ -176,6 +176,12 @@ Neues Teil `src/p17_equip.js` (in `build.py` nach p16), zwei schaltbare Reiter i
 - **Feiertage NRW** (`thHolOf`, berechnet) gelten bei Temperatur & Hygiene als geschlossen; `settings.thHol = 0` schaltet ab (fehlt = an). Immer `thShut(iso)` fragen, nicht `thClosed()` allein.
 - Tests: `tests/test_stufe8.py`. Tests mit Tagesplänen setzen `thHol = 0`, damit sie an jedem Kalendertag laufen.
 
+## Seit 3.5 (Word-Dokumente bei den Arbeitshilfen)
+- `helps[].file {fname,path,size,at,by}` + `helps[].text` (Suchtext); Original im QM-Ordner unter `Arbeitshilfen/` (`AH_DIR`), Anzeige wird beim Öffnen mit `docxToHtml` erzeugt (`ahDocHtml`, Zwischenspeicher `AH_DOC`), nie in den Daten gespeichert. Nur .docx.
+- Hochladen (`ahUpDlg`, mehrere auf einmal) und neue Fassung (`ahDlg` → `#ahF`) dürfen **alle**; frühere Fassungen samt Datei in `hist[].file`. Dateien werden nur beim Löschen (`lead()`) entfernt. `helpsSection()` ist jetzt async.
+- Vom Nutzer entschieden: getrennt von 📑 Formulare (Vordrucke zum Ausdrucken/Ausfüllen), Hinweis steht in beiden Bereichen.
+- Tests: `tests/test_stufe9.py`.
+
 ## Datenmodell (`qm-handbuch-daten.json`)
 `{ format:1, app:'luisen-qm', settings:{apoName,hbTitle,owner,qmb,reviewMonths,pinHash,linksInit}, people:[{id,name,short,off}],
   docs:[…], reads:{docId:{personId:{v,at,pc}}}, links:[{id,title,url,group,note}], log:[{at,who,pc,what}], savedAt, savedBy }`
@@ -202,6 +208,7 @@ Seit 2.9: `helps:[{id,title,cat,goal,who,steps[],notes,docId,off,createdAt,creat
 Seit 3.0: `dfCats:[{id,name,parent}]`, `dfiles:[{id,title,fname,path,size,ext,cat,note,text,at,by,updatedAt,updatedBy}]` (Dateien in `Formulare/`).
 Seit 3.1: `devices:[{id,no,name,maker,serial,loc,resp,firm,note,checks:[{id,what,months,due}],status:'ok'|'defekt',off,log:[{id,date,kind:'pruef'|'defekt'|'ok'|'info',check,what,res:'ok'|'maengel'|'nein'|'',by,note,file,at,pc}],createdAt,createdBy}]`,
 `suppliers:[{id,no,name,cat,contact,phone,mail,note,months,permit,permitUntil,status:''|'ja'|'bedingt'|'nein',off,evals:[{id,date,by,sc,avg,res,note,at}],claims:[{id,date,desc,by,done,doneNote,at}],createdAt,createdBy}]`, `settings.supMonths`.
+Seit 3.5: `helps[].file/text`, `helps[].hist[].file/text`.
 Seit 3.4: `settings.thHol` (0 = Feiertage aus).
 Seit 3.3: `devices[].plan`.
 Seit 3.2: `formTpl[].th/days/thSince/gaps`, `settings.thClosed`.

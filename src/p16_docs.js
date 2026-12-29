@@ -61,17 +61,17 @@ function dfById(id){ return data.dfiles.find(f => f.id === id); }
 function dfExt(n){ const m = /\.([A-Za-z0-9]{1,6})$/.exec(String(n || '')); return m ? m[1].toLowerCase() : ''; }
 function dfIcon(e){ return ['docx', 'doc', 'odt', 'rtf'].includes(e) ? '📝' : ['xlsx', 'xls', 'csv', 'ods'].includes(e) ? '📊' : e === 'pdf' ? '📕' : ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(e) ? '🖼️' : ['txt'].includes(e) ? '📃' : '📎'; }
 function dfSize(n){ return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
-async function dfSaveFile(name, bytes){
+async function dfSaveFile(name, bytes, sub){
   if (demo || !dirHandle) throw new Error('Im Probemodus können keine Dateien abgelegt werden.');
-  const dir = await dirHandle.getDirectoryHandle(DF_DIR, { create: true });
+  const dir = await dirHandle.getDirectoryHandle(sub || DF_DIR, { create: true });
   const fname = new Date().toISOString().slice(0, 10) + ' ' + Math.random().toString(36).slice(2, 6) + ' ' + name.replace(/[\\/:*?"<>|]+/g, '_').slice(-120);
   await writeFile(dir, fname, new Blob([bytes])); return fname;
 }
-async function dfRead(path){ const dir = await dirHandle.getDirectoryHandle(DF_DIR); return await (await (await dir.getFileHandle(path)).getFile()).arrayBuffer(); }
-async function dfRemove(path){ try { const dir = await dirHandle.getDirectoryHandle(DF_DIR); await dir.removeEntry(path); } catch(e){} }
+async function dfRead(path, sub){ const dir = await dirHandle.getDirectoryHandle(sub || DF_DIR); return await (await (await dir.getFileHandle(path)).getFile()).arrayBuffer(); }
+async function dfRemove(path, sub){ try { const dir = await dirHandle.getDirectoryHandle(sub || DF_DIR); await dir.removeEntry(path); } catch(e){} }
 async function dfText(ext, buf){
   try {
-    if (ext === 'docx') { const r = await docxToHtml(buf), t = document.createElement('div'); t.innerHTML = sanitizeHtml(r.html); return (t.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40000); }
+    if (ext === 'docx') { const r = await docxToHtml(buf), t = document.createElement('div'); t.innerHTML = sanitizeHtml(r.html).replace(/<\/(p|li|td|th|h[1-6]|div)>|<br\s*\/?>/gi, ' $&'); return (t.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40000); }
     if (['txt', 'csv'].includes(ext)) return new TextDecoder('utf-8').decode(buf).replace(/\s+/g, ' ').trim().slice(0, 40000);
   } catch(e){}
   return '';
@@ -215,13 +215,13 @@ function renderDfl(){
   }
   const crumbs = `<span class="dfcr" onclick="dfCur='';render()">📑 Alle Formulare</span>${dfPath(dfCur).map(c => ` › <span class="dfcr" onclick="dfCur=${jsq(c.id)};render()">${esc(c.name)}</span>`).join('')}`;
   app().innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">📑 Formulare ${helpBtn('dfl')}</h2>${E ? `<button class="btn ghost small" onclick="dfCatDlg('', ${jsq(dfCur)})">📁 ${dfCur ? 'Neuer Unterordner' : 'Neue Kategorie'}</button><button class="btn ghost small" onclick="dfTplDlg()">📚 Fertige Vorlagen</button><button class="btn gold" onclick="dfUploadDlg()">⬆️ Hochladen</button>` : ''}</div>
-    <p class="small muted">Hier liegen <b>Formulare und Vorlagen zu verschiedenen Themen</b> – z. B. Word-Dokumente, die Sie öfter ausdrucken. Ein Klick auf „🖨️ Drucken“ druckt die Datei.</p>
+    <p class="small muted">Hier liegen <b>Formulare und Vorlagen zu verschiedenen Themen</b> – z. B. Word-Dokumente, die Sie öfter ausdrucken. Ein Klick auf „🖨️ Drucken“ druckt die Datei.${modOn('ah') ? ' Dokumente, die <b>erklären, wie etwas geht</b>, gehören unter 🧰 Arbeitshilfen.' : ''}</p>
     ${smBar('dfl', '🔍 Formular suchen (Name oder Inhalt) …')}
     ${q ? `<p class="small muted" style="margin-bottom:0">${list.length} Treffer · <a href="#" onclick="SQ.dfl='';render();return false">Suche beenden</a></p>` : `<p style="margin:12px 0 0">${crumbs}</p>`}</div>
     <div class="card">${body}</div>`;
 }
 
-HELP.dfl = ['Formulare (Dateien ablegen und drucken)', `<p style="margin-top:0">Unter <b>📑 Formulare</b> liegen Dateien, die Sie immer wieder brauchen – z. B. Word-Vorlagen zum Ausdrucken.</p>
+HELP.dfl = ['Formulare (Dateien ablegen und drucken)', `<p style="margin-top:0">Unter <b>📑 Formulare</b> liegen Dateien, die Sie immer wieder brauchen – z. B. Word-Vorlagen zum Ausdrucken. Word-Dokumente, die <b>erklären, wie etwas geht</b>, gehören unter 🧰 Arbeitshilfen.</p>
   <ul><li><b>Hochladen</b> (Leitung/Bearbeiter): „⬆️ Hochladen“ → Dateien wählen → Kategorie wählen. Die Datei wird <b>dauerhaft im QM-Ordner</b> abgelegt.</li>
   <li><b>📚 Fertige Vorlagen:</b> Wareneingang, Einarbeitung und Rückruf als Word-Datei ablegen lassen, dann drucken oder in Word anpassen.</li>
   <li><b>Kategorien:</b> „📁 Neue Kategorie“ (z. B. „Druckvorlagen“). Innerhalb einer Kategorie legen Sie mit „📁 Neuer Unterordner“ weitere Ordner an. Klicken Sie auf einen Ordner, um ihn zu öffnen; oben zeigt der Pfad, wo Sie sind.</li>
